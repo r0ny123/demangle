@@ -189,7 +189,7 @@ class Ident:
         self.punycode = punycode
         self.small_punycode_len = 128
         self.disp = ""
-        self.out: list = []
+        self.out: list[str] = []
         self.out_len = 0
 
     def try_small_punycode_decode(self) -> bool:

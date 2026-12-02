@@ -41,7 +41,7 @@ def _empty(symbol: str = "") -> dict[str, object]:
     }
 
 
-def _demangle(symbol: str, language: str | None, style: str, *, include_ast: bool = True) -> dict:
+def _demangle(symbol: str, language: str | None, style: str, *, include_ast: bool = True) -> dict[str, object]:
     """Parse once; batch rows omit the graph to bound transfer and rendering costs."""
     sym = (symbol or "").strip()
     if not sym:

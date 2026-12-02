@@ -228,3 +228,6 @@ extra-paths = ["integrations"]
 allowed-unresolved-imports = [
     "ida_*", "idautils", "binaryninja", "binaryninja.**", "ghidra.**", "mypyc.**", "setuptools",
 ]
+
+[tool.ty.rules]
+missing-type-argument = "error"

@@ -9,7 +9,7 @@ accumulate an entry per distinct symbol ever seen, and there is no natural end t
 """
 
 import threading
-from typing import TypedDict
+from typing import Any, TypedDict
 
 __all__ = ["MISSING", "BoundedCache", "CacheStats", "Handoff", "clear_memos", "memo"]
 
@@ -180,16 +180,16 @@ class BoundedCache:
 MISSING = _MISSING
 
 
-_memos: list[dict] = []
+_memos: list[dict[Any, Any]] = []
 
 
-def memo() -> dict:
+def memo() -> dict[Any, Any]:
     """A dict a scheme keeps sub-results in across names, emptied by `clear_memos`.
 
     `cache_clear()` promises that the next call starts cold, and a scheme that remembers
     pieces of earlier names would quietly break that promise without this.
     """
-    held: dict = {}
+    held: dict[Any, Any] = {}
     _memos.append(held)
     return held
 

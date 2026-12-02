@@ -1078,7 +1078,7 @@ assert hash(left) == hash(right)
     def test_custom_tuple_hashes_are_not_replaced_by_structural_hashes(self):
         from demangle.core.ast import Node
 
-        class CustomTuple(tuple):
+        class CustomTuple(tuple[object, ...]):
             def __hash__(self):
                 return 12345
 

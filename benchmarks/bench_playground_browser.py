@@ -31,6 +31,7 @@ import time
 from collections import Counter
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
+from typing import Any
 from urllib.request import urlopen
 
 from playwright.sync_api import sync_playwright  # type: ignore[import-not-found,unresolved-import]
@@ -202,8 +203,8 @@ def _check_presets(page) -> dict[str, object]:
 def _measure_run(
     browser,
     base_url: str,
-    proxy_cache: dict[str, tuple],
-    proxy_events: list[dict],
+    proxy_cache: dict[str, tuple[int, dict[str, str], bytes]],
+    proxy_events: list[dict[str, Any]],
     run_number: int,
     pyodide_version: str,
     check_presets: bool,
@@ -390,8 +391,8 @@ def main() -> int:
     server = ThreadingHTTPServer(("127.0.0.1", 0), QuietHandler)
     threading.Thread(target=server.serve_forever, daemon=True).start()
     base_url = f"http://127.0.0.1:{server.server_port}"
-    proxy_cache: dict[str, tuple] = {}
-    proxy_events: list[dict] = []
+    proxy_cache: dict[str, tuple[int, dict[str, str], bytes]] = {}
+    proxy_events: list[dict[str, Any]] = []
     runs = []
     revision = None
     worktree_changed = None
