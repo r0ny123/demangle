@@ -10,6 +10,7 @@ import os
 import tempfile
 from pathlib import Path
 
+from hatchling.builders.config import BuilderConfig
 from hatchling.builders.hooks.plugin.interface import BuildHookInterface
 
 COMPILED = [
@@ -20,7 +21,7 @@ COMPILED = [
 ]
 
 
-class CompiledBuild(BuildHookInterface):
+class CompiledBuild(BuildHookInterface[BuilderConfig]):
     def initialize(self, version, build_data):
         if self.target_name != "wheel" or version == "editable":
             return

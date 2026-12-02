@@ -15,6 +15,8 @@ rather than only through whole-name round trips.
 Reference: Itanium C++ ABI section 5.1.10, "Compression".
 """
 
+from typing import Any
+
 from ...core.errors import LimitExceeded, ParseError
 
 
@@ -287,7 +289,7 @@ class TemplateArgumentTable:
 
     __slots__ = ("_levels", "generation")
 
-    _levels: list[list]
+    _levels: list[list[Any]]
 
     def __init__(self):
         self._levels = []

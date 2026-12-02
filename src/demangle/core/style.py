@@ -116,7 +116,7 @@ def _options_type(language):
     return expected
 
 
-class _LazyOptions(Mapping):
+class _LazyOptions(Mapping[str, Any]):
     """A style's per-language options, each imported the first time it is asked for.
 
     An options object lives in its scheme's package, and importing

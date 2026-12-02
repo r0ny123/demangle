@@ -202,7 +202,7 @@ def _wrap(inner, token, ref_kind="", tight_after_star=False, tight_before_group=
     return _BY_REF_KIND[ref_kind](inner.left + token, inner.right)
 
 
-class _BuiltinCache(dict):
+class _BuiltinCache(dict[str, Spelling]):
     def __missing__(self, key):
         return Spelling(key)
 
