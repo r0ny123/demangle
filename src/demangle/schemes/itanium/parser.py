@@ -1480,7 +1480,7 @@ class ItaniumParser:
                 self._only_a_base_production(parts, "a template parameter")
                 self._prefix_bare = None
                 component, reference = self.template_param_binding()
-                parts.append(component)
+                parts.append(self._spend_built(component))
                 self.subs.remember(reference if reference is not None else component, "template-template-param")
                 self._note_template_template_param()
                 return False, module

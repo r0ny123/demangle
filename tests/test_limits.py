@@ -111,6 +111,7 @@ HOSTILE_NAMES = [
     # `S<n>_` is a type of any size again, and a list is only measured once joined.
     ("itanium repeated parameter", "_Z1f" + _DOUBLED + _LAST * 4000),
     ("itanium repeated scope", "_Z1f30000" + "a" * 30000 + "NS_1aE" * 5000),
+    ("itanium repeated template scope", "_Z1fI30000" + "a" * 30000 + "Ev" + "NT_1xE" * 5000),
     ("itanium repeated initialiser", "_Z1g" + _DOUBLED + "DTil" + f"cv{_LAST}_E" * 4000 + "EE"),
     # A Delphi `t` copies an earlier argument, here one of a few thousand qualifiers.
     ("delphi repeated argument", "@f$q" + "w" * 6000 + "i" + "t1" * 25000),
@@ -169,6 +170,7 @@ MEMORY_HUNGRY = {
     "itanium repeated parameter",
     "itanium repeated initialiser",
     "itanium repeated scope",
+    "itanium repeated template scope",
     "msvc repeated scope",
     "msvc repeated parameter",
     "gnuv2 squangled names",
