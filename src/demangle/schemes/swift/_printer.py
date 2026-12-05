@@ -616,44 +616,29 @@ class Printer:
                 break
             first_requirement += 1
 
-        def is_pack(at_depth, at_index):
-            for pack_at in range(parameters, first_requirement):
-                child = node.children[pack_at]
-                if child.kind != "DependentGenericParamPackMarker":
-                    continue
-                child = child.children[0]
-                if child.kind != "Type":
-                    continue
-                child = child.children[0]
-                if child.kind != "DependentGenericParamType":
-                    continue
-                # The reference compares index against child 0.
-                if at_index == child.children[0].index and at_depth == child.children[1].index:
-                    return True
-            return False
-
-        def value_type(at_depth, at_index):
-            """`(is a value parameter, the type to spell after it or None)`.
-
-            The reference reads *both* the parameter and its type out of the marker's
-            first child, which is the `Type` wrapping the parameter alone -- so the type
-            is a child that is not there, and it prints `let A` with no `: Int` after it.
-            Reading past the end is null there and would be an IndexError here, which
-            would refuse the whole name; the two are the same answer and this says so.
-            """
-            for value_at in range(parameters, first_requirement):
-                child = node.children[value_at]
-                if child.kind != "DependentGenericParamValueMarker":
-                    continue
-                child = child.children[0]
-                if child.kind != "Type":
-                    continue
-                parameter = child.children[0]
-                if parameter.kind != "DependentGenericParamType":
-                    continue
-                if at_index == parameter.children[0].index and at_depth == parameter.children[1].index:
-                    return True, (child.children[1] if len(child.children) > 1 else None)
-            return False, None
+        # Each marker names one parameter: indexed once rather than scanned for every
+        # parameter, which made a signature of thousands of them quadratic.
+        packs = set()
+        values = {}
+        for marker in node.children[parameters:first_requirement]:
+            child = marker.children[0]
+            if child.kind != "Type":
+                continue
+            parameter = child.children[0]
+            if parameter.kind != "DependentGenericParamType":
+                continue
+            # The reference compares index against child 0.
+            key = (parameter.children[1].index, parameter.children[0].index)
+            if marker.kind == "DependentGenericParamPackMarker":
+                packs.add(key)
+            elif marker.kind == "DependentGenericParamValueMarker":
+                # The reference reads *both* the parameter and its type out of the
+                # marker's first child, which is the `Type` wrapping the parameter alone --
+                # so the type is a child that is not there, and it prints `let A` with no
+                # `: Int` after it. Reading past the end is null there and would be an
+                # IndexError here, which would refuse the whole name; the two are the same
+                # answer and this says so.
+                values.setdefault(key, child.children[1] if len(child.children) > 1 else None)
 
         for at_depth in range(parameters):
             if at_depth:
@@ -665,10 +650,10 @@ class Printer:
                     # Only reachable for a malformed count; the reference caps it too.
                     self.write("...")
                     break
-                if is_pack(at_depth, index):
+                if (at_depth, index) in packs:
                     self.write("each ")
-                is_value, found = value_type(at_depth, index)
-                if is_value:
+                found = values.get((at_depth, index))
+                if (at_depth, index) in values:
                     self.write("let ")
                 self.write(generic_parameter_name(at_depth, index))
                 if found is not None:

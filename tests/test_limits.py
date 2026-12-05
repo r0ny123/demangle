@@ -127,6 +127,8 @@ HOSTILE_NAMES = [
     ),
     # A repeat count is bounded, but not how many of them a name may hold.
     ("swift repeat counts", "$s" + "S2048i" * 10000),
+    # Each generic parameter looked for its pack marker among all of them.
+    ("swift generic parameter markers", "$s1a1fyy" + "Rvz" * 21000 + "r" + "126_" * 100 + "lF"),
     # A letter copies a word of an earlier identifier, however long the word is.
     ("swift word table", "$s" + "20000" + "a" * 20000 + "0" + "a" * 19999 + "A1xvp"),
     # g++ 2.x's `N<count>_<index>` repeats an earlier argument: a hundred million times here.
