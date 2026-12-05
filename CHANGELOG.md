@@ -55,6 +55,13 @@ the reference demanglers, and a **Performance** section.
   may be a back-reference to an earlier name, and the list was never held to the output
   bound: 62 KB of them parsed into a node of 480 million characters. Each base is now
   charged as it is read. Output is unchanged over 1.09 million names.
+- **An Itanium name can no longer take hundreds of megabytes to refuse.** A substitution
+  or a template parameter standing for a nested name's scope was expanded without being
+  charged, so repeating a long one through `NS_…E` or `NT_…E` built up to a gigabyte
+  before the output bound noticed. Both are now charged like every other expansion. A
+  `_block_invoke` name also returned before the output check every other name passes,
+  so a short one could spell 180K characters; it now gets the same check. Output is
+  unchanged over 1.09 million names.
 
 ## [0.9.5] - 2026-12-02
 
