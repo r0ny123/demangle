@@ -316,6 +316,7 @@ _DATA_ACCESS_PARTS = {
     "3": ("", ""),
     "4": ("", ""),
 }
+_MANAGED_MARKERS = frozenset("FHLMQ")
 _POINTER_KINDS = {"P": (), "Q": ("const",), "R": ("volatile",), "S": ("const", "volatile")}
 # what stands where a pointee's cv would, when the pointer points into a class instead
 _MEMBER_DATA_QUALS = {"Q": (), "R": ("const",), "S": ("volatile",), "T": ("const", "volatile")}
@@ -812,11 +813,24 @@ class _Demangler:
         try:
             probe.expect("?")
             probe.qualifiedName()
+            probe.managedMarkers()
             found = not probe.eof() and probe.peek() in _DATA_ACCESS
         except _Bail:
             found = False
         self.probed[key] = found
         return found
+
+    def managedMarkers(self):
+        """Skip the C++/CLI markers that may stand between a name and its signature or storage.
+
+        `$$F` is the managed twin of a function (`?endl@std@@$$FYAAAV?$basic_ostream@...`),
+        and `$$Q` stands on per-appdomain data (`?Initialized@CurrentDomain@...@@$$Q2HA`).
+        LLVM refuses every one of them; dbghelp also reads `$$H`, `$$L` and `$$M`, prints
+        none of the five and lets them repeat and mix with `$$J0`.
+        """
+        text = self.text
+        while text.startswith("$$", self.pos) and text[self.pos + 2 : self.pos + 3] in _MANAGED_MARKERS:
+            self.pos += 3
 
     def nestedSymbol(self, leading_question=True, options=None):
         """A complete decorated name written inside another one.
@@ -1647,17 +1661,16 @@ class _Demangler:
             if not self.nested and not self.eof():
                 raise _Bail
             return Raw(name if counted == "0" else f"{name}{{{counted}}}")
-        if self.eof():
-            raise _Bail
-        char = self.peek()
-        if char == "$" and self.text.startswith("$$J0", self.pos):
+        self.managedMarkers()
+        if self.text.startswith("$$J0", self.pos):
             self.pos += 4
             extern_c = 'extern "C" '
-            char = self.peek()
+            self.managedMarkers()
             # llvm-undname refuses a data-storage letter after `$$J0`
             # (`?overloaded_fn@@$$J04HA`).
-            if char in _DATA_ACCESS:
+            if self.peek() in _DATA_ACCESS:
                 raise _Bail
+        char = self.peek()
         if char == "9":
             # a name with no signature at all: the linkage is what is being spelled
             self.take()

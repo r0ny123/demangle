@@ -101,8 +101,9 @@ against `benchmarks/baseline.json`:
 | Full tree construction | ~18,000 names/s |
 
 On names it has not seen, a native demangler is an order of magnitude or more faster:
-LLVM's reads libstdc++'s Itanium names about 50 times as fast. A symbol table repeats
-its names, though, and a name read once costs a dictionary lookup afterwards.
+LLVM's reads libstdc++'s Itanium names about 60 times as fast as the pure code and 28
+times as fast as the compiled build. A symbol table repeats its names, though, and a
+name read once costs a dictionary lookup afterwards.
 
 ## Contributing
 

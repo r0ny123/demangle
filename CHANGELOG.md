@@ -8,6 +8,29 @@ the reference demanglers, and a **Performance** section.
 
 ## [Unreleased]
 
+### Added
+
+- **C++/CLI names with `$$F`, `$$H` or `$$Q` after the name now read.** A mixed-mode
+  binary marks a function's managed twin with `$$F` and per-appdomain data with `$$Q`
+  (`?endl@std@@$$FYAAAV?$basic_ostream@...`, out of Backdoor.MSIL.Tyupkin); these were
+  refused, as `llvm-undname` refuses them. dbghelp prints nothing for them, nor for
+  `$$H`, `$$L` and `$$M`, and reads the rest as it would without, so they now read that way.
+
+### Fixed
+
+- **A D name can no longer take minutes to refuse.** A function type after a path
+  component is either that component's scope or a parameter's type, and each reading
+  tried both again under it: a few hundred bytes nested that way cost 2**n readings, and
+  a long run of digits made each one slower, so 54,000 characters ran for minutes. A
+  function type that turned out not to be a scope is now remembered as such, and digits
+  and back-reference distances stop being read once they are too long to mean anything.
+  Output is unchanged over 1.09 million names.
+- **Detecting an Objective-C method no longer reads a name past `max_input`.** Detection
+  doesn't know the caller's limits, and reading a GNU-runtime method scans the rest of
+  the name once for each of up to 64 separators, so a million characters took ten
+  seconds. Such a name is now claimed unread and refused by the parse under the caller's
+  own limit. Output is unchanged over 1.09 million names.
+
 ## [0.9.5] - 2026-12-02
 
 ### Performance

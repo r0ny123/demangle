@@ -263,7 +263,10 @@ class _Reader:
         ordinary. Capping both would refuse every symbol carrying a large constant.
         """
         start = self.pos
-        while self.pos < self.end and self.text[self.pos] in DIGITS:
+        # One digit past either cap is enough to refuse, and a name can hold a run of tens
+        # of thousands that the parse reaches from every position in it.
+        stop = min(self.end, start + (10 if bounded else self.MAX_VALUE_DIGITS + 1))
+        while self.pos < stop and self.text[self.pos] in DIGITS:
             self.pos += 1
         if self.pos == start:
             raise DemangleFailure("expected a number")
@@ -315,6 +318,10 @@ def _back_reference_number(reader):
         char = reader.take()
         if "A" <= char <= "Z":
             value = value * 26 + (ord(char) - ord("A"))
+            if value > reader.end:
+                # Past the name's length no distance lands inside it, and carrying on
+                # makes the arithmetic on a long run of digits quadratic.
+                raise DemangleFailure("back reference outside the name")
         elif "a" <= char <= "z":
             return value * 26 + (ord(char) - ord("a"))
         else:
@@ -363,6 +370,11 @@ class _Parser:
         self._backref_inside_lname = False
         # Whether a whole symbol name starts at a position -- see `_symbol_name_follows`.
         self._starts_symbol = {}
+        # Where `scope_type` found no scope, under the state that decides it. A function
+        # type there is a parameter's too, and each reading tried the other again under it:
+        # 2**n readings for n nested. Like `_starts_symbol`, the key leaves out the LName
+        # spans, which only refuse a back reference into an identifier.
+        self._not_scopes = set()
 
     def parse(self):
         reader = self.reader
@@ -902,6 +914,9 @@ class _Parser:
         if opening != "M" and opening not in CALLING_CONVENTIONS:
             # Most components are not scopes, and this says so before anything is read.
             return ""
+        key = (saved, self._in_type_name, self._in_symbol_argument, self._last_backref)
+        if key in self._not_scopes:
+            return ""
         saved_depth = reader.depth
         try:
             modifiers = []
@@ -929,6 +944,7 @@ class _Parser:
                 reader.pos = after
         except DemangleFailure:
             reader.pos, reader.depth = saved, saved_depth
+            self._not_scopes.add(key)
             return ""
         del saved_depth
         spelled = f"({', '.join(parameters)})"

@@ -27,6 +27,7 @@ impossible to tell apart from it. This reads the leftmost split that re-mangles,
 import re
 
 from ...core.cache import Handoff
+from ...core.limits import DEFAULT_LIMITS
 
 __all__ = [
     "DemangleFailure",
@@ -775,6 +776,10 @@ def detect(name):
         and not _method_prefixed(name)
     ):
         return False
+    if len(name) > DEFAULT_LIMITS.max_input:
+        # Claimed unread: the parse knows the caller's bound and refuses the name there,
+        # where reading it here would cost 64 selector scans of the whole name.
+        return True
     try:
         symbol = parse_objc_symbol(name)
     except DemangleFailure:

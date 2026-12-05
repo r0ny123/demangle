@@ -18,6 +18,10 @@ on PATH (`apt-get install llvm binutils`). Then:
     python benchmarks/compare.py
     python benchmarks/compare.py --nm /usr/lib/x86_64-linux-gnu/libstdc++.so.6
     python benchmarks/compare.py --llvm 18    # the LLVM release of llvm-cxxfilt on Ubuntu 24.04
+    python benchmarks/compare.py --compiled DIR
+
+`demangle` is measured from `src/`, pure Python. `--compiled DIR` adds a row for the
+compiled build installed in DIR; docs/comparison.md, "Reproducing it", has the commands.
 
 Inputs are the checked-in corpora under `tests/conformance/` -- real compiler output,
 every name distinct -- and, with `--nm`, the `_Z` symbols a shared library exports
@@ -51,6 +55,8 @@ import datetime
 import functools
 import gc
 import importlib
+import importlib.machinery
+import json
 import platform
 import re
 import shutil
@@ -62,7 +68,9 @@ from dataclasses import dataclass
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-sys.path.insert(0, str(ROOT / "src"))
+#: `compare.py --worker DIR` is this script timing the build in DIR for `compiled_rows`.
+WORKER = sys.argv[1:2] == ["--worker"]
+sys.path.insert(0, sys.argv[2] if WORKER else str(ROOT / "src"))
 
 import demangle  # noqa: E402
 
@@ -410,13 +418,57 @@ def measure_filter(tool, names, repeats):
     )
 
 
-def measure(corpus, tools, filters, repeats):
+def compiled_rows(directory, corpora, repeats):
+    """One cold `demangle` row per corpus, read by the compiled build in `directory`.
+
+    It runs in a child process: the compiled modules have the same names as the pure ones
+    from `src/`, so one interpreter can import only one of the two.
+    """
+    request = json.dumps({"repeats": repeats, "corpora": [corpus.names for corpus in corpora]})
+    completed = subprocess.run(
+        [sys.executable, __file__, "--worker", str(Path(directory).resolve())],
+        input=request,
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        errors="surrogateescape",
+        check=False,
+    )
+    if completed.returncode:
+        sys.exit(f"--compiled: {completed.stderr.strip()}")
+    reply = json.loads(completed.stdout)
+    return [Row("demangle-compiled", reply["label"], seconds, outputs) for seconds, outputs in reply["rows"]]
+
+
+def worker():
+    """The child side of `compiled_rows`: refuse unless the build really is compiled."""
+    from demangle.schemes.itanium import parser
+
+    if not str(parser.__file__).endswith(tuple(importlib.machinery.EXTENSION_SUFFIXES)):
+        sys.exit(f"{sys.argv[2]} holds no compiled demangle; the Itanium parser loaded from {parser.__file__}")
+    request = json.load(sys.stdin)
+    demangle.preload()
+    tool = Tool("demangle-compiled", "", (), demangle.demangle, prepare=demangle.cache_clear)
+    rows = [measure_tool(tool, names, request["repeats"]) for names in request["corpora"]]
+    json.dump(
+        {
+            "label": f"demangle {demangle.__version__} (compiled)",
+            "rows": [(row.seconds_per_name, row.outputs) for row in rows],
+        },
+        sys.stdout,
+    )
+    return 0
+
+
+def measure(corpus, tools, filters, repeats, compiled=None):
     rows = []
     for tool in tools:
         if corpus.scheme not in tool.schemes:
             continue
         rows.append(measure_tool(tool, corpus.names, repeats))
         if tool.key == "demangle":
+            if compiled is not None:
+                rows.append(compiled)
             rows.append(measure_warm(tool, corpus.names, repeats))
     for tool in filters:
         if corpus.scheme in tool.schemes:
@@ -508,6 +560,7 @@ def main(argv=None):
     parser.add_argument(
         "--llvm", type=int, metavar="N", help="read with the LLVM N backend of llvm-demangle-fxti (default: its newest)"
     )
+    parser.add_argument("--compiled", metavar="DIR", help="also measure the compiled build installed in DIR")
     arguments = parser.parse_args(argv)
     if arguments.repeats < 1:
         parser.error("--repeats must be at least 1")
@@ -518,6 +571,9 @@ def main(argv=None):
     if arguments.nm:
         corpora.append(nm_corpus(arguments.nm, arguments.limit))
     corpora = [corpus for corpus in corpora if corpus.names]
+    compiled = [None] * len(corpora)
+    if arguments.compiled:
+        compiled = compiled_rows(arguments.compiled, corpora, arguments.repeats)
 
     notes: list[str] = []
     tools = in_process_tools(notes, arguments.llvm)
@@ -526,11 +582,11 @@ def main(argv=None):
     demangle.preload()
 
     print(header(arguments.repeats, notes))
-    for corpus in corpora:
+    for corpus, row in zip(corpora, compiled, strict=True):
         print()
-        print(table(corpus, measure(corpus, tools, filters, arguments.repeats)))
+        print(table(corpus, measure(corpus, tools, filters, arguments.repeats, row)))
     return 0
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    sys.exit(worker() if WORKER else main())
