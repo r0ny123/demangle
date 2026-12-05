@@ -80,6 +80,13 @@ the reference demanglers, and a **Performance** section.
   `_vt$…` searched the rest of the name for the next `$` or `.`, so 30,000 components
   took half a minute. The next marker is now found again only once it has been passed.
   Output is unchanged over 1.09 million names.
+- **Demangled output can no longer carry C1 controls or bidirectional overrides.** The
+  check that refuses a spelling with a control character covered only ASCII ones, so a
+  name could decode `\x9b` (a terminal's CSI) or U+202E from plain ASCII through Go and
+  JNI escapes, Nim, Rust and Swift punycode or a g++ 2.x character argument. The check
+  now covers U+0080 to U+009F and the embedding, override and isolate characters
+  (U+202A to U+202E, U+2066 to U+2069). Itanium string literals print those as `\x`
+  escapes, as they do the ASCII ones. Output is unchanged over 1.09 million names.
 
 ## [0.9.5] - 2026-12-02
 
