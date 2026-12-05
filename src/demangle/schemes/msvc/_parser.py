@@ -1716,8 +1716,14 @@ class _Demangler:
                 raise _Bail
             # the base it is the table for: "??_7A@B@@6BC@D@@@" is B::A's table for D::C
             bases = []
+            # Each base may be a one-digit back-reference to a long name, so the list is
+            # held to the bound as it grows, not once joined.
+            left = self.max_render
             while not self.eat("@"):
                 bases.append(self.qualifiedName()[0])
+                left -= len(bases[-1]) + 4
+                if left < 0:
+                    raise _LimitHit("output length", self.max_render)
             base = "'s `".join(bases)
             if not self.nested and not self.eof():
                 raise _Bail

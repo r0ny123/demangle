@@ -51,6 +51,10 @@ the reference demanglers, and a **Performance** section.
   the output bound was only checked once the whole list was spelled, so 56 KB repeating
   a 6,000-character argument ran past two minutes. It is now checked after each
   argument. Output is unchanged over 1.09 million names.
+- **An MSVC vftable name can no longer build half a gigabyte.** Each base after `6B`
+  may be a back-reference to an earlier name, and the list was never held to the output
+  bound: 62 KB of them parsed into a node of 480 million characters. Each base is now
+  charged as it is read. Output is unchanged over 1.09 million names.
 
 ## [0.9.5] - 2026-12-02
 
