@@ -358,6 +358,9 @@ class _Parser:
         self._max_output = max_output
         # Back-reference results by position, production and the state that changes them.
         self._resolved = {}
+        # A type back reference is keyed on its own position, so each one spells its target
+        # afresh: bounded one at a time by `max_output`, they need a bound in total too.
+        self._respelled = 16 * max_output
         # A type back reference may only point before this, as `last_backref` in
         # `dlang_type_backref`: it keeps a chain of them finite.
         self._last_backref = len(self.reader.text)
@@ -1281,6 +1284,9 @@ class _Parser:
         finally:
             reader.pos = saved
             self._last_backref = saved_bound
+        self._respelled -= len(resolved)
+        if self._respelled < 0:
+            raise _TooLong
         self._resolved[key] = (resolved,)
         return resolved
 

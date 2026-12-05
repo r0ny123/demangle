@@ -85,6 +85,30 @@ def _doubled_itanium_types():
 _DOUBLED, _LAST = _doubled_itanium_types()
 
 
+def _respelled_d_parameters():
+    """A D tuple type doubled twelve times, then 2,000 parameters that each refer back to it."""
+
+    def back(distance):
+        digits = chr(97 + distance % 26)
+        distance //= 26
+        while distance:
+            digits = chr(65 + distance % 26) + digits
+            distance //= 26
+        return "Q" + digits
+
+    name = "_D1a1fFC5abcde"
+    previous = 7
+    for _ in range(12):
+        start = len(name)
+        name += "B2"
+        name += back(len(name) - previous)
+        name += back(len(name) - previous)
+        previous = start
+    for _ in range(2000):
+        name += back(len(name) - previous)
+    return name + "Zv"
+
+
 #: Labelled so the label is the test id: `PYTEST_CURRENT_TEST` carries the id in the
 #: environment, and Windows refuses values past 32,767 characters.
 HOSTILE_NAMES = [
@@ -108,6 +132,7 @@ HOSTILE_NAMES = [
     # A back-reference distance is base 26 with upper-case digits, so this is a number
     # of 85,000 digits, built a digit at a time.
     ("d back-reference digits", "_D1aQ" + "B" * 60000 + "a"),
+    ("d respelled back references", _respelled_d_parameters()),
     # `S<n>_` is a type of any size again, and a list is only measured once joined.
     ("itanium repeated parameter", "_Z1f" + _DOUBLED + _LAST * 4000),
     ("itanium repeated scope", "_Z1f30000" + "a" * 30000 + "NS_1aE" * 5000),
@@ -167,6 +192,7 @@ HOSTILE_NAMES = [
 
 #: The ones whose cost was memory, measured as well as timed.
 MEMORY_HUNGRY = {
+    "d respelled back references",
     "itanium repeated parameter",
     "itanium repeated initialiser",
     "itanium repeated scope",
