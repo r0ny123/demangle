@@ -7,6 +7,8 @@ nothing else exercises the script, so these check the arithmetic and the skippin
 """
 
 import importlib.util
+import os
+import sysconfig
 import textwrap
 from pathlib import Path
 
@@ -183,3 +185,18 @@ def test_the_warm_row_is_all_cache_hits():
     row = compare.measure_warm(tool, corpus.names, 2)
     assert row.note == ""
     assert row.outputs == compare.measure_tool(tool, corpus.names, 1).outputs
+
+
+class TestCompiledBuild:
+    def test_a_directory_without_the_compiled_build_is_refused(self):
+        """Timing the pure code under a "compiled" label would be the worst mistake here."""
+        corpus = compare.Corpus("c.txt", "itanium", ["_Z1fv"])
+        with pytest.raises(SystemExit, match="holds no compiled demangle"):
+            compare.compiled_rows(ROOT / "src", [corpus], 1)
+
+    @pytest.mark.skipif(not os.environ.get("DEMANGLE_EXPECT_COMPILED"), reason="not a compiled build")
+    def test_the_compiled_row_reads_as_the_pure_one_does(self):
+        corpus = compare.load_corpus(compare.CONFORMANCE / "itanium-real-world.txt", "itanium", limit=50)
+        (row,) = compare.compiled_rows(sysconfig.get_path("platlib"), [corpus], 1)
+        assert row.label.endswith("(compiled)")
+        assert row.outputs == compare.measure_tool(compare.in_process_tools([])[0], corpus.names, 1).outputs
