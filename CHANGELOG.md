@@ -33,6 +33,12 @@ the reference demanglers, and a **Performance** section.
   the name once for each of up to 64 separators, so a million characters took ten
   seconds. Such a name is now claimed unread and refused by the parse under the caller's
   own limit. Output is unchanged over 1.09 million names.
+- **A g++ 2.x name can no longer grow to gigabytes or hang.** A squangled `B`, a `K`, a
+  template argument or a `T`/`N` type back-reference copies or re-reads something the
+  name remembered, and nothing counted how much: nine `B`s per qualified name grew the
+  text ninefold per name, and a `T` inside a remembered type re-read it twice per level,
+  so a couple of hundred bytes reached 2 GB or ran without end. Copies are now charged
+  against 256K characters per name. Output is unchanged over 1.06 million names.
 
 ## [0.9.5] - 2026-12-02
 
