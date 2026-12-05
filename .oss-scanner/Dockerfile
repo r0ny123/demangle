@@ -2,7 +2,7 @@
 # with the checkout as context and then audits /src with no network, so the test dependencies,
 # the compiled build and the reference demanglers are all made here. Installs go through
 # tools/ci-install.sh, by hash from uv.lock, as in CI.
-FROM python:3.13-slim-trixie@sha256:168d3a5d10f2152f8e8d77b6843ac82c22a846cfefeef7afdf9aa630404e82a7
+FROM python:3.15-slim-trixie@sha256:08a4c22c92b79ec821a7ad49768480039ee5b7accac3955228e75366e30abc8e
 
 ENV DEBIAN_FRONTEND=noninteractive \
     PIP_DISABLE_PIP_VERSION_CHECK=1
