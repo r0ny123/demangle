@@ -3,8 +3,8 @@
 ## Reporting a vulnerability
 
 Report privately through GitHub's
-[security advisory form](https://github.com/r0ny123/demangle/security/advisories/new)
-rather than a public issue.
+[security advisory form](https://github.com/r0ny123/demangle/security/advisories/new),
+or by email to rony_123@pm.me, rather than a public issue.
 
 Please include the input that triggers the problem, what happens, and what you expected.
 A mangled name that reproduces it is worth more than a description.
