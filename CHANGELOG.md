@@ -47,6 +47,10 @@ the reference demanglers, and a **Performance** section.
   push 65,536. And a generic signature looked up each parameter's markers by scanning
   all of them, so thousands of parameters took 40 seconds; they are indexed once.
   Output is unchanged over 1.09 million names.
+- **A Delphi name can no longer run for minutes.** `t1` repeats an earlier argument, and
+  the output bound was only checked once the whole list was spelled, so 56 KB repeating
+  a 6,000-character argument ran past two minutes. It is now checked after each
+  argument. Output is unchanged over 1.09 million names.
 
 ## [0.9.5] - 2026-12-02
 
