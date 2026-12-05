@@ -230,6 +230,9 @@ ACCEPTED = {
         # `llvm-undname` 18 refuses (it reads only a variable there); reachable only by
         # mutation.
         or (first is None and _NESTED_FUNCTION_INITIALISER.search(ours) is not None)
+        # Or a C++/CLI handle, tracking reference, `pin_ptr` or `cli::array`, which
+        # `llvm-undname` does not know; dbghelp is the reference, in tests/test_msvc.py.
+        or (first is None and _MANAGED_INDIRECTION.search(name) is not None)
     ),
     # `c++filt --format=dlang` writes the separator before a component that spells
     # nothing (an anonymous component, a `__S<n>` scope): `..`, `.(` or a trailing `.`.
@@ -764,6 +767,7 @@ def _llvm_skips_a_void_parameter(ours, first):
     return first is not None and first != ours and re.sub(r"\bvoid, |, void\b", "", ours) == first
 
 
+_MANAGED_INDIRECTION = re.compile(r"(?:[PQRSA]E?I?F?|\$\$Q)\$(?:[ABC]|0[1-9])")
 _DEDUCED_TYPE = re.compile(r"_[PT]")
 _UNDEDUCED_AUTO = re.compile(r"D[ac]")
 _DEDUCED_WORD = re.compile(r"\bauto\b")

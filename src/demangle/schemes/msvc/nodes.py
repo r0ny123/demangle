@@ -217,7 +217,7 @@ def render(
         # the reference spaces a declarator off a type ending in an alphanumeric character
         # or a template's ">", and abuts it to anything else: "struct S *" but "struct S_*"
         tail = node.text[-1:]
-        sigil = declarator.startswith(("*", "&"))
+        sigil = declarator.startswith(_SIGILS)
         # `decltype(auto) *f`: LLVM's main branch writes `decltype(auto)*f`.
         word = tail == ">" or (tail.isascii() and tail.isalnum()) or node.text.endswith(_KEYWORDS_ENDING_IN_A_BRACKET)
         abuts = sigil and not word
@@ -232,7 +232,7 @@ def render(
     if kind == "pointer_auth":
         return node.render()
     if kind == "array":
-        if sigil or declarator.startswith(("*", "&")):
+        if sigil or declarator.startswith(_SIGILS):
             declarator = f"({declarator})"
         return render(node.inner, f"{declarator}[{node.dimension}]", options=options)
     if kind == "declaration":
@@ -250,7 +250,7 @@ def render(
         return lead + render(node.type, node.declarator.text, options=options, member_cv=node.suffix)
     # A pointer's pointee has its convention printed by the pointer, which the reference's
     # `--no-calling-convention` does not reach: `int (__cdecl * fn(void))(int)`.
-    as_pointee = as_pointee or declarator.startswith(("*", "&"))
+    as_pointee = as_pointee or declarator.startswith(_SIGILS)
     convention = node.convention if options.calling_convention or as_pointee else ""
     # Suppressed is not absent: `$$A6A_N_N@Z` reads `__cdecl(bool)`, not a constructor's
     # `__cdecl (bool)`.
@@ -277,6 +277,9 @@ def render(
     return inner if suppressed else render(node.returns, inner, True, options)
 
 
+#: What a declarator opens with when an indirection binds to it; `^` and `%` are C++/CLI's.
+_SIGILS = ("*", "&", "^", "%")
+
 #: Type names that end in `)` and are still one word.
 _KEYWORDS_ENDING_IN_A_BRACKET = ("decltype(auto)",)
 
@@ -302,7 +305,7 @@ def _spaced_off_the_sigil(node, declarator, declarator_is_function, options):
     if node.pointer_auth is None and node.qualifiers:
         return True
     # Anything but a function declarator abuts: `int (*(*a)[20])()`.
-    if not declarator_is_function or declarator.startswith(("*", "&")):
+    if not declarator_is_function or declarator.startswith(_SIGILS):
         return False
     return options.ms_keywords or node.inner.kind != "function"
 
