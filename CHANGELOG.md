@@ -66,6 +66,11 @@ the reference demanglers, and a **Performance** section.
   each back-reference spells, but building a tree reads the target again for every `B`,
   so 64 KB of them ran for minutes. What back-references re-read is now held to 16
   times the output bound. Output is unchanged over 1.09 million names.
+- **A D name of 8 KB can no longer take 500 MB to refuse.** A type back-reference is
+  remembered per `Q`, so each one spells its target afresh; each spelling was held to
+  `max_output` but not their total, and 2,000 references to a 61K tuple type built half
+  a gigabyte. What they spell is now bounded to 16 times `max_output` in all. Output is
+  unchanged over 1.09 million names.
 
 ## [0.9.5] - 2026-12-02
 
