@@ -39,6 +39,14 @@ the reference demanglers, and a **Performance** section.
   text ninefold per name, and a `T` inside a remembered type re-read it twice per level,
   so a couple of hundred bytes reached 2 GB or ran without end. Copies are now charged
   against 256K characters per name. Output is unchanged over 1.06 million names.
+- **A short Swift name can no longer take minutes or hundreds of megabytes.**
+  Substitutions share nodes, and the walk that ties an opaque return type to its
+  declaration followed every path through them: 70 bytes was 2048**4 paths. It now
+  visits each node once. Repeat counts like `S2048i` were capped one at a time but not
+  in total, so ten thousand of them pushed twenty million references; a name may now
+  push 65,536. And a generic signature looked up each parameter's markers by scanning
+  all of them, so thousands of parameters took 40 seconds; they are indexed once.
+  Output is unchanged over 1.09 million names.
 
 ## [0.9.5] - 2026-12-02
 
