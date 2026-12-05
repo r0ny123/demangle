@@ -350,6 +350,13 @@ class TestBoundsAreEnforcedWhileWorking:
         with pytest.raises(demangle.LimitExceeded):
             demangle.demangle_strict("?arr@@3QAYDOI@" + "1" * 1000 + "HB", language="msvc")
 
+    def test_a_long_gnuv2_virtual_table_reads_promptly(self):
+        """Only asked for by name: nothing detects `_vt$` as g++ 2.x."""
+        started = time.perf_counter()
+        spelled = demangle.demangle_strict("_vt$" + "1a" * 30000, language="gnuv2")
+        assert time.perf_counter() - started < 2.0
+        assert spelled == "a" * 30000 + " virtual table"
+
 
 class TestNothingEverAnswersWithNothing:
     """`demangle()` returns the spelling or the name. The empty string is neither.

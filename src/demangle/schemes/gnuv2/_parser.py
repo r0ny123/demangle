@@ -2098,6 +2098,9 @@ def gnu_special(work, cur, declp):
 
     if rest.startswith("__vt_") or (rest[:3] == "_vt" and len(rest) > 3 and rest[3] in CPLUS_MARKERS):
         cur.advance(5 if rest[2] == "v" else 4)
+        # Found again only once passed: one search per component made a name of
+        # 15,000 components cost seconds.
+        marker = _find_marker(s, cur.i)
         while not cur.done():
             code = cur.at()
             if code in ("Q", "K"):
@@ -2126,7 +2129,8 @@ def gnu_special(work, cur, declp):
                 if n is not None:
                     declp.append(cur.take(n))
 
-            marker = _find_marker(s, cur.i)
+            if marker is not None and marker < cur.i:
+                marker = _find_marker(s, cur.i)
             if success and (marker is None or marker == cur.i):
                 if marker is not None:
                     declp.append("::")

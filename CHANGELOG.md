@@ -76,6 +76,10 @@ the reference demanglers, and a **Performance** section.
   count can print one node hundreds of times: 400 uses of a 55K payload took 13
   seconds. Each payload is now spelled once per name. Output is unchanged over 1.09
   million names.
+- **A long g++ 2.x virtual table name no longer takes seconds.** Each component of
+  `_vt$…` searched the rest of the name for the next `$` or `.`, so 30,000 components
+  took half a minute. The next marker is now found again only once it has been passed.
+  Output is unchanged over 1.09 million names.
 
 ## [0.9.5] - 2026-12-02
 
