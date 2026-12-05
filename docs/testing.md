@@ -106,6 +106,28 @@ here and nowhere else. A quiet tool proves nothing by being quiet, so it was che
 against its own target: `--seed 1 --count 20000 --corpus itanium-libcxxabi` reports the
 defect it was written for on the parser as it stood, and nothing on the parser as it is.
 
+## Amplification
+
+```console
+python tools/amplify.py                   # the fixed draw
+python tools/amplify.py --minutes 30      # as many as fit, every corpus in turn
+```
+
+The tools above change a character or two, so a mutant is about the size of the name
+it came from, and nothing that small takes a second to answer. The denial-of-service
+fixes in 0.9.2 and 0.9.4 needed names built to amplify: a piece of a real name repeated
+thousands of times, two pieces repeated so that they nest, a count swapped for a huge
+number. `tools/amplify.py` builds those from every corpus, up to four times
+`max_input`, and reports any that takes over a second, raises, or adds more than 256 MiB
+to the process's peak memory, as a Python expression that rebuilds the name. A slow
+name is timed twice, so a stalled machine isn't reported.
+
+CI runs a small fixed draw on every pull request, and `.github/workflows/fuzz.yml` runs
+a new 30-minute draw every week. That run fails rather than filing an issue, since
+[the security policy](https://github.com/r0ny123/demangle/blob/main/SECURITY.md) keeps
+denial-of-service reports out of public ones. Checked against its own target, a
+six-minute draw on 0.9.3 finds the MSVC back-reference blow-up fixed in 0.9.4.
+
 ## The MSVC corpus a compiler wrote
 
 `msvc-llvm-corpus.txt` is LLVM's own test file, so it carries the shapes its author
