@@ -193,9 +193,18 @@ def _demangle_either(text):
     return found
 
 
-def _spell_payload(text, max_output):
-    """`demangleSymbolAsString(text)`, falling back to the text itself as the reference does."""
-    return print_root(_demangle_either(text), _PAYLOAD_OPTIONS, max_output) or text
+def _spell_payload(printer, text):
+    """`demangleSymbolAsString(text)`, falling back to the text itself as the reference does.
+
+    Kept by text for the whole spelling: a shared node may hold a payload of 50K that
+    spells as a few characters, and reading it again for each use took seconds.
+    """
+    payloads = printer.payloads
+    spelled = payloads.get(text)
+    if spelled is None:
+        spelled = print_root(_demangle_either(text), _PAYLOAD_OPTIONS, printer.left, payloads) or text
+        payloads[text] = spelled
+    return spelled
 
 
 def _quoted(text):
@@ -287,8 +296,10 @@ class Printer:
                 "would shadow; assign self.write in __init__ instead, as nodes._TreePrinter does"
             )
 
-    def __init__(self, options=DEFAULT_OPTIONS, max_output=DEFAULT_LIMITS.max_output):
+    def __init__(self, options=DEFAULT_OPTIONS, max_output=DEFAULT_LIMITS.max_output, payloads=None):
         self.options = options
+        #: Constant-propagated payloads spelled so far; see `_spell_payload`.
+        self.payloads = {} if payloads is None else payloads
         #: Characters still allowed; `_write` stops the walk when they run out.
         self.left = max_output
         #: Whether `specialized ` has been written; the reference latches it so nested
@@ -807,7 +818,7 @@ class Printer:
                 continue
             if kind in (_PARAM_CONSTANT_PROP_FUNCTION, _PARAM_CONSTANT_PROP_GLOBAL):
                 # A mangled name; the reference demangles it, falling back to the raw text.
-                self.write(_spell_payload(child.text, self.left))
+                self.write(_spell_payload(self, child.text))
             elif kind == _PARAM_CONSTANT_PROP_STRING and child.text and child.text.startswith("_"):
                 # `_` escapes a string constant that would otherwise start with a digit.
                 self.write(child.text[1:])
@@ -1351,14 +1362,14 @@ for _kind, _lead in _MACRO_EXPANSION_NAMES.items():
         as_prefix_context,
         "none",
         True,
-        _lead + _node_to_string(node.children[2], self.left) + " expansion #",
+        _lead + _node_to_string(node.children[2], self.left, self.payloads) + " expansion #",
         _c_int(_c_int(node.children[3].index) + 1),
     )
 
 
-def _node_to_string(node, max_output):
+def _node_to_string(node, max_output, payloads):
     """`nodeToString`: spell one node on its own, for embedding in a name."""
-    printer = Printer(max_output=max_output)
+    printer = Printer(max_output=max_output, payloads=payloads)
     try:
         printer.print(node, 0)
     except _Invalid:
@@ -1705,7 +1716,7 @@ def _print_param_payload(self, node, depth, as_prefix_context):
     if node.text is None:
         self.write(str(node.index))
         return None
-    self.write(_spell_payload(node.text, self.left))
+    self.write(_spell_payload(self, node.text))
     return None
 
 
@@ -2732,7 +2743,7 @@ def _print_symbolic_existential(self, node, depth, as_prefix_context):
     return None
 
 
-def print_root(root, options=DEFAULT_OPTIONS, max_output=DEFAULT_LIMITS.max_output):
+def print_root(root, options=DEFAULT_OPTIONS, max_output=DEFAULT_LIMITS.max_output, payloads=None):
     """Spell a whole tree, or return `""` if it is one the printer cannot spell.
 
     Raises:
@@ -2740,7 +2751,7 @@ def print_root(root, options=DEFAULT_OPTIONS, max_output=DEFAULT_LIMITS.max_outp
     """
     if root is None:
         return ""
-    printer = Printer(options, max_output)
+    printer = Printer(options, max_output, payloads)
     try:
         printer.print(root, 0)
     except (_Invalid, IndexError, AttributeError, KeyError, RecursionError):
