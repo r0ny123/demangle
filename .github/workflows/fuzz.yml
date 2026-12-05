@@ -1,0 +1,35 @@
+name: Amplification fuzz
+
+on:
+  schedule:
+    - cron: "41 5 * * 4"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  amplify:
+    name: amplified names against the clock
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.13"
+      - run: tools/ci-install.sh
+      # A new draw every week. A finding is a denial of service, which SECURITY.md keeps out
+      # of public issues, so the run fails instead of filing one.
+      - name: Time amplified names
+        run: |
+          set +e
+          python tools/amplify.py --minutes 30 --seed "$GITHUB_RUN_ID" > amplify.txt
+          status=$?
+          cat amplify.txt
+          { echo '```'; cat amplify.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+          exit "$status"
