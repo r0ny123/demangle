@@ -8,6 +8,14 @@ the reference demanglers, and a **Performance** section.
 
 ## [Unreleased]
 
+### Fixed
+
+- **Detecting an Objective-C method no longer reads a name past `max_input`.** Detection
+  doesn't know the caller's limits, and reading a GNU-runtime method scans the rest of
+  the name once for each of up to 64 separators, so a million characters took ten
+  seconds. Such a name is now claimed unread and refused by the parse under the caller's
+  own limit. Output is unchanged over 1.09 million names.
+
 ## [0.9.5] - 2026-12-02
 
 ### Performance
