@@ -116,6 +116,7 @@ HOSTILE_NAMES = [
     # An MSVC digit is an earlier name or parameter again, whatever its length.
     ("msvc repeated scope", "?f@" + "A" * 30000 + "@" + "1" * 30000 + "@YAXXZ"),
     ("msvc repeated parameter", "?f@@YAXV" + "A" * 30000 + "@@" + "0" * 30000 + "@Z"),
+    ("msvc repeated vftable base", "??_7" + "A" * 30000 + "@@6B" + "0@" * 16000 + "@"),
     # A Swift substitution repeated two hundred times, eight levels deep: a tree of a
     # few dozen nodes that spells out to 200**8 arrays.
     (
@@ -169,6 +170,7 @@ MEMORY_HUNGRY = {
     "msvc repeated scope",
     "msvc repeated parameter",
     "gnuv2 squangled names",
+    "msvc repeated vftable base",
     "swift repeated substitutions",
     "swift word table",
 }
