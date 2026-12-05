@@ -49,6 +49,9 @@ BUILTIN_TYPE_NAME_PREFIX = "Builtin."
 
 _MAX_NUM_WORDS = 26
 _MAX_REPEAT_COUNT = 2048
+#: Nodes one name may push by repeat counts, all told. Each count is bounded, but
+#: thousands of `S2048i` pushed twenty million references before anything was printed.
+_MAX_REPEATED = 1 << 16
 #: Characters one name may copy out of its word table. A word is as long as the name
 #: allows and a letter copies it, so sixty thousand characters ask for a gigabyte.
 _MAX_WORD_CHARACTERS = 1 << 22
@@ -267,6 +270,7 @@ class Demangler:
         "is_old_function_type_mangling",
         "nesting",
         "pos",
+        "repeat_budget",
         "resolver",
         "stack",
         "substitutions",
@@ -296,6 +300,7 @@ class Demangler:
         #: The word table for identifier substitutions, capped as the reference caps it.
         self.words = []
         self.word_budget = _MAX_WORD_CHARACTERS
+        self.repeat_budget = _MAX_REPEATED
         #: Identifiers read but not yet split into `words`; see `_split_words`.
         self.unsplit = []
         self.is_old_function_type_mangling = False
@@ -631,10 +636,18 @@ class Demangler:
         if repeat is not None and repeat > _MAX_REPEAT_COUNT:
             return None
         node = self.substitutions[at]
-        if repeat is not None:
-            for _ in range(repeat - 1):
-                self.push(node)
+        if repeat is not None and not self.push_repeats(node, repeat):
+            return None
         return node
+
+    def push_repeats(self, node, repeat):
+        """Push `node` `repeat - 1` times, or answer False past `_MAX_REPEATED`."""
+        self.repeat_budget -= repeat
+        if self.repeat_budget < 0:
+            return False
+        for _ in range(repeat - 1):
+            self.push(node)
+        return True
 
     def demangle_standard_substitution(self):
         """`S` and a letter: one of the standard library's common types."""
@@ -672,9 +685,8 @@ class Demangler:
         if found is None:
             return None
         node = self.swift_type(*found)
-        if repeat is not None:
-            for _ in range(repeat - 1):
-                self.push(node)
+        if repeat is not None and not self.push_repeats(node, repeat):
+            return None
         return node
 
     def demangle_identifier(self):
