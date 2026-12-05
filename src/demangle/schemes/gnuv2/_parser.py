@@ -191,6 +191,12 @@ MAX_NESTED = 16
 #: characters; no real signature comes within sight of this.
 MAX_ARGUMENTS = 1 << 14
 
+#: Characters one name may copy out of what it remembered, over every guess. Each copy is
+#: one back-reference, so without this nine `B`s per qualified name grow the text
+#: ninefold per name, and a `T` inside a remembered type re-reads it twice per level.
+#: Real names copy a few hundred.
+MAX_REPEATED = 1 << 18
+
 
 class DemangleFailure(Exception):
     """The name is not one of these five manglings."""
@@ -338,8 +344,9 @@ class _Work:
         self.ktypevec = []
         self.btypevec = []
         self.proctypevec = []
-        #: `MAX_ARGUMENTS`, counted down. A list so that `restore` leaves it alone.
-        self.budget = [MAX_ARGUMENTS]
+        #: `MAX_ARGUMENTS` and `MAX_REPEATED`, counted down. A list so that `restore`
+        #: leaves it alone.
+        self.budget = [MAX_ARGUMENTS, MAX_REPEATED]
         self.constructor = 0
         self.destructor = 0
         self.static_type = 0
@@ -384,6 +391,14 @@ class _Work:
     @property
     def edg(self):
         return self.style == "edg"
+
+    def repeat(self, text):
+        """`text`, a remembered piece about to be copied or re-read, charged for."""
+        budget = self.budget
+        budget[1] -= len(text)
+        if budget[1] < 0:
+            raise _Overflow("too much repeated text")
+        return text
 
     def remember_type(self, text):
         if not self.forgetting_types:
@@ -613,7 +628,7 @@ def _do_type(work, cur, result, allow_empty):
                 is_proctypevec = True
                 work.proctypevec.append(n)
                 # The remembered type is re-read in place of the reference, on a new cursor.
-                cur = _Cur(work.typevec[n])
+                cur = _Cur(work.repeat(work.typevec[n]))
         elif code == "F":
             cur.advance()
             if decl.s[:1] in ("*", "&"):
@@ -650,7 +665,7 @@ def _do_type(work, cur, result, allow_empty):
                 # Not the reference's, which dereferences a registered-but-unfilled slot.
                 success = 0
             else:
-                result.append(work.btypevec[n])
+                result.append(work.repeat(work.btypevec[n]))
         elif code in ("X", "Y"):
             cur.advance()
             index = consume_count_with_underscores(cur)
@@ -662,7 +677,7 @@ def _do_type(work, cur, result, allow_empty):
                 success = 0
             else:
                 if work.tmpl_argvec is not None:
-                    result.append(work.tmpl_argvec[index] or "")
+                    result.append(work.repeat(work.tmpl_argvec[index] or ""))
                 else:
                     result.append(f"T{index}")
                 success = 1
@@ -979,7 +994,7 @@ def demangle_template_value_parm(work, cur, out, tk):
         ):
             return -1
         if work.tmpl_argvec is not None:
-            out.append(work.tmpl_argvec[index] or "")
+            out.append(work.repeat(work.tmpl_argvec[index] or ""))
         else:
             out.append(f"T{index}")
     elif tk == _TK_INTEGRAL:
@@ -1057,7 +1072,7 @@ def _demangle_template(work, cur, tname, trawname, is_type, remember):
                 or consume_count_with_underscores(cur) == -1
             ):
                 return 0
-            spelled = (work.tmpl_argvec[index] or "") if work.tmpl_argvec is not None else f"T{index}"
+            spelled = work.repeat(work.tmpl_argvec[index] or "") if work.tmpl_argvec is not None else f"T{index}"
             tname.append(spelled)
             if trawname is not None:
                 trawname.append(spelled)
@@ -1415,7 +1430,7 @@ def _demangle_qualified(work, cur, result, isfuncname, append):
         if idx == -1 or idx >= len(work.ktypevec):
             success = 0
         else:
-            temp.append(work.ktypevec[idx])
+            temp.append(work.repeat(work.ktypevec[idx]))
     else:
         second = cur.at(1)
         if second == "_":
@@ -1453,7 +1468,7 @@ def _demangle_qualified(work, cur, result, isfuncname, append):
             if idx == -1 or idx >= len(work.ktypevec):
                 success = 0
             else:
-                temp.append(work.ktypevec[idx])
+                temp.append(work.repeat(work.ktypevec[idx]))
             remember_k = False
             if not success:
                 break
@@ -1596,7 +1611,7 @@ def demangle_args(work, cur, declp, capture=None):
                 budget[0] -= 1
                 if budget[0] < 0:
                     raise _Overflow("too many arguments")
-                inner = _Cur(work.typevec[index])
+                inner = _Cur(work.repeat(work.typevec[index]))
                 if need_comma and work.params:
                     declp.append(", ")
                 work.proctypevec.append(index)

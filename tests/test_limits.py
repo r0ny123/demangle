@@ -128,6 +128,12 @@ HOSTILE_NAMES = [
     ("gnuv2 repeats under every separator", "__cdcln9867" * 80),
     # A template that claims a thousand million arguments, which were allocated up front.
     ("gnuv2 template argument count", "__ls__H999999999_1ZUl_R7ostreamRCt6smanip1ZX01_R7ostream"),
+    # Nine `B`s per qualified name, each naming the qualified name before it.
+    ("gnuv2 squangled names", "f__FQ2_1a1b" + "".join(f"Q9_{f'B{k}' * 9}" for k in (0, *range(3, 12)))),
+    # A `T` inside a remembered type re-reads it, so each level reads the one below twice.
+    ("gnuv2 remembered types", "f__Fi" + "".join(f"t1A2ZT{k}{'_' * (k > 9)}ZT{k}{'_' * (k > 9)}" for k in range(30))),
+    # And `N` repeats an argument as long as the name allows.
+    ("gnuv2 repeated long argument", "f__F30000" + "a" * 30000 + "N9999_0"),
     # Each dynamic initialiser probes the rest of the name to see whether it names data,
     # and is then read: unremembered, a hundred of them is 2**100 readings.
     ("msvc nested dynamic initialisers", "?" + "dtor$0@?0???__Eclog@nowide@" * 100),
@@ -151,6 +157,7 @@ MEMORY_HUNGRY = {
     "itanium repeated initialiser",
     "msvc repeated scope",
     "msvc repeated parameter",
+    "gnuv2 squangled names",
     "swift repeated substitutions",
     "swift word table",
 }
