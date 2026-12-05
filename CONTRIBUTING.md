@@ -144,7 +144,7 @@ python tools/differential.py
 python benchmarks/bench.py --check
 ```
 
-That is what `check` covers. CI also runs the three fuzzers against the built references,
+That is what `check` covers. CI also runs the fuzzers against the built references,
 the cross-version reference check, the docs build, and a build of the
 distributions with the wheel installed in a clean environment, so a pull request can fail
 there with `check` passing.
