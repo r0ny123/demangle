@@ -159,6 +159,8 @@ HOSTILE_NAMES = [
     ("swift repeat counts", "$s" + "S2048i" * 10000),
     # Each generic parameter looked for its pack marker among all of them.
     ("swift generic parameter markers", "$s1a1fyy" + "Rvz" * 21000 + "r" + "126_" * 100 + "lF"),
+    # A constant-propagated payload is a whole mangled name, spelled wherever its node is.
+    ("swift repeated payload", "$s3foo1fyyF55016$s3foo1fyyFTf3" + "n" * 55000 + "_nA400CTf3" + "pf" * 400 + "_n"),
     # A letter copies a word of an earlier identifier, however long the word is.
     ("swift word table", "$s" + "20000" + "a" * 20000 + "0" + "a" * 19999 + "A1xvp"),
     # g++ 2.x's `N<count>_<index>` repeats an earlier argument: a hundred million times here.
