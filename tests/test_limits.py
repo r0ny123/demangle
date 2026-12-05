@@ -245,6 +245,21 @@ def test_a_suffix_counts_towards_the_bounds(mangled, bound):
         "Java_a_b_0001b",
         "Java_a_b_00007",
         "$s4main004JbJbyyF",
+        # C1, which a terminal reads as control too: `\x9b` is `ESC [`.
+        "_RNvCu5_a_uba1f",
+        "Java_a_b_0009bc",
+        "foo__t2T11c155",
+        "example.com/pkg%2e%c2%80.F",
+        "XC2X80___mod_1",
+        "$s4demo001_ayyF",
+        "_TtC4demoX1a",
+        # A bidirectional override, which reorders whatever is displayed after it.
+        "example.com/pkg%2e%e2%80%ae.F",
+        "Java_pkg_C_m_0202e",
+        "XE2X80XAE___mod_1",
+        "_RCu3zvg",
+        "$s4demo003_zvgyyF",
+        "_TtC4demoX3zvg",
     ],
 )
 def test_a_control_character_does_not_reach_the_output(mangled):

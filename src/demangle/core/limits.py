@@ -69,11 +69,16 @@ will allow, and a caller who raises `sys.setrecursionlimit()` gets it.
 
 
 #: See `has_control_character`.
-_CONTROL_CHARACTER = re.compile(r"[\x00-\x1f\x7f]")
+_CONTROL_CHARACTER = re.compile(r"[\x00-\x1f\x7f-\x9f\u202a-\u202e\u2066-\u2069]")
 
 
 def has_control_character(text):
-    """Whether `text` holds a C0 control character or DEL.
+    r"""Whether `text` holds a control character or a bidirectional override.
+
+    That is C0, DEL and C1 -- a terminal reads `\x9b` as `ESC [` -- and the embeddings,
+    overrides and isolates (U+202A to U+202E, U+2066 to U+2069) that make text display in
+    an order other than the one it is in. Every one of them decodes out of ASCII somewhere:
+    punycode, `%e2%80%ae`, JNI's `_0202e`, Rust's `$u202e$`, an Itanium string literal.
 
     Over ASCII text, which nearly every name is, that is exactly what `str.isprintable`
     refuses, and it answers in a third of the time a regex search takes: 0.87us against
