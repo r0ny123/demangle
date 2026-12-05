@@ -1881,3 +1881,33 @@ class TestCppCliMarkers(unittest.TestCase):
     def test_what_dbghelp_refuses_stays_refused(self):
         for mangled in ("?f@@$$GYAXXZ", "?f@@$$F", "?f@@$$FY", "?x@@$$Q6HA", "?f@@YAXP6A$$FXXZ@Z"):
             self.assertEqual(demangle_msvc_symbol(mangled), mangled)
+
+
+class TestCppCliIndirections(unittest.TestCase):
+    """C++/CLI's `$A` handle and tracking reference, `$C` tracking reference, `$B` pin_ptr
+    and `$0<rank>` array, as dbghelp 10.0.26100 reads them, in this library's spacing.
+    `llvm-undname` refuses all of them."""
+
+    def test_what_dbghelp_reads(self):
+        for mangled, expected in (
+            (
+                "?_lock@AtExitLock@<CrtImplementationDetails>@@$$Q0V?$Handle@P$AAVObject@System@@@2@A",
+                "private: static class <CrtImplementationDetails>::Handle<class System::Object ^> "
+                "<CrtImplementationDetails>::AtExitLock::_lock",
+            ),
+            ("?f@@YAXQ$AAVObject@System@@@Z", "void __cdecl f(class System::Object ^const)"),
+            ("?f@@YAXA$ABVObject@System@@@Z", "void __cdecl f(class System::Object const %)"),
+            ("?f@@YAX$$Q$AAH@Z", "void __cdecl f(int %)"),
+            ("?f@@YAXP$CBH@Z", "void __cdecl f(int const %)"),
+            ("?f@@YAXQ$BBH@Z", "void __cdecl f(cli::pin_ptr<int>)"),
+            ("?main@@$$HYAHP$01AP$AAVString@System@@@Z", "int __cdecl main(cli::array<class System::String ^>^)"),
+            ("?f@@YAXP$03AH@Z", "void __cdecl f(cli::array<int, 3>^)"),
+            ("?f@C@@QAMXP$AAV1@@Z", "public: void __clrcall C::f(class C ^)"),
+            ("?f@@YAXP$AAVObject@System@@0@Z", "void __cdecl f(class System::Object ^, class System::Object ^)"),
+            ("?x@@3P$AAP$AAVObject@System@@A", "class System::Object ^^x"),
+        ):
+            self.assertEqual(demangle_msvc_symbol(mangled), expected)
+
+    def test_what_dbghelp_reads_as_junk_is_refused(self):
+        for mangled in ("?f@@YAXP$DAH@Z", "?f@@YAXP$0A@AH@Z", "?f@@YAXP$1AH@Z", "?f@@YAXP$A6AXXZ@Z"):
+            self.assertEqual(demangle_msvc_symbol(mangled), mangled)

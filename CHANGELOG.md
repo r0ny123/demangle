@@ -15,6 +15,9 @@ the reference demanglers, and a **Performance** section.
   (`?endl@std@@$$FYAAAV?$basic_ostream@...`, out of Backdoor.MSIL.Tyupkin); these were
   refused, as `llvm-undname` refuses them. dbghelp prints nothing for them, nor for
   `$$H`, `$$L` and `$$M`, and reads the rest as it would without, so they now read that way.
+- **C++/CLI handles, tracking references, `pin_ptr` and `cli::array` now read.**
+  `P$AAVObject@System@@` is `class System::Object ^`, `A$AAH` is `int %` and `P$01AH` is
+  `cli::array<int>^`, as dbghelp reads them; `llvm-undname` refuses all four.
 
 ### Fixed
 
