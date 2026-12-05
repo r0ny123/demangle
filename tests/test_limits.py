@@ -285,6 +285,15 @@ class TestBoundsAreEnforcedWhileWorking:
         with pytest.raises(demangle.LimitExceeded):
             demangle.demangle_strict(mangled)
 
+    def test_a_rust_tree_reads_back_references_promptly(self):
+        """Building a tree keeps no memo, so each `B` reads its target again: here an impl
+        path of 25K that prints as three characters, read 13K times."""
+        mangled = "_RINvC1a1fTMs_IC1a" + "h" * 25000 + "Eh" + "B8_" * 13000 + "EE"
+        started = time.perf_counter()
+        with pytest.raises(demangle.LimitExceeded):
+            demangle.parse(mangled)
+        assert time.perf_counter() - started < 2.0
+
     def test_a_deeply_nested_msvc_name_reports_the_bound_it_hit(self):
         """It says which bound was hit, not that the name is unreadable."""
         with pytest.raises(demangle.LimitExceeded):

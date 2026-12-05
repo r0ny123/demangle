@@ -965,6 +965,11 @@ class _Scope:
 _NO_NODE = (None,)
 
 
+#: Characters one name's back-references may read again when building a tree, as a
+#: multiple of `max_output`; see `TreeSink`.
+_REREAD_BUDGET = 16
+
+
 class TextSink:
     """Collects the printer's fragments as text and nothing else.
 
@@ -1011,11 +1016,20 @@ class TreeSink:
     only one stream and this is it with the brackets kept.
     """
 
-    __slots__ = ("_remaining", "_stack")
+    __slots__ = ("_remaining", "_reread", "_stack")
 
     def __init__(self, limit):
         self._stack = [[]]
         self._remaining = limit
+        #: Characters back-references may read again. Unlike `TextSink` this keeps no
+        #: memo, so each `B` prints its target afresh, and a target that skips a long
+        #: impl path prints three characters for every 25K it reads.
+        self._reread = _REREAD_BUDGET * limit
+
+    def reread(self, count):
+        self._reread -= count
+        if self._reread < 0:
+            raise OutputTooLong
 
     def emit(self, text):
         remaining = self._remaining = self._remaining - len(text)
@@ -1331,7 +1345,11 @@ class Printer:
 
             if tag == "B":
                 if not self._plain:
-                    return self.backref_printer().print_path(in_value)
+                    offset = p.backref()
+                    printer = self.backref_printer(offset)
+                    result = printer.print_path(in_value)
+                    self.sink.reread(printer.parser.next_val - offset)
+                    return result
                 key, remembered = self.backref_remembered("path", in_value)
                 if remembered is not None:
                     self.emit(remembered)
@@ -1557,7 +1575,11 @@ class Printer:
 
             if tag == "B":
                 if not self._plain:
-                    return self.backref_printer().print_type()
+                    offset = self.parser.backref()
+                    printer = self.backref_printer(offset)
+                    result = printer.print_type()
+                    self.sink.reread(printer.parser.next_val - offset)
+                    return result
                 key, remembered = self.backref_remembered("type", None)
                 if remembered is not None:
                     self.emit(remembered)
@@ -1694,8 +1716,10 @@ class Printer:
             parser = self.parser
             if self.eat("B"):
                 if not self._plain:
-                    printer = self.backref_printer()
+                    offset = parser.backref()
+                    printer = self.backref_printer(offset)
                     printer.print_const(in_value)
+                    self.sink.reread(printer.parser.next_val - offset)
                     if printer._peak_depth > self._peak_depth:
                         self._peak_depth = printer._peak_depth
                     return

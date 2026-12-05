@@ -62,6 +62,10 @@ the reference demanglers, and a **Performance** section.
   `_block_invoke` name also returned before the output check every other name passes,
   so a short one could spell 180K characters; it now gets the same check. Output is
   unchanged over 1.09 million names.
+- **Parsing a Rust v0 name into a tree can no longer hang.** Printing remembers what
+  each back-reference spells, but building a tree reads the target again for every `B`,
+  so 64 KB of them ran for minutes. What back-references re-read is now held to 16
+  times the output bound. Output is unchanged over 1.09 million names.
 
 ## [0.9.5] - 2026-12-02
 
