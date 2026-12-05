@@ -60,3 +60,14 @@ updates:
     open-pull-requests-limit: 5
     commit-message:
       prefix: "chore"
+
+  # The base image of the OSS Scanner build, pinned by digest.
+  - package-ecosystem: docker
+    directory: "/.oss-scanner"
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 7
+    open-pull-requests-limit: 5
+    commit-message:
+      prefix: "ci"

@@ -1376,6 +1376,8 @@ class _Demangler:
         # "int const __unaligned *"
         spelled_unaligned = self.options.keyword("__unaligned") if has_unaligned else ""
         unaligned = (spelled_unaligned,) if spelled_unaligned else ()
+        if self.peek() == "$":
+            return self.managedIndirection(own_quals, token, unaligned)
         if self.peek() == "8":
             if token != "*":
                 # C++ has no reference to member: `A8foo@@AEHH@Z` is not a type.
@@ -1415,6 +1417,31 @@ class _Demangler:
         pointee = self.type(pointee_quals)
         self.simple = False
         return Indirection(token, own_quals, pointee, pointer_auth)
+
+    def managedIndirection(self, own_quals, token, unaligned):
+        """A C++/CLI handle, tracking reference, `pin_ptr` or `cli::array`, as dbghelp reads them.
+
+        `P$AA` is a handle, `A$AA` and `P$CA` tracking references, `P$BA` a `pin_ptr` and
+        `P$01A` to `P$09A` arrays of rank 1 to 9. dbghelp reads `$A` as `%` under a
+        reference and `^` under a pointer, and drops every qualifier of a `pin_ptr` or an
+        array, its element's included. `llvm-undname` refuses all of them.
+        """
+        self.pos += 1
+        form = self.take()
+        rank = self.take() if form == "0" else ""
+        if not (rank in "123456789" if rank else form in "ABC"):
+            raise _Bail
+        pointee_quals = _CV_QUALS.get(self.take())
+        if pointee_quals is None:
+            raise _Bail
+        self.simple = False
+        if form == "A" or form == "C":
+            sigil = "^" if form == "A" and token == "*" else "%"
+            return Indirection(sigil, own_quals, self.type(pointee_quals + unaligned))
+        inner = self.rendered(self.type())
+        if form == "B":
+            return Raw(f"cli::pin_ptr<{inner}>")
+        return Raw(f"cli::array<{inner}>^" if rank == "1" else f"cli::array<{inner}, {rank}>^")
 
     def memberDataPointer(self, own_quals, token, unaligned=()):
         """A pointer to data member: the class qualifies the declarator, as it does a method.
