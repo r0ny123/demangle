@@ -8,6 +8,16 @@ the reference demanglers, and a **Performance** section.
 
 ## [Unreleased]
 
+### Fixed
+
+- **A D name can no longer take minutes to refuse.** A function type after a path
+  component is either that component's scope or a parameter's type, and each reading
+  tried both again under it: a few hundred bytes nested that way cost 2**n readings, and
+  a long run of digits made each one slower, so 54,000 characters ran for minutes. A
+  function type that turned out not to be a scope is now remembered as such, and digits
+  and back-reference distances stop being read once they are too long to mean anything.
+  Output is unchanged over 1.09 million names.
+
 ## [0.9.5] - 2026-12-02
 
 ### Performance

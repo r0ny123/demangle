@@ -100,6 +100,12 @@ HOSTILE_NAMES = [
     ("jni separator candidates", "Java_a_0dc00" + "__I" * 400000),
     # Each D qualifier wrapped the whole spelling so far in a new string.
     ("d qualifier run", "_D3foo1x" + "O" * 60000 + "i"),
+    # A D function type may be a scope's or a parameter's, and each reading tried both
+    # again under it: 2**135 readings here, each scanning the whole run of digits.
+    ("d scope or parameter", "_D8demangle" + "4testFS" * 135 + "1" * 52975 + "structZ"),
+    # A back-reference distance is base 26 with upper-case digits, so this is a number
+    # of 85,000 digits, built a digit at a time.
+    ("d back-reference digits", "_D1aQ" + "B" * 60000 + "a"),
     # `S<n>_` is a type of any size again, and a list is only measured once joined.
     ("itanium repeated parameter", "_Z1f" + _DOUBLED + _LAST * 4000),
     ("itanium repeated initialiser", "_Z1g" + _DOUBLED + "DTil" + f"cv{_LAST}_E" * 4000 + "EE"),
