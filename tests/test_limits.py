@@ -110,6 +110,7 @@ HOSTILE_NAMES = [
     ("d back-reference digits", "_D1aQ" + "B" * 60000 + "a"),
     # `S<n>_` is a type of any size again, and a list is only measured once joined.
     ("itanium repeated parameter", "_Z1f" + _DOUBLED + _LAST * 4000),
+    ("itanium repeated scope", "_Z1f30000" + "a" * 30000 + "NS_1aE" * 5000),
     ("itanium repeated initialiser", "_Z1g" + _DOUBLED + "DTil" + f"cv{_LAST}_E" * 4000 + "EE"),
     # A Delphi `t` copies an earlier argument, here one of a few thousand qualifiers.
     ("delphi repeated argument", "@f$q" + "w" * 6000 + "i" + "t1" * 25000),
@@ -167,6 +168,7 @@ HOSTILE_NAMES = [
 MEMORY_HUNGRY = {
     "itanium repeated parameter",
     "itanium repeated initialiser",
+    "itanium repeated scope",
     "msvc repeated scope",
     "msvc repeated parameter",
     "gnuv2 squangled names",
@@ -274,6 +276,12 @@ class TestBoundsAreEnforcedWhileWorking:
         finally:
             tracemalloc.stop()
         assert peak < 64 << 20, f"{name} peaked at {peak >> 20} MB"
+
+    def test_a_block_invocation_is_held_to_the_output_bound(self):
+        """It returned before the check every other Itanium name passes."""
+        mangled = "____Z1fN30000" + "a" * 30000 + "1bE" + "S0_" * 5 + "_block_invoke"
+        with pytest.raises(demangle.LimitExceeded):
+            demangle.demangle_strict(mangled)
 
     def test_a_deeply_nested_msvc_name_reports_the_bound_it_hit(self):
         """It says which bound was hit, not that the name is unreadable."""

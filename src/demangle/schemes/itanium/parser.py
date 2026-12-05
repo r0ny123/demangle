@@ -763,6 +763,8 @@ class ItaniumParser:
         finally:
             reader.length = whole
         reader.pos = whole
+        if self.builder.size(result) > self._max_output:
+            raise LimitExceeded(self._mangled, "output length", self._max_output)
         return result
 
     def encoding(self):
@@ -1427,7 +1429,7 @@ class ItaniumParser:
                 expanded = text[pos : min(pos + 2, reader.length)] in STD_ABBREVIATIONS and (
                     self._abbreviation_scopes_a_structor()
                 )
-                component = self.substitution(expanded=expanded)
+                component = self._spend_built(self.substitution(expanded=expanded))
                 named = self._module_names.get(id(component)) if self._module_names else None
                 if named is not None:
                     # A module name, not a scope: it belongs to the component that
