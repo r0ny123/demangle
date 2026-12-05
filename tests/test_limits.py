@@ -111,6 +111,8 @@ HOSTILE_NAMES = [
     # `S<n>_` is a type of any size again, and a list is only measured once joined.
     ("itanium repeated parameter", "_Z1f" + _DOUBLED + _LAST * 4000),
     ("itanium repeated initialiser", "_Z1g" + _DOUBLED + "DTil" + f"cv{_LAST}_E" * 4000 + "EE"),
+    # A Delphi `t` copies an earlier argument, here one of a few thousand qualifiers.
+    ("delphi repeated argument", "@f$q" + "w" * 6000 + "i" + "t1" * 25000),
     # An MSVC digit is an earlier name or parameter again, whatever its length.
     ("msvc repeated scope", "?f@" + "A" * 30000 + "@" + "1" * 30000 + "@YAXXZ"),
     ("msvc repeated parameter", "?f@@YAXV" + "A" * 30000 + "@@" + "0" * 30000 + "@Z"),
