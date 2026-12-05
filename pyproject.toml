@@ -67,7 +67,7 @@ lint = [
     { include-group = "format" },
     { include-group = "test" },
     { include-group = "browser" },
-    "ty==0.0.109",
+    "ty==1.2.0",
 ]
 docs = [
     { include-group = "format" },
