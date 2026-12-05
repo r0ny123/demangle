@@ -120,6 +120,11 @@ HOSTILE_NAMES = [
         "swift repeated substitutions",
         "$s4main1x" + "Say" * 9 + "SiG" + "".join(f"_A199{chr(67 + k)}tG" for k in range(8)) + "vp",
     ),
+    # The same sharing under an opaque return type, which is looked for before printing.
+    (
+        "swift opaque return type",
+        "$s4main3foo1a1b1c1d1eQrSaySiG_" + "".join(f"SayA2048{chr(72 + k)}G" for k in range(4)) + "tF",
+    ),
     # A letter copies a word of an earlier identifier, however long the word is.
     ("swift word table", "$s" + "20000" + "a" * 20000 + "0" + "a" * 19999 + "A1xvp"),
     # g++ 2.x's `N<count>_<index>` repeats an earlier argument: a hundred million times here.

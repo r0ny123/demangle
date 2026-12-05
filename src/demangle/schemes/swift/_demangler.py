@@ -3224,16 +3224,21 @@ def _parent_opaque_return_types(parent, visited):
     """
     if parent is None or visited is None:
         return None
-    if visited.kind == "OpaqueReturnType":
-        if visited.children and visited.children[-1].kind == "OpaqueReturnTypeParent":
-            return parent
-        visited.add(Node("OpaqueReturnTypeParent", index=id(parent)))
-        return parent
-    if visited.kind in ("Function", "Variable", "Subscript"):
-        # A nested declaration's opaque return type refers to *it*, not to this one.
-        return parent
-    for child in visited.children:
-        _parent_opaque_return_types(parent, child)
+    # Substitutions share nodes, so the tree is a DAG that can be 2048**4 paths wide: each
+    # node is visited once, and without recursion, since a chain of them can be deep.
+    seen = set()
+    pending = [visited]
+    while pending:
+        node = pending.pop()
+        if id(node) in seen:
+            continue
+        seen.add(id(node))
+        if node.kind == "OpaqueReturnType":
+            if not (node.children and node.children[-1].kind == "OpaqueReturnTypeParent"):
+                node.add(Node("OpaqueReturnTypeParent", index=id(parent)))
+        elif node.kind not in ("Function", "Variable", "Subscript"):
+            # A nested declaration's opaque return type refers to *it*, not to this one.
+            pending.extend(node.children)
     return parent
 
 
