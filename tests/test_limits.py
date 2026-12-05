@@ -90,6 +90,8 @@ _DOUBLED, _LAST = _doubled_itanium_types()
 HOSTILE_NAMES = [
     # A GNU-runtime Objective-C method: readings search over pairs of underscores.
     ("objc method readings", "_i_" + "a_" * 800),
+    # Detection does not know the caller's bound, and each reading scans the rest of the name.
+    ("objc method past max_input", "_c" + "_" * 1000000 + "a" + "1__" * 64 + "b_"),
     # Rust v0 bound lifetimes: the count is a base-62 field, so each further
     # character multiplies the printer's work sixty-two-fold.
     ("rust bound lifetimes", "_RMC0FGZZZZZZ_Eu"),
