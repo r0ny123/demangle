@@ -8,6 +8,14 @@ the reference demanglers, and a **Performance** section.
 
 ## [Unreleased]
 
+### Added
+
+- **C++/CLI names with `$$F`, `$$H` or `$$Q` after the name now read.** A mixed-mode
+  binary marks a function's managed twin with `$$F` and per-appdomain data with `$$Q`
+  (`?endl@std@@$$FYAAAV?$basic_ostream@...`, out of Backdoor.MSIL.Tyupkin); these were
+  refused, as `llvm-undname` refuses them. dbghelp prints nothing for them, nor for
+  `$$H`, `$$L` and `$$M`, and reads the rest as it would without, so they now read that way.
+
 ### Fixed
 
 - **A D name can no longer take minutes to refuse.** A function type after a path

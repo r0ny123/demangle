@@ -78,6 +78,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "src"))
 
 from enumerate import ACCEPTED, JOBS, library_reading, reference_answers
 
+from demangle.schemes.msvc._parser import _Bail, _Demangler
+
 CONFORMANCE = Path(__file__).resolve().parent.parent / "tests" / "conformance"
 
 #: Each scheme's seed corpora and the prefix a mutant keeps, so mutants test the parser
@@ -115,12 +117,31 @@ SECOND_OPINION = {
     "rust": ("c++filt", lambda answer: re.sub(r"\[[0-9a-f]+\]", "", answer)),
 }
 
+_CLI_MARKERS = re.compile(r"^(?:\$\$[FHLMQ]|\$\$J0)*")
+
+
+def _msvc_stand_in(name):
+    """`name` without the markers `llvm-undname` 18 does not know, or None if it has none.
+
+    The ARM64EC `$$h`, and the C++/CLI markers between the qualified name and the
+    signature or storage class, which dbghelp reads and prints nothing for.
+    """
+    bare = name.replace("$$h", "", 1)
+    reader = _Demangler(bare)
+    try:
+        reader.expect("?")
+        reader.qualifiedName()
+    except _Bail:
+        return bare if bare != name else None
+    start = reader.pos
+    tail = _CLI_MARKERS.sub(lambda lead: re.sub(r"\$\$[FHLMQ]", "", lead.group()), bare[start:], count=1)
+    bare = bare[:start] + tail
+    return bare if bare != name else None
+
+
 #: A name to ask the reference about instead, where it cannot read the original for a
-#: known reason unrelated to the reading. `llvm-undname` 18 does not know the ARM64EC
-#: marker `$$h`, which changes no part of the declaration, so the substitute drops it.
-RESCUE = {
-    "msvc": lambda name: name.replace("$$h", "", 1) if "$$h" in name else None,
-}
+#: known reason unrelated to the reading: a marker that changes no part of the declaration.
+RESCUE = {"msvc": _msvc_stand_in}
 
 #: Added to the scheme's own markers from `JOBS` for substitutions and insertions.
 _EXTRA = "0123456789_abcxyzABCXYZ$."

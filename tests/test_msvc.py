@@ -1834,3 +1834,50 @@ class MsvcConversionInTemplateArgumentTestSuite(unittest.TestCase):
 
     def test_a_conversion_operator_in_a_signature_still_reads(self):
         self.assertEqual(demangle.demangle("??BA@@QAEHXZ"), "public: int __thiscall A::operator int(void)")
+
+
+class TestCppCliMarkers(unittest.TestCase):
+    """C++/CLI writes `$$F`, `$$H` or `$$Q` between a name and its signature or storage.
+
+    dbghelp 10.0.26100 and undname 14.52 print nothing for them (nor for `$$L`, `$$M`) and
+    read the rest as they would without; `llvm-undname` refuses them. The first group is
+    out of Backdoor.MSIL.Tyupkin.
+    """
+
+    def test_the_names_a_mixed_mode_binary_carries(self):
+        for mangled, expected in (
+            (
+                "?DoNothing@DefaultDomain@<CrtImplementationDetails>@@$$FCGJPAX@Z",
+                "private: static long __stdcall <CrtImplementationDetails>::DefaultDomain::DoNothing(void *)",
+            ),
+            (
+                "?endl@std@@$$FYAAAV?$basic_ostream@DU?$char_traits@D@std@@@1@AAV21@@Z",
+                "class std::basic_ostream<char, struct std::char_traits<char>> & __cdecl "
+                "std::endl(class std::basic_ostream<char, struct std::char_traits<char>> &)",
+            ),
+            (
+                "?IsDefaultDomain@CurrentDomain@<CrtImplementationDetails>@@$$Q2_NA",
+                "public: static bool <CrtImplementationDetails>::CurrentDomain::IsDefaultDomain",
+            ),
+            ("?main@@$$HYAHHQAPAD@Z", "int __cdecl main(int, char **const)"),
+        ):
+            self.assertEqual(demangle_msvc_symbol(mangled), expected)
+
+    def test_a_marker_changes_nothing_it_stands_before(self):
+        for marked, plain in (
+            ("?f@C@@$$FQEAMXXZ", "?f@C@@QEAMXXZ"),
+            ("?f@C@@$$HSAXXZ", "?f@C@@SAXXZ"),
+            ("??_GC@@$$FUAEPAXI@Z", "??_GC@@UAEPAXI@Z"),
+            ("?f@C@@$$FW7AEXXZ", "?f@C@@W7AEXXZ"),
+            ("?x@C@@$$Q2HB", "?x@C@@2HB"),
+            ("?x@@$$L3HA", "?x@@3HA"),
+            ("?f@@$$M$$FYAXXZ", "?f@@YAXXZ"),
+            ("?f@@$$F$$J0$$FYAXXZ", "?f@@$$J0YAXXZ"),
+            ("??__FInitialized@CurrentDomain@@$$Q2HA@YMXXZ", "??__FInitialized@CurrentDomain@@2HA@YMXXZ"),
+        ):
+            self.assertEqual(demangle_msvc_symbol(marked), demangle_msvc_symbol(plain))
+            self.assertNotEqual(demangle_msvc_symbol(marked), marked)
+
+    def test_what_dbghelp_refuses_stays_refused(self):
+        for mangled in ("?f@@$$GYAXXZ", "?f@@$$F", "?f@@$$FY", "?x@@$$Q6HA", "?f@@YAXP6A$$FXXZ@Z"):
+            self.assertEqual(demangle_msvc_symbol(mangled), mangled)
