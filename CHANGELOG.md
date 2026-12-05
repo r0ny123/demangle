@@ -71,6 +71,11 @@ the reference demanglers, and a **Performance** section.
   `max_output` but not their total, and 2,000 references to a 61K tuple type built half
   a gigabyte. What they spell is now bounded to 16 times `max_output` in all. Output is
   unchanged over 1.09 million names.
+- **A Swift name with a constant-propagated payload no longer takes seconds.** The
+  payload is a whole mangled name, demangled wherever its node is printed, and a repeat
+  count can print one node hundreds of times: 400 uses of a 55K payload took 13
+  seconds. Each payload is now spelled once per name. Output is unchanged over 1.09
+  million names.
 
 ## [0.9.5] - 2026-12-02
 
