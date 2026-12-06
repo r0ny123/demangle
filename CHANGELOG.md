@@ -10,6 +10,10 @@ the reference demanglers, and a **Performance** section.
 
 ### Fixed
 
+- **Two g++ 2.x shapes are bounded while they are read.** Each component of a qualified
+  name remembered a copy of the name so far, which is quadratic memory and is now
+  charged to the repeated-text budget, and each `const`/`volatile` of a run was
+  prepended to the declarator on its own.
 - **A long run of Delphi `const`/`volatile` codes reads in linear time.** Each code was
   appended by copying the whole spelling so far.
 - **A Free Pascal interface wrapper naming another wrapper is no longer read

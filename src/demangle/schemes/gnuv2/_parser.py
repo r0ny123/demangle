@@ -408,7 +408,8 @@ class _Work:
         self.typevec.clear()
 
     def remember_ktype(self, text):
-        self.ktypevec.append(text)
+        # Each is the qualified name so far, so n components remember n**2 characters.
+        self.ktypevec.append(self.repeat(text))
 
     def register_btype(self):
         self.btypevec.append(None)
@@ -646,11 +647,13 @@ def _do_type(work, cur, result, allow_empty):
         elif code == "G":
             cur.advance()
         elif code in ("C", "V", "u"):
+            # A run is prepended at once: a code at a time copies the declarator per code.
+            start = cur.i
+            while cur.at() in _QUALIFIER_CODES:
+                cur.advance()
             if work.ansi:
-                if len(decl):
-                    decl.prepend(" ")
-                decl.prepend(_QUALIFIER_STRINGS[_QUALIFIER_CODES[code]])
-            cur.advance()
+                words = [_QUALIFIER_STRINGS[_QUALIFIER_CODES[c]] for c in reversed(cur.s[start : cur.i])]
+                decl.prepend(" ".join(words) + (" " if len(decl) else ""))
         else:
             done = True
 

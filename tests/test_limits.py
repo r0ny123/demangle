@@ -389,6 +389,28 @@ class TestBoundsAreEnforcedWhileWorking:
         assert time.perf_counter() - started < 2.0
         assert spelled == "a" * 30000 + " virtual table"
 
+    def test_a_long_gnuv2_qualifier_run_reads_promptly(self):
+        """Each qualifier was prepended to the declarator on its own."""
+        mangled = "f__F" + "CV" * 64000 + "i"
+        started = time.perf_counter()
+        spelled = demangle.demangle_strict(mangled, language="gnuv2", limits=demangle.RELAXED_LIMITS)
+        assert time.perf_counter() - started < 2.0
+        assert spelled == "f(int " + "volatile const " * 63999 + "volatile const)"
+
+    @pytest.mark.skipif(sys.implementation.name != "cpython", reason="tracemalloc is CPython's")
+    def test_a_long_gnuv2_qualified_name_reads_in_little_memory(self):
+        """Each component remembered a copy of the qualified name so far."""
+        import tracemalloc
+
+        mangled = "f__FQ_20000_" + "1a" * 20000
+        tracemalloc.start()
+        try:
+            assert demangle.demangle(mangled, language="gnuv2") == mangled
+            peak = tracemalloc.get_traced_memory()[1]
+        finally:
+            tracemalloc.stop()
+        assert peak < 64 << 20, f"peaked at {peak >> 20} MB"
+
 
 class TestNothingEverAnswersWithNothing:
     """`demangle()` returns the spelling or the name. The empty string is neither.
