@@ -311,12 +311,12 @@ def _string_literal(values):
             piece = _STRING_ESCAPES[code]
         elif code < 0x20 or code == 0x7F:
             piece = f"\\x{code:X}"
+        elif 0xDC80 <= code <= 0xDCFF:
+            piece = f"\\x{code - 0xDC00:X}"
         elif code > 0x7F and has_control_character(character):
             # A C1 control or a bidirectional override, decoded from UTF-8: escaped as the
             # bytes the literal holds, so that a terminal never acts on it.
             piece = "".join(f"\\x{byte:X}" for byte in character.encode())
-        elif 0xDC80 <= code <= 0xDCFF:
-            piece = f"\\x{code - 0xDC00:X}"
         else:
             piece = character
         if previous_was_numeric_escape and piece[:1] in _HEX_DIGITS:
