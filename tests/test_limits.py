@@ -123,6 +123,11 @@ HOSTILE_NAMES = [
     ("msvc long name", "?f@@YAX" + "H" * 60000 + "@Z"),
     # A Rust back-reference to a const reads its digits again each time.
     ("rust const back-references", "_RINvC5crate1fKj" + "0" * 30000 + "1_" + "KBc_" * 8000 + "E"),
+    # Each `for<>` level is a new memo key for the same target, which skips a 50K impl path.
+    (
+        "rust back references under binders",
+        "_RINvC1a1fMINvC1a1g" + "b" * 50000 + "Eb" + "FG_B7_" * 230 + "Eu" * 230 + "E",
+    ),
     # Every `__` may be the signature separator, and detection sees a name of any length.
     ("jni separator candidates", "Java_a_0dc00" + "__I" * 400000),
     # Each D qualifier wrapped the whole spelling so far in a new string.
