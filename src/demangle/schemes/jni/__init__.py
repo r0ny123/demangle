@@ -40,6 +40,10 @@ def detect(name):
     """
     if not name.startswith(PREFIX):
         return False
+    if len(name) > DEFAULT_LIMITS.max_input:
+        # Claimed unread: the parse refuses it under the caller's own bound, where reading
+        # it here would decode the whole name once per candidate separator.
+        return True
     try:
         return parse_jni_symbol(name) is not None
     except DemangleFailure:

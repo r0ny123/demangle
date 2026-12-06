@@ -54,7 +54,7 @@ _NOT_IDENTIFIER = re.compile(r"[\x00-\x2f\x3a-\x40\x5b-\x5e\x60\x7b-\x7f]")
 _TEMPLATE_OPENINGS = ("__T", "__U")
 
 #: A compiler-generated anonymous scope, which the reference leaves out of the path.
-_ANONYMOUS = re.compile(r"__S\d+")
+_ANONYMOUS = re.compile(r"__S[0-9]+")
 
 #: A real literal's significand, passed through in the upper case it is written in.
 HEX_DIGITS = frozenset(string.hexdigits)
@@ -293,12 +293,15 @@ class _Reader:
 class DSymbol:
     """One parsed D symbol: its dotted path, and the type of what it declares."""
 
-    __slots__ = ("generated", "path", "raw", "suffix", "text")
+    __slots__ = ("components", "generated", "path", "raw", "suffix", "text")
 
-    def __init__(self, raw, path, text, suffix="", generated=""):
+    def __init__(self, raw, path, text, suffix="", generated="", components=None):
         self.raw = raw
         self.generated = generated
         self.path = path
+        #: The path's components as read: one may hold a `.` or a `(` of its own, as in
+        #: `writeln!(std.stdio.File)`, so `path` cannot be split to find them.
+        self.components = [path] if components is None else components
         self.text = text
         self.suffix = suffix
 
@@ -358,6 +361,9 @@ class _Parser:
         self._max_output = max_output
         # Back-reference results by position, production and the state that changes them.
         self._resolved = {}
+        # A type back reference is keyed on its own position, so each one spells its target
+        # afresh: bounded one at a time by `max_output`, they need a bound in total too.
+        self._respelled = 16 * max_output
         # A type back reference may only point before this, as `last_backref` in
         # `dlang_type_backref`: it keeps a chain of them finite.
         self._last_backref = len(self.reader.text)
@@ -384,11 +390,12 @@ class _Parser:
         path = self.qualified_name()
         if not path:
             raise DemangleFailure("no qualified name")
-        prefix = ""
+        self.components = path
+        self.generated = prefix = ""
         if path and path[-1] in SPECIAL_COMPONENTS and reader.peek() == "Z":
             # `dlang_parse_mangle`: an artificial symbol ends with a mandatory `Z`;
             # `_D3foo6__vtblFZv` is the ordinary function `foo.__vtbl()`.
-            prefix = SPECIAL_COMPONENTS[path.pop()]
+            self.generated = prefix = SPECIAL_COMPONENTS[path.pop()]
             reader.pos += 1
             if reader.pos != reader.end:
                 raise DemangleFailure("unconsumed input after a generated symbol")
@@ -1281,6 +1288,9 @@ class _Parser:
         finally:
             reader.pos = saved
             self._last_backref = saved_bound
+        self._respelled -= len(resolved)
+        if self._respelled < 0:
+            raise _TooLong
         self._resolved[key] = (resolved,)
         return resolved
 
@@ -1326,17 +1336,11 @@ def parse_d_symbol(
     text = parser.parse()
     if parser.reader.pos != parser.reader.end:
         raise DemangleFailure("unconsumed input")
-    generated = ""
-    body = text
-    for prefix in SPECIAL_COMPONENTS.values():
-        if text.startswith(prefix):
-            generated, body = prefix, text[len(prefix) :]
-            break
-    path, _, rest = body.partition("(")
-    return DSymbol(
-        raw=symbol,
-        path=path,
-        text=text,
-        suffix=f"({rest}" if rest else "",
-        generated=generated,
-    )
+    components = parser.components
+    generated = parser.generated
+    if generated and not components:
+        # `_D6__initZ` is the bare `initializer for`, a path of its own.
+        generated, components = "", [text]
+    path = ".".join(components)
+    suffix = "" if generated else text[len(path) :]
+    return DSymbol(raw=symbol, path=path, text=text, suffix=suffix, generated=generated, components=components)
