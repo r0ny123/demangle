@@ -10,6 +10,9 @@ the reference demanglers, and a **Performance** section.
 
 ### Fixed
 
+- **`parse_go_symbol`, `unescape_path`, `demangle_ada` and `parse_jni_symbol` keep to
+  `max_input`.** Only the plugins that call them checked it, so a direct caller could
+  hand them a name of any length. Each takes `limits` now.
 - **A scheme's own exported readers raise only `DemanglingError`.** `parse_d_symbol`,
   `parse_jni_symbol`, `demangle_ada` and the others refused a name with their scheme's
   private `DemangleFailure`, which is now a `DemanglingError` (through the new

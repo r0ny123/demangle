@@ -37,8 +37,8 @@ go1.24.7 output) and decoding the tag's `%` would either rewrite it or refuse th
 So escapes decode everywhere outside double quotes, and nowhere inside them.
 """
 
-from ...core.errors import NotMangledError, ParseError
-from ...core.limits import has_control_character
+from ...core.errors import LimitExceeded, NotMangledError, ParseError
+from ...core.limits import DEFAULT_LIMITS, has_control_character
 
 __all__ = [
     "GoSymbol",
@@ -80,14 +80,17 @@ def escape_path(path):
     return "".join(out)
 
 
-def unescape_path(prefix):
+def unescape_path(prefix, limits=DEFAULT_LIMITS):
     """Reverse `escape_path`, as `objabi.PrefixToPath` does.
 
     Raises `ParseError` on a malformed escape, where Go returns an error rather than
     pass the `%` through: a symbol carrying one is not a symbol the Go linker wrote. It
     also raises on an escape that decodes to a control character, which a caller
-    printing the path would hand to the terminal.
+    printing the path would hand to the terminal, and `LimitExceeded` on a prefix past
+    `limits.max_input`.
     """
+    if len(prefix) > limits.max_input:
+        raise LimitExceeded(prefix, "input length", limits.max_input)
     try:
         path = _unescape(prefix)
     except ValueError as error:
@@ -227,14 +230,17 @@ def _package_boundary(text):
     return slash, dot
 
 
-def parse_go_symbol(symbol):
+def parse_go_symbol(symbol, limits=DEFAULT_LIMITS):
     """Parse `symbol`, returning a `GoSymbol`, or raise.
 
-    Raises `NotMangledError` for anything without the shape of a Go symbol and
-    `ParseError` for something Go-shaped this cannot read.
+    Raises `NotMangledError` for anything without the shape of a Go symbol,
+    `ParseError` for something Go-shaped this cannot read and `LimitExceeded` for a
+    symbol past `limits.max_input`.
     """
     if not symbol:
         raise NotMangledError(symbol, "empty name")
+    if len(symbol) > limits.max_input:
+        raise LimitExceeded(symbol, "input length", limits.max_input)
 
     generated = ""
     body = symbol
