@@ -10,6 +10,10 @@ the reference demanglers, and a **Performance** section.
 
 ### Fixed
 
+- **A scheme's own exported readers raise only `DemanglingError`.** `parse_d_symbol`,
+  `parse_jni_symbol`, `demangle_ada` and the others refused a name with their scheme's
+  private `DemangleFailure`, which is now a `DemanglingError` (through the new
+  `ReadError`), and `parse_d_symbol` let its budget's own exception out too.
 - **`signature()` reads an MSVC label after a long run of `<` or `>` in linear time.**
   Each one walked back over the whole run to see whether it ended an operator's name.
 - **`demangle_symbol` and `demangle_old_symbol` return None for a Swift 3 name nested

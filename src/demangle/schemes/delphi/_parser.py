@@ -20,7 +20,7 @@ import re
 import string
 
 from ...core.cache import Handoff
-from ...core.errors import LimitExceeded
+from ...core.errors import LimitExceeded, ReadError
 from ...core.limits import DEFAULT_LIMITS
 
 __all__ = ["DelphiSymbol", "DemangleFailure", "detect", "parse_delphi_symbol"]
@@ -145,7 +145,7 @@ LABELS = frozenset(
 CONVENTIONS = frozenset({spelled.strip() for spelled in CALLING.values()} | {"__saveregs"})
 
 
-class DemangleFailure(Exception):
+class DemangleFailure(ReadError):
     """The name is not one this parser reads."""
 
 

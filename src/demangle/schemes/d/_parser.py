@@ -39,6 +39,7 @@ import re
 import string
 from collections import Counter
 
+from ...core.errors import ReadError
 from ...core.limits import DEFAULT_LIMITS
 
 __all__ = ["DSymbol", "parse_d_symbol"]
@@ -188,7 +189,7 @@ def _character(kind, code):
     return f"'{prefix}{code:0{width}x}'"
 
 
-class _Exhausted(Exception):
+class _Exhausted(ReadError):
     """The work budget ran out. Deliberately *not* a `DemangleFailure`.
 
     This parser backtracks: `qualified_name` and `scope_type` both try a production and
@@ -208,7 +209,7 @@ class _TooDeep(_Exhausted):
     """The nesting passed the caller's `max_depth`."""
 
 
-class DemangleFailure(Exception):
+class DemangleFailure(ReadError):
     """The name is not one this parser can read."""
 
 
