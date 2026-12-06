@@ -282,6 +282,9 @@ def test_d_keeps_the_callers_bounds():
     for bound in ("max_input", "max_output"):
         with pytest.raises(demangle.LimitExceeded, match=bound[4:]):
             demangle.demangle_strict("_Dmain", limits=Limits(**{bound: 2}))
+    # The Mach-O underscore is part of the name the bound is about.
+    with pytest.raises(demangle.LimitExceeded, match="input length"):
+        demangle.demangle_strict("__Dmain", limits=Limits(max_input=6))
     deep = "_D3foo1fF" + "P" * 200 + "iZv"
     assert demangle.demangle_strict(deep).startswith("foo.f(int*")
     with pytest.raises(demangle.LimitExceeded, match="recursion depth limit of 8"):
