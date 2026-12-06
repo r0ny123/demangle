@@ -168,6 +168,15 @@ class TestGrammar:
             "SYSTEM.TINTERFACEDOBJECT.QUERYINTERFACE(TGUID): LONGINT"
         )
 
+    def test_a_wrapper_inside_a_wrapper_is_left_as_written(self):
+        """Reading it recursed once per level, out of the stack on a long enough name."""
+        inner = "WRPR_$u_$$_o_$_i_$_1_$_u_$$_f"
+        assert parse_pascal_symbol("WRPR_$u_$$_o_$_i_$_1_$_" + inner).text == (
+            "interface wrapper for u.o.i #1: " + inner
+        )
+        nested = "WRPR_$u_$$_o_$_i_$_1_$_" * 1000 + "u_$$_f"
+        assert parse_pascal_symbol(nested).text.startswith("interface wrapper for u.o.i #1: WRPR_$")
+
     def test_a_programs_own_symbols_are_marked(self):
         """`P$` keeps a program's symbols from colliding with a unit of the same name."""
         assert parse_pascal_symbol("P$PROG_$$_MAIN").text == "program PROG.MAIN"
