@@ -69,7 +69,7 @@ will allow, and a caller who raises `sys.setrecursionlimit()` gets it.
 
 
 #: See `has_control_character`.
-_CONTROL_CHARACTER = re.compile(r"[\x00-\x1f\x7f-\x9f\u202a-\u202e\u2066-\u2069]")
+_CONTROL_CHARACTER = re.compile(r"[\x00-\x1f\x7f-\x9f\u202a-\u202e\u2066-\u2069\udc80-\udc9f]")
 
 
 def has_control_character(text):
@@ -79,6 +79,8 @@ def has_control_character(text):
     overrides and isolates (U+202A to U+202E, U+2066 to U+2069) that make text display in
     an order other than the one it is in. Every one of them decodes out of ASCII somewhere:
     punycode, `%e2%80%ae`, JNI's `_0202e`, Rust's `$u202e$`, an Itanium string literal.
+    A C1 byte that is not UTF-8 reaches here from the bytes entry points as the lone
+    surrogate `surrogateescape` parks it in (U+DC80 to U+DC9F), and goes back out as itself.
 
     Over ASCII text, which nearly every name is, that is exactly what `str.isprintable`
     refuses, and it answers in a third of the time a regex search takes: 0.87us against

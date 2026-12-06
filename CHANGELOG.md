@@ -10,6 +10,9 @@ the reference demanglers, and a **Performance** section.
 
 ### Fixed
 
+- **The bytes calls refuse a C1 control byte that is not UTF-8.** It is decoded to a
+  lone surrogate and encoded back to the same byte on the way out, and the output check
+  only knew the decoded C1 characters.
 - **`signature()` and `parse()` find a D symbol's path again when it holds a template
   instance or a nested function.** The path was taken to end at the first `(`, so
   `std.stdio.writeln!(immutable(char)[]).writeln` came back as `std.stdio.writeln!`

@@ -276,6 +276,16 @@ def test_a_control_character_does_not_reach_the_output(mangled):
     assert demangle.demangle("___block_descriptor_32_e5_v8\x01?0l") == "block descriptor"
 
 
+def test_a_c1_byte_that_is_not_utf8_does_not_reach_the_output():
+    """The bytes calls carry it as a lone surrogate, which then encodes back to the byte."""
+    mangled = b"_Z1fv@\x9b[31m"
+    assert demangle.demangleb(mangled) == mangled
+    for strict in (demangle.demangleb_strict, demangle.parseb):
+        with pytest.raises(demangle.ParseError, match="control character"):
+            strict(mangled)
+    assert demangle.demangleb(b"_Z1fv@\xe9t\xff") == b"f()@\xe9t\xff"
+
+
 def test_d_keeps_the_callers_bounds():
     """`_Dmain` returned before either length was looked at, and only the substitution
     bound was handed to the parser."""
