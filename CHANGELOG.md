@@ -19,6 +19,10 @@ the reference demanglers, and a **Performance** section.
   output is unchanged.
 - **`Limits` refuses `True` and `False` as bounds.** A `bool` is an `int` to Python, so
   `Limits(max_depth=True)` was taken as a depth of one.
+- **Detecting a JNI name no longer reads it past `max_input`.** Each candidate
+  separator decodes the whole name, so a twelve-million-character `Java_` name took
+  nearly four seconds before the parse refused it for its length. Such a name is now
+  claimed unread, as Objective-C methods are.
 
 ## [0.9.6] - 2026-12-05
 
