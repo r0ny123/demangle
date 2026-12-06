@@ -8,6 +8,16 @@ the reference demanglers, and a **Performance** section.
 
 ## [Unreleased]
 
+### Fixed
+
+- **`signature()` and `parse()` find a D symbol's path again when it holds a template
+  instance or a nested function.** The path was taken to end at the first `(`, so
+  `std.stdio.writeln!(immutable(char)[]).writeln` came back as `std.stdio.writeln!`
+  with the template argument as its parameter list, and a template argument holding a
+  `.` was split into path components. The parser now hands over the components it
+  read. A third of the D corpus reads differently through `signature()`; `demangle()`
+  output is unchanged.
+
 ## [0.9.6] - 2026-12-05
 
 ### Added
