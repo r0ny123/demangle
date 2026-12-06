@@ -38,6 +38,7 @@ So escapes decode everywhere outside double quotes, and nowhere inside them.
 """
 
 from ...core.errors import NotMangledError, ParseError
+from ...core.limits import has_control_character
 
 __all__ = [
     "GoSymbol",
@@ -82,10 +83,21 @@ def escape_path(path):
 def unescape_path(prefix):
     """Reverse `escape_path`, as `objabi.PrefixToPath` does.
 
-    Raises `ValueError` on a malformed escape, matching the Go implementation, which
-    refuses rather than passing the `%` through: a symbol carrying one is not a symbol
-    the Go linker wrote.
+    Raises `ParseError` on a malformed escape, where Go returns an error rather than
+    pass the `%` through: a symbol carrying one is not a symbol the Go linker wrote. It
+    also raises on an escape that decodes to a control character, which a caller
+    printing the path would hand to the terminal.
     """
+    try:
+        path = _unescape(prefix)
+    except ValueError as error:
+        raise ParseError(prefix, None, str(error)) from error
+    if has_control_character(path):
+        raise ParseError(prefix, None, "a control character would reach the output")
+    return path
+
+
+def _unescape(prefix):
     if "%" not in prefix:
         return prefix
     raw = prefix.encode("utf-8", "surrogateescape")
@@ -161,8 +173,7 @@ def _unescape_outside_quotes(text):
     quotes is always an escape and a `%` inside them never is. An unterminated quote
     runs to the end of the text, which is also what a Go reader of it would do.
 
-    Raises `ValueError` as `unescape_path` does, for an escape outside quotes that is
-    not two hex digits.
+    Raises `ValueError` for an escape outside quotes that is not two hex digits.
     """
     if "%" not in text:
         return text
@@ -171,9 +182,9 @@ def _unescape_outside_quotes(text):
     while True:
         quote = text.find('"', index)
         if quote < 0:
-            out.append(unescape_path(text[index:]))
+            out.append(_unescape(text[index:]))
             return "".join(out)
-        out.append(unescape_path(text[index:quote]))
+        out.append(_unescape(text[index:quote]))
         end = quote + 1
         while end < len(text):
             if text[end] == "\\":
@@ -247,7 +258,7 @@ def parse_go_symbol(symbol):
         raise NotMangledError(symbol, "empty name")
 
     try:
-        package = unescape_path(package)
+        package = _unescape(package)
         name = _unescape_outside_quotes(rest)
     except ValueError as error:
         raise ParseError(symbol, None, str(error)) from error

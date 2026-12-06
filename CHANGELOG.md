@@ -10,6 +10,8 @@ the reference demanglers, and a **Performance** section.
 
 ### Fixed
 
+- **`demangle.schemes.go.unescape_path` raises `ParseError`, not `ValueError`,** on a
+  malformed escape, and refuses an escape that decodes to a control character.
 - **The bytes calls refuse a C1 control byte that is not UTF-8.** It is decoded to a
   lone surrogate and encoded back to the same byte on the way out, and the output check
   only knew the decoded C1 characters.
