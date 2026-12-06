@@ -81,7 +81,7 @@ def build(symbol):
     parts = []
     if symbol.generated:
         parts.append(symbol.generated)
-    components = symbol.path.split(".") if symbol.path else []
+    components = symbol.components if symbol.path else []
     inner = []
     for index, component in enumerate(components):
         if index:
