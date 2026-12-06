@@ -36,6 +36,7 @@ import re
 
 from ...core.cache import Handoff
 from ...core.errors import ReadError
+from ...core.limits import DEFAULT_LIMITS
 
 __all__ = ["FIRST_CHARACTERS", "DemangleFailure", "NimSymbol", "detect", "mangle", "mangle_module", "parse_nim_symbol"]
 
@@ -485,6 +486,10 @@ def detect(name):
     if name.startswith(_FOREIGN_PREFIXES):
         return False
     if not name.startswith(_COMPILER_PREFIXES) and not ("__" in name and _ROUTINE_TAIL.search(name)):
+        return False
+    if len(name) > DEFAULT_LIMITS.max_input:
+        # Not read: detection does not know the caller's bound, and with no prefix of
+        # its own this scheme cannot claim a name unread the way JNI does.
         return False
     try:
         symbol = parse_nim_symbol(name)
