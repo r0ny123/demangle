@@ -16,12 +16,14 @@ spec.loader.exec_module(module)
 OWNER = {"role": "Owner", "user": "someone"}
 
 
-def pypi(roles=(OWNER,), files=None, publisher=None):
+def pypi(roles=(OWNER,), files=None, publisher=None, bundles=None):
     files = files or [{"filename": "demangle-1.0.0.tar.gz", "provenance": "https://pypi.test/p"}]
+    if bundles is None:
+        bundles = [{"publisher": publisher or dict(module.PUBLISHER)}]
     responses = {
         "https://pypi.org/pypi/demangle/json": {"ownership": {"roles": list(roles)}},
         "https://pypi.org/simple/demangle/": {"files": files},
-        "https://pypi.test/p": {"attestation_bundles": [{"publisher": publisher or dict(module.PUBLISHER)}]},
+        "https://pypi.test/p": {"attestation_bundles": bundles},
     }
     return responses.__getitem__
 
@@ -34,6 +36,12 @@ def test_file_without_provenance_is_flagged():
     found = module.problems(pypi(files=[{"filename": "demangle-1.0.1-py3-none-any.whl", "provenance": None}]))
     assert len(found) == 1
     assert "demangle-1.0.1-py3-none-any.whl" in found[0]
+
+
+def test_provenance_without_attestations_is_flagged():
+    found = module.problems(pypi(bundles=[]))
+    assert len(found) == 1
+    assert "no attestations" in found[0]
 
 
 def test_other_publisher_is_flagged():

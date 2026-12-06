@@ -54,7 +54,10 @@ def problems(fetch: Callable[[str], Any] = _fetch) -> list[str]:
         if not file.get("provenance"):
             found.append(f"`{name}` has no provenance, so it was not uploaded by the release workflow")
             continue
-        for bundle in fetch(file["provenance"])["attestation_bundles"]:
+        bundles = fetch(file["provenance"])["attestation_bundles"]
+        if not bundles:
+            found.append(f"`{name}` has a provenance with no attestations in it")
+        for bundle in bundles:
             publisher = {key: bundle["publisher"].get(key) for key in PUBLISHER}
             if publisher != PUBLISHER:
                 found.append(f"`{name}` was attested by an unexpected publisher: {publisher}")

@@ -67,11 +67,11 @@ def parse(mangled, builder, limits=DEFAULT_LIMITS, options=None):
     """Parse a D mangled name into `builder`."""
     if not mangled:
         raise NotMangledError(mangled, "empty name")
+    if len(mangled) > limits.max_input:
+        raise LimitExceeded(mangled, "input length", limits.max_input)
     original, mangled = mangled, _without_the_mach_o_underscore(mangled)
     if not mangled.startswith("_D"):
         raise NotMangledError(original, "not a D mangled name")
-    if len(mangled) > limits.max_input:
-        raise LimitExceeded(mangled, "input length", limits.max_input)
     symbol = DSymbol(raw=mangled, path="D main", text="D main") if mangled == _MAIN else _read(mangled, limits)
 
     if len(symbol.text) > limits.max_output:

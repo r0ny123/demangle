@@ -56,7 +56,7 @@ _MAY_CARRY_EVIDENCE = re.compile(r"_ada_|___|[A-Z]|__[0-9]|\.[0-9]")
 #: What may follow a suffix that ends the parse: only an overload number (`__`, digits,
 #: optional `X[nb]*`). Otherwise `rDF16_` (Itanium `_Float16 restrict`) would be claimed
 #: as `r.Finalize` with `16_` to spare.
-_TRAILING_OVERLOAD = re.compile(r"__\d+(_\d+)*(X[nb]*)?")
+_TRAILING_OVERLOAD = re.compile(r"__[0-9]+(_[0-9]+)*(X[nb]*)?")
 
 
 #: What `detect` needs to see, for the registry to screen on without calling it: a `__`,

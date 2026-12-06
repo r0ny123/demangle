@@ -714,6 +714,10 @@ class TestAStringLiteralArgument:
             ("_Z1fIXtlA3_cLc1ELc2EEEEvv", 'void f<"\\1\\2">()'),
             ("_Z1fIXtlA3_cLc127ELc31EEEEvv", 'void f<"\\x7F\\x1F">()'),
             ("_Z1fIXtlA3_cLc15ELc65EEEEvv", 'void f<"\\xF""A">()'),
+            # So are a C1 control, which a terminal reads as one (U+009B is `ESC [`), and a
+            # bidirectional override, which reorders what follows it.
+            ("_Z1fIXtlA3_cLc194ELc155EEEEvv", 'void f<"\\xC2\\x9B">()'),
+            ("_Z1fIXtlA4_cLc226ELc128ELc174EEEEvv", 'void f<"\\xE2\\x80\\xAE">()'),
             # An octal escape before a hex digit, the same split. `\2e` is two
             # characters in C++ -- `e` is not octal -- but llvm-cxxfilt still
             # writes `"\2""e"`, and `\27` really is one character.

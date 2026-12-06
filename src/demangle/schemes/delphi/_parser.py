@@ -495,6 +495,10 @@ class _Parser:
                     # `void` alone is the empty list; beside other types it is invalid.
                     raise DemangleFailure("void is not an argument type")
             table[-1][1] = len(self.buf) - table[-1][0]
+            if len(self.buf) > self.limits.max_output:
+                # Each `t` copies a whole earlier argument, so the text can grow by its
+                # own size per two bytes of name.
+                raise LimitExceeded(self.mangled, "output length", self.limits.max_output)
             char = self.peek()
             if tmplargs and char == "$":
                 termchar = ""

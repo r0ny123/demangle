@@ -8,6 +8,30 @@ the reference demanglers, and a **Performance** section.
 
 ## [Unreleased]
 
+### Fixed
+
+- **`signature()` and `parse()` find a D symbol's path again when it holds a template
+  instance or a nested function.** The path was taken to end at the first `(`, so
+  `std.stdio.writeln!(immutable(char)[]).writeln` came back as `std.stdio.writeln!`
+  with the template argument as its parameter list, and a template argument holding a
+  `.` was split into path components. The parser now hands over the components it
+  read. A third of the D corpus reads differently through `signature()`; `demangle()`
+  output is unchanged.
+- **`Limits` refuses `True` and `False` as bounds.** A `bool` is an `int` to Python, so
+  `Limits(max_depth=True)` was taken as a depth of one.
+- **Detecting a JNI name no longer reads it past `max_input`.** Each candidate
+  separator decodes the whole name, so a twelve-million-character `Java_` name took
+  nearly four seconds before the parse refused it for its length. Such a name is now
+  claimed unread, as Objective-C methods are.
+- **A D name's Mach-O underscore counts towards `max_input`.** It came off before the
+  length was checked, so `__D...` names one character over the bound were read.
+- **Digits in other scripts are no longer read as numbers** in an Itanium block
+  invocation's index, an Ada overload suffix or a D anonymous scope. Python's `\d`
+  matches any Unicode digit, so `___Z1fv_block_invoke_٢` read as block 2 where the
+  references refuse it.
+
+## [0.9.6] - 2026-12-05
+
 ### Added
 
 - **C++/CLI names with `$$F`, `$$H` or `$$Q` after the name now read.** A mixed-mode
@@ -33,6 +57,60 @@ the reference demanglers, and a **Performance** section.
   the name once for each of up to 64 separators, so a million characters took ten
   seconds. Such a name is now claimed unread and refused by the parse under the caller's
   own limit. Output is unchanged over 1.09 million names.
+- **A g++ 2.x name can no longer grow to gigabytes or hang.** A squangled `B`, a `K`, a
+  template argument or a `T`/`N` type back-reference copies or re-reads something the
+  name remembered, and nothing counted how much: nine `B`s per qualified name grew the
+  text ninefold per name, and a `T` inside a remembered type re-read it twice per level,
+  so a couple of hundred bytes reached 2 GB or ran without end. Copies are now charged
+  against 256K characters per name. Output is unchanged over 1.06 million names.
+- **A short Swift name can no longer take minutes or hundreds of megabytes.**
+  Substitutions share nodes, and the walk that ties an opaque return type to its
+  declaration followed every path through them: 70 bytes was 2048**4 paths. It now
+  visits each node once. Repeat counts like `S2048i` were capped one at a time but not
+  in total, so ten thousand of them pushed twenty million references; a name may now
+  push 65,536. And a generic signature looked up each parameter's markers by scanning
+  all of them, so thousands of parameters took 40 seconds; they are indexed once.
+  Output is unchanged over 1.09 million names.
+- **A Delphi name can no longer run for minutes.** `t1` repeats an earlier argument, and
+  the output bound was only checked once the whole list was spelled, so 56 KB repeating
+  a 6,000-character argument ran past two minutes. It is now checked after each
+  argument. Output is unchanged over 1.09 million names.
+- **An MSVC vftable name can no longer build half a gigabyte.** Each base after `6B`
+  may be a back-reference to an earlier name, and the list was never held to the output
+  bound: 62 KB of them parsed into a node of 480 million characters. Each base is now
+  charged as it is read. Output is unchanged over 1.09 million names.
+- **An Itanium name can no longer take hundreds of megabytes to refuse.** A substitution
+  or a template parameter standing for a nested name's scope was expanded without being
+  charged, so repeating a long one through `NS_…E` or `NT_…E` built up to a gigabyte
+  before the output bound noticed. Both are now charged like every other expansion. A
+  `_block_invoke` name also returned before the output check every other name passes,
+  so a short one could spell 180K characters; it now gets the same check. Output is
+  unchanged over 1.09 million names.
+- **Parsing a Rust v0 name into a tree can no longer hang.** Printing remembers what
+  each back-reference spells, but building a tree reads the target again for every `B`,
+  so 64 KB of them ran for minutes. What back-references re-read is now held to 16
+  times the output bound. Output is unchanged over 1.09 million names.
+- **A D name of 8 KB can no longer take 500 MB to refuse.** A type back-reference is
+  remembered per `Q`, so each one spells its target afresh; each spelling was held to
+  `max_output` but not their total, and 2,000 references to a 61K tuple type built half
+  a gigabyte. What they spell is now bounded to 16 times `max_output` in all. Output is
+  unchanged over 1.09 million names.
+- **A Swift name with a constant-propagated payload no longer takes seconds.** The
+  payload is a whole mangled name, demangled wherever its node is printed, and a repeat
+  count can print one node hundreds of times: 400 uses of a 55K payload took 13
+  seconds. Each payload is now spelled once per name. Output is unchanged over 1.09
+  million names.
+- **A long g++ 2.x virtual table name no longer takes seconds.** Each component of
+  `_vt$…` searched the rest of the name for the next `$` or `.`, so 30,000 components
+  took half a minute. The next marker is now found again only once it has been passed.
+  Output is unchanged over 1.09 million names.
+- **Demangled output can no longer carry C1 controls or bidirectional overrides.** The
+  check that refuses a spelling with a control character covered only ASCII ones, so a
+  name could decode `\x9b` (a terminal's CSI) or U+202E from plain ASCII through Go and
+  JNI escapes, Nim, Rust and Swift punycode or a g++ 2.x character argument. The check
+  now covers U+0080 to U+009F and the embedding, override and isolate characters
+  (U+202A to U+202E, U+2066 to U+2069). Itanium string literals print those as `\x`
+  escapes, as they do the ASCII ones. Output is unchanged over 1.09 million names.
 
 ## [0.9.5] - 2026-12-02
 
@@ -4448,7 +4526,8 @@ substitution table contents, pinned by name.
   faster by doing less work.
 - API reference published from docstrings at <https://r0ny123.github.io/demangle/>.
 
-[Unreleased]: https://github.com/r0ny123/demangle/compare/v0.9.5...HEAD
+[Unreleased]: https://github.com/r0ny123/demangle/compare/v0.9.6...HEAD
+[0.9.6]: https://github.com/r0ny123/demangle/compare/v0.9.5...v0.9.6
 [0.9.5]: https://github.com/r0ny123/demangle/compare/v0.9.4...v0.9.5
 [0.9.4]: https://github.com/r0ny123/demangle/compare/v0.9.3...v0.9.4
 [0.9.3]: https://github.com/r0ny123/demangle/compare/v0.9.2...v0.9.3

@@ -612,3 +612,15 @@ class TestResourceBounds:
         deep = "_Z1f" + "P" * 400 + "i"
         assert demangle.demangle(deep, limits=Limits(max_depth=64)) == deep
         assert demangle.demangle(deep, limits=demangle.RELAXED_LIMITS).endswith("*)")
+
+
+@pytest.mark.parametrize(
+    ("mangled", "expected"),
+    [
+        ("___Z1fv_block_invoke_\u0662", "___Z1fv_block_invoke_\u0662"),
+        ("ada__synchronous_task_control___size__\u0662", "ada__synchronous_task_control___size__\u0662"),
+        ("_D4test5__S\u06633fooFZv", "test.__S\u0663.foo()"),
+    ],
+)
+def test_a_non_ascii_digit_is_not_a_number(mangled, expected):
+    assert demangle.demangle(mangled) == expected
