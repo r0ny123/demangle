@@ -23,6 +23,8 @@ the reference demanglers, and a **Performance** section.
   separator decodes the whole name, so a twelve-million-character `Java_` name took
   nearly four seconds before the parse refused it for its length. Such a name is now
   claimed unread, as Objective-C methods are.
+- **A D name's Mach-O underscore counts towards `max_input`.** It came off before the
+  length was checked, so `__D...` names one character over the bound were read.
 
 ## [0.9.6] - 2026-12-05
 
