@@ -254,6 +254,27 @@ class TestRefusesRatherThanGuesses:
     def test_it_refuses_the_malformed(self, mangled):
         assert demangle.demangle(mangled) == mangled
 
+    def test_a_block_length_is_ascii_digits(self):
+        """`isdigit` takes a superscript two, which `int` then refuses."""
+        with pytest.raises(DemangleFailure):
+            parse_objc_symbol("__\u00b2foo_block_invoke")
+
+    def test_blocks_nested_past_max_depth_are_refused(self):
+        outer = "-[A b]"
+        for _ in range(520):
+            outer = f"__{len(outer)}{outer}_block_invoke"
+        with pytest.raises(DemangleFailure):
+            parse_objc_symbol(outer)
+        assert demangle.demangle(outer) == outer
+
+    @pytest.mark.parametrize(
+        ("reader", "mangled"),
+        [(gnu_method_readings, "_i_" + ("a" * 2000 + "_") * 64), (parse_objc_symbol, "-[A " + ":" * 70000 + "]")],
+    )
+    def test_the_exported_readers_keep_to_max_input(self, reader, mangled):
+        with pytest.raises(demangle.LimitExceeded, match="input length"):
+            reader(mangled)
+
 
 class TestRegisteredAsALanguage:
     def test_demangle_reaches_it_without_being_told(self):

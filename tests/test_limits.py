@@ -118,6 +118,7 @@ HOSTILE_NAMES = [
     ("objc method past max_input", "_c" + "_" * 1000000 + "a" + "1__" * 64 + "b_"),
     ("jni method past max_input", "Java_C_" + "a__" * 4000000),
     ("nim routine past max_input", "eq" + "\u00e9" * 2000000 + "eq___mod_1"),
+    ("objc apple method past max_input", "-[A " + ":" * 10000000 + "]"),
     # Rust v0 bound lifetimes: the count is a base-62 field, so each further
     # character multiplies the printer's work sixty-two-fold.
     ("rust bound lifetimes", "_RMC0FGZZZZZZ_Eu"),
@@ -231,6 +232,7 @@ MEMORY_HUNGRY = {
     "msvc repeated parameter",
     "gnuv2 squangled names",
     "msvc repeated vftable base",
+    "objc apple method past max_input",
     "swift repeated substitutions",
     "swift word table",
 }

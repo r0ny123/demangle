@@ -10,6 +10,10 @@ the reference demanglers, and a **Performance** section.
 
 ### Fixed
 
+- **The Objective-C reader keeps to its bounds.** A block nested past `max_depth`
+  is refused instead of running out of stack, a block length in non-ASCII digits is
+  refused instead of raising `ValueError`, `detect` no longer scans an Apple method name
+  past `max_input`, and `parse_objc_symbol` and `gnu_method_readings` take `limits`.
 - **Detecting a Nim name no longer reads it past `max_input`.** Detection is the whole
   parse, and ran before the length was checked. Such a name is not claimed.
 - **`parse_go_symbol`, `unescape_path`, `demangle_ada` and `parse_jni_symbol` keep to
