@@ -393,6 +393,18 @@ class TestTheSwiftThreeMangling:
         is the reverse, and the printer expects the current shape."""
         assert spell("_TF3foos3barSi") == "foo.bar.setter : Swift.Int"
 
+    def test_nesting_past_the_stack_is_unreadable(self):
+        """Each level of the Swift 3 reader takes several frames, so its depth bound,
+        the reference's 1024, is never reached before the interpreter's."""
+        from demangle.schemes.swift import demangle_old_symbol
+
+        mangled = "_Tt" + "MP" * 600 + "Si"
+        assert demangle_symbol(mangled) is None
+        assert demangle_old_symbol(mangled) is None
+        # PyPy's stack gives out somewhere else, so only the kind of error is common.
+        with pytest.raises(demangle.DemanglingError):
+            demangle.demangle_strict(mangled)
+
 
 class TestGrammarFacts:
     """Rules the reference states only by doing."""

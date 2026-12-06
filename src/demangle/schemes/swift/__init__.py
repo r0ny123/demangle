@@ -31,7 +31,7 @@ from ...core.limits import DEFAULT_LIMITS, has_control_character
 from ...core.plugin import LanguagePlugin
 from ...core.registry import register
 from . import nodes
-from ._demangler import MANGLING_PREFIXES, async_main_entry_point_length, demangle_symbol, demangle_type
+from ._demangler import MANGLING_PREFIXES, async_main_entry_point_length, demangle_symbol, demangle_type, read_symbol
 from ._old_demangler import demangle_old_symbol
 from ._printer import OutputTooLong, print_root
 from .options import DEFAULT_OPTIONS, SIMPLIFIED_OPTIONS, SwiftOptions
@@ -81,7 +81,7 @@ def parse(mangled, builder, limits=DEFAULT_LIMITS, options=DEFAULT_OPTIONS):
     # opens with two. `_$s` is a prefix in its own right.
     name = mangled[1:] if mangled.startswith("__") else mangled
     try:
-        root = demangle_symbol(name)
+        root = read_symbol(name)
     except RecursionError as error:
         raise LimitExceeded(mangled, "recursion depth", limits.max_depth) from error
     return _finish(mangled, root, builder, limits, options)

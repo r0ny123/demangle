@@ -40,7 +40,7 @@ from ._node import (
 from ._punycode import PunycodeError
 from ._punycode import decode as punycode_decode
 
-__all__ = ["demangle_symbol", "demangle_type"]
+__all__ = ["demangle_symbol", "demangle_type", "read_symbol"]
 
 STDLIB_NAME = "Swift"
 MANGLING_MODULE_OBJC = "__C"
@@ -3359,14 +3359,23 @@ _OPERATORS = {
 def demangle_symbol(name, resolver=None, *, byte_mode=False):
     """Read `name` into a `Global` node, or return `None` if it is not readable.
 
-    Swift 3's mangling is a different grammar with its own demangler in the compiler, and
-    it is dispatched to here on the same test the reference uses: `_Tt` -- or, more
-    exactly, `_T` not followed by `0`, since `_T0` is Swift 4.
+    Nesting past the interpreter's stack is unreadable too. Swift 3's mangling is a
+    different grammar with its own demangler in the compiler, and it is dispatched to
+    here on the same test the reference uses: `_Tt` -- or, more exactly, `_T` not
+    followed by `0`, since `_T0` is Swift 4.
     """
-    if name.startswith("_T") and not name.startswith("_T0"):
-        from ._old_demangler import demangle_old_symbol
+    try:
+        return read_symbol(name, resolver, byte_mode=byte_mode)
+    except RecursionError:
+        return None
 
-        return demangle_old_symbol(name, byte_mode=byte_mode)
+
+def read_symbol(name, resolver=None, *, byte_mode=False):
+    """As `demangle_symbol`, for a caller that reports running out of stack itself."""
+    if name.startswith("_T") and not name.startswith("_T0"):
+        from ._old_demangler import read_old_symbol
+
+        return read_old_symbol(name, byte_mode=byte_mode)
     return Demangler(name, resolver, byte_mode=byte_mode).demangle_symbol()
 
 

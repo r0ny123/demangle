@@ -22,8 +22,8 @@ toolchain's is not useful, and every one of them changes the answer.
 """
 
 from ...core.limits import DEFAULT_LIMITS
-from ._demangler import _VALUE_WITNESS_NAMES, STDLIB_NAME, demangle_symbol
-from ._old_demangler import demangle_old_symbol
+from ._demangler import _VALUE_WITNESS_NAMES, STDLIB_NAME, read_symbol
+from ._old_demangler import read_old_symbol
 from .options import DEFAULT_OPTIONS, SwiftOptions
 
 __all__ = ["print_root"]
@@ -187,9 +187,9 @@ def _demangle_either(text):
     symbol's payload is Swift 3 too. The reference reaches both through one entry point,
     so this tries each.
     """
-    found = demangle_symbol(text)
+    found = read_symbol(text)
     if found is None:
-        found = demangle_old_symbol(text)
+        found = read_old_symbol(text)
     return found
 
 
