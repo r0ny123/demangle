@@ -10,6 +10,8 @@ the reference demanglers, and a **Performance** section.
 
 ### Fixed
 
+- **`signature()` reads an MSVC label after a long run of `<` or `>` in linear time.**
+  Each one walked back over the whole run to see whether it ended an operator's name.
 - **`demangle_symbol` and `demangle_old_symbol` return None for a Swift 3 name nested
   past the interpreter's stack,** as they do for any other name they cannot read. The
   `RecursionError` escaped them; `demangle()` and the strict calls already reported it.

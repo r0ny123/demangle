@@ -533,6 +533,9 @@ def _label_spans(text):
     if "`" not in text:
         return spans
     angle = paren = brace = quoting = opened = 0
+    # Where the run of `<>=-` before the last `<` or `>` began, so that the next one in
+    # the same run does not walk back over it again: a run of k is k**2/2 steps otherwise.
+    run_at = run_start = -1
     for mark in _SPAN_MARKS.finditer(text):
         at, char = mark.start(), mark.group()
         if quoting:
@@ -548,19 +551,23 @@ def _label_spans(text):
             brace = brace + 1 if char == "{" else max(brace - 1, 0)
         elif char in "()":
             paren = paren + 1 if char == "(" else max(paren - 1, 0)
-        elif char in "<>" and not _ends_an_operator(text, at):
-            angle = angle + 1 if char == "<" else max(angle - 1, 0)
+        elif char in "<>":
+            if run_at >= 0 and not text[run_at:at].strip(_OPERATOR_CHARACTERS):
+                start = run_start
+            else:
+                start = at
+                while start and text[start - 1] in _OPERATOR_CHARACTERS:
+                    start -= 1
+            run_at, run_start = at, start
+            if not text.endswith("operator", 0, start):
+                angle = angle + 1 if char == "<" else max(angle - 1, 0)
     return spans
 
 
 _SPAN_MARKS = re.compile(r"[`'{}()<>]")
 
 
-def _ends_an_operator(text, at):
-    """Whether the `<` or `>` at `at` is part of an operator's name, `operator<<=`."""
-    while at and text[at - 1] in "<>=-":
-        at -= 1
-    return text.endswith("operator", 0, at)
+_OPERATOR_CHARACTERS = "<>=-"
 
 
 def _msvc_label(inside):

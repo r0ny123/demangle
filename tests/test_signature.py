@@ -343,6 +343,15 @@ class TestMsvcSpecials:
                     for field in (parts.qualified_name, parts.namespace, parts.base_name):
                         assert f"`{parts.special}" not in field
 
+    def test_a_long_run_of_angle_brackets_reads_promptly(self):
+        """Each `<` walked back over the whole run before it to see whether it ended an
+        operator's name."""
+        import time
+
+        started = time.perf_counter()
+        signature("??_7" + "<" * 30000 + "@@6B@")
+        assert time.perf_counter() - started < 2.0
+
 
 class TestTheSchemesThatCarryASignature:
     def test_swift_separates_parameters_from_the_result(self):
