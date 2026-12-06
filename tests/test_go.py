@@ -239,6 +239,19 @@ class TestSafety:
             parse_go_symbol(value)
         assert demangle.demangle(value, language="go") == value
 
+    @pytest.mark.parametrize(
+        ("prefix", "reason"),
+        [
+            ("x%zz", "hex digits"),
+            ("x%2", "hex digits"),
+            ("x%1b%5b31m", "control character"),
+            ("x%c2%9b", "control character"),
+        ],
+    )
+    def test_unescape_path_refuses_what_it_cannot_return(self, prefix, reason):
+        with pytest.raises(DemanglingError, match=reason):
+            unescape_path(prefix)
+
 
 class TestAGeneratedSymbolIsTheLinkerText:
     """What follows `go:` or `type:` is not a package-qualified declaration.
