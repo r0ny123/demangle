@@ -141,6 +141,8 @@ HOSTILE_NAMES = [
     ("itanium repeated initialiser", "_Z1g" + _DOUBLED + "DTil" + f"cv{_LAST}_E" * 4000 + "EE"),
     # A Delphi `t` copies an earlier argument, here one of a few thousand qualifiers.
     ("delphi repeated argument", "@f$q" + "w" * 6000 + "i" + "t1" * 25000),
+    # And each qualifier of a run was appended by copying everything before it.
+    ("delphi qualifier run", "@f$q" + "w" * 65000 + "i"),
     # An MSVC digit is an earlier name or parameter again, whatever its length.
     ("msvc repeated scope", "?f@" + "A" * 30000 + "@" + "1" * 30000 + "@YAXXZ"),
     ("msvc repeated parameter", "?f@@YAXV" + "A" * 30000 + "@@" + "0" * 30000 + "@Z"),

@@ -10,6 +10,8 @@ the reference demanglers, and a **Performance** section.
 
 ### Fixed
 
+- **A long run of Delphi `const`/`volatile` codes reads in linear time.** Each code was
+  appended by copying the whole spelling so far.
 - **A Free Pascal interface wrapper naming another wrapper is no longer read
   recursively.** Each level recursed once, so a deep enough name ran out of stack in
   `detect()`. The inner wrapper is now left as written.
