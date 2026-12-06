@@ -208,7 +208,12 @@ def _package_boundary(text):
         if 0 <= index < limit:
             limit = index
     slash = text.rfind("/", 0, limit)
-    return slash, text.find(".", slash + 1)
+    dot = text.find(".", slash + 1)
+    bracket = text.find("[", slash + 1)
+    if 0 <= bracket < dot:
+        # `debug/gosym` drops the instantiation, first `[` to last `]`, before looking.
+        dot = text.find(".", text.rfind("]") + 1)
+    return slash, dot
 
 
 def parse_go_symbol(symbol):
