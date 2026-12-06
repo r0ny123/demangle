@@ -10,6 +10,9 @@ the reference demanglers, and a **Performance** section.
 
 ### Fixed
 
+- **Delphi template value arguments can't make a name take seconds.** Each one spells
+  a type, rebuilding the whole output a few times, and then cuts it away again, so the
+  output bound never stopped the work. What the buffer copies is counted now.
 - **An Itanium member pointer whose class and type are both packs expands them in
   step.** It was spelled for every pair, so a pack of a few thousand took seconds and
   hundreds of MiB before the expansion kept only the matching pairs.
