@@ -965,12 +965,25 @@ class _Scope:
 _NO_NODE = (None,)
 
 
-#: Characters one name's back-references may read again when building a tree, as a
-#: multiple of `max_output`; see `TreeSink`.
+#: Characters one name's back-references may read again, as a multiple of `max_output`.
+#: A target that skips a long impl path prints three characters for every 25K it reads.
 _REREAD_BUDGET = 16
 
 
-class TextSink:
+class _Sink:
+    __slots__ = ("_remaining", "_reread")
+
+    def __init__(self, limit):
+        self._remaining = limit
+        self._reread = _REREAD_BUDGET * limit
+
+    def reread(self, count):
+        self._reread -= count
+        if self._reread < 0:
+            raise OutputTooLong
+
+
+class TextSink(_Sink):
     """Collects the printer's fragments as text and nothing else.
 
     A list joined once at the end rather than repeated `+=`: the printer emits a
@@ -982,12 +995,13 @@ class TextSink:
     #: bound-lifetime-depth and in-value, together with its required nesting depth.
     #: Checking the cached height preserves the caller's nesting limit: a `B` is resolved by
     #: printing its target again, and real symbols repeat the same targets many times.
-    #: Lives for one symbol.
-    __slots__ = ("_parts", "_remaining", "memo")
+    #: Lives for one symbol. A miss reads its target again, and the key's depth and
+    #: context let a name miss as often as it nests.
+    __slots__ = ("_parts", "memo")
 
     def __init__(self, limit):
+        super().__init__(limit)
         self._parts = []
-        self._remaining = limit
         self.memo = {}
 
     def emit(self, text):
@@ -1007,7 +1021,7 @@ class TextSink:
         return "".join(self._parts)
 
 
-class TreeSink:
+class TreeSink(_Sink):
     """Collects the same fragments, remembering where each production began and ended.
 
     The printer emits one linear stream either way. This sink records the boundaries as
@@ -1016,20 +1030,12 @@ class TreeSink:
     only one stream and this is it with the brackets kept.
     """
 
-    __slots__ = ("_remaining", "_reread", "_stack")
+    __slots__ = ("_stack",)
 
     def __init__(self, limit):
+        super().__init__(limit)
+        #: Unlike `TextSink` this keeps no memo, so each `B` prints its target afresh.
         self._stack = [[]]
-        self._remaining = limit
-        #: Characters back-references may read again. Unlike `TextSink` this keeps no
-        #: memo, so each `B` prints its target afresh, and a target that skips a long
-        #: impl path prints three characters for every 25K it reads.
-        self._reread = _REREAD_BUDGET * limit
-
-    def reread(self, count):
-        self._reread -= count
-        if self._reread < 0:
-            raise OutputTooLong
 
     def emit(self, text):
         remaining = self._remaining = self._remaining - len(text)
@@ -1131,8 +1137,10 @@ class Printer:
 
     def backref_record(self, key, start, printer):
         """Remember spelling and nesting height, including expanded back references."""
-        parts = self.sink._parts
-        self.sink.memo[key] = ("".join(parts[start:]), printer._peak_depth - printer.recursion)
+        sink = self.sink
+        sink.reread(printer.parser.next_val - key[1])
+        parts = sink._parts
+        sink.memo[key] = ("".join(parts[start:]), printer._peak_depth - printer.recursion)
         if printer._peak_depth > self._peak_depth:
             self._peak_depth = printer._peak_depth
 

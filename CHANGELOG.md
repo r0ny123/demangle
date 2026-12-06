@@ -10,6 +10,9 @@ the reference demanglers, and a **Performance** section.
 
 ### Fixed
 
+- **Rust back references are held to the re-reading budget when spelling text too.**
+  The spelling memo is keyed by `for<>` depth, so a name nesting binders read the same
+  long impl path once per level. Only building a tree was bounded.
 - **Two D shapes are bounded while they are read.** A qualified name is held to
   `max_output` as its components are read, since an identifier back reference repeats
   an identifier of any length for five bytes, and a symbol template argument's length
