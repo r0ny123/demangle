@@ -10,6 +10,10 @@ the reference demanglers, and a **Performance** section.
 
 ### Fixed
 
+- **Two Itanium shapes are bounded while they are read.** A recorded type that names a
+  template parameter is read again under each later argument's scope, and that is now
+  charged to the re-reading budget. Binding a pack while building a tree no longer
+  spells the whole pack once per member of an expansion to see whether it is empty.
 - **A Swift type shared by many declarations is searched for opaque return types
   once.** Once a name held one, every later declaration walked its whole type again,
   so a large type shared through substitutions cost its size per declaration.

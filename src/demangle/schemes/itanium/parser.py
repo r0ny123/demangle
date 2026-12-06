@@ -533,7 +533,8 @@ class ItaniumParser:
         # Pack handles seen in this name. The list holds strong references so an `id()` in
         # the set can never be reused by a new handle.
         self._packs: list[Any] | None = None
-        self._pack_ids: set[int] | None = None
+        #: Each pack's id, and whether it spells nothing.
+        self._pack_ids: dict[int, bool] | None = None
 
         # Whether the name just parsed was a constructor or destructor. They are the
         # one case where a template specialisation still encodes no return type.
@@ -2485,7 +2486,8 @@ class ItaniumParser:
         if bound is not None:
             if self._pack_ids and id(bound) in self._pack_ids:
                 self._saw_pack = True
-                if not self.builder.spell(bound):
+                # Read once per member of an expansion, so not spelled again here.
+                if self._pack_ids[id(bound)]:
                     self._saw_empty_pack = True
                 members = self.builder.members(bound)
                 if members is not None:
@@ -2650,6 +2652,10 @@ class ItaniumParser:
         reader.pos = span.start
         self._naming = False
         subs.recording = False
+        # The memo misses whenever an argument has been added since, which is once per
+        # argument of the list the back-reference is in, so what the span holds is paid
+        # for each time: it can be thousands of empty packs that spell nothing.
+        self._spend_rework(span.end - span.start)
         try:
             result = self.type_()
         finally:
@@ -3571,13 +3577,13 @@ class ItaniumParser:
             pack_ids = self._pack_ids
             if packs is None or pack_ids is None:
                 packs = self._packs = []
-                pack_ids = self._pack_ids = set()
+                pack_ids = self._pack_ids = {}
             packs.append(handle)
-            pack_ids.add(id(handle))
             # An empty pack takes a `T_` slot but spells nothing
             # (`AnalysisManager<Module, JE>`). The builder decides, as it flattened any
             # nested empty packs.
-            return handle, not builder.spell(handle)
+            empty = pack_ids[id(handle)] = not builder.spell(handle)
+            return handle, empty
 
         # A template template argument is the template's bare name, and a back-reference
         # to one is legal here and nowhere else a <type> is read.
