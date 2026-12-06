@@ -118,8 +118,12 @@ it came from, and nothing that small takes a second to answer. The denial-of-ser
 fixes in 0.9.2 and 0.9.4 needed names built to amplify: a piece of a real name repeated
 thousands of times, two pieces repeated so that they nest, a count swapped for a huge
 number. `tools/amplify.py` builds those from every corpus, up to four times
-`max_input`, and reports any that takes over a second, raises, or adds more than 256 MiB
-to the process's peak memory, as a Python expression that rebuilds the name. A slow
+`max_input`. Half the time it first makes one length-prefixed identifier long and then
+repeats something that reads as a back-reference after it, since most budget bugs
+since 0.9.5 needed a short reference to a long target. Each name goes to `demangle()`,
+`parse()` or `detect()`, and any that takes over a second, raises something the call
+doesn't document, spells a control character, or adds more than 256 MiB to the
+process's peak memory is reported as a Python expression that rebuilds the call. A slow
 name is timed twice, so a stalled machine isn't reported.
 
 CI runs a small fixed draw on every pull request, and `.github/workflows/fuzz.yml` runs

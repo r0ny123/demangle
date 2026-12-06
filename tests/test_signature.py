@@ -392,6 +392,12 @@ class TestTheSchemesThatCarryASignature:
         assert parts.parameters == ("int",)
         assert parts.is_function
 
+    def test_a_d_template_instance_in_the_path_is_not_the_parameter_list(self):
+        parts = signature("_D3std5stdio__T7writelnTAyaZQnFNfQjZv")
+        assert parts.qualified_name == "std.stdio.writeln!(immutable(char)[]).writeln"
+        assert parts.base_name == "writeln"
+        assert parts.parameters == ("immutable(char)[]",)
+
     def test_delphi_carries_parameter_types(self):
         parts = signature("@f$qM8TMyClassi")
         assert parts.language == "delphi"

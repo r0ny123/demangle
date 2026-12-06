@@ -20,7 +20,7 @@ import struct
 from typing import Any
 
 from ...core.errors import LimitExceeded, NotMangledError, ParseError, TruncatedError
-from ...core.limits import DEFAULT_LIMITS
+from ...core.limits import DEFAULT_LIMITS, has_control_character
 from ...core.reader import DIGITS, MAX_NUMBER_DIGITS, Reader
 from .options import DEFAULT_OPTIONS
 from .substitutions import (
@@ -93,7 +93,7 @@ _IMPORT_THUNK_OPENINGS = (_IMPORT_THUNK + "_Z", _IMPORT_THUNK + "__Z")
 
 #: Greedy, so the split is at the *last* `_block_invoke`: the enclosing function may be
 #: named that too. An underscore with no number after it does not match.
-_BLOCK_INVOKE = re.compile(r"(.*)_block_invoke(?:_\d+|\d*)(?:\..*)?\Z", re.DOTALL)
+_BLOCK_INVOKE = re.compile(r"(.*)_block_invoke(?:_[0-9]+|[0-9]*)(?:\..*)?\Z", re.DOTALL)
 
 #: An operand binding no tighter than this needs brackets in a comma-separated list.
 _COMMA_BINDING = PRECEDENCE["cm"]
@@ -311,6 +311,10 @@ def _string_literal(values):
             piece = _STRING_ESCAPES[code]
         elif code < 0x20 or code == 0x7F:
             piece = f"\\x{code:X}"
+        elif code > 0x7F and has_control_character(character):
+            # A C1 control or a bidirectional override, decoded from UTF-8: escaped as the
+            # bytes the literal holds, so that a terminal never acts on it.
+            piece = "".join(f"\\x{byte:X}" for byte in character.encode())
         elif 0xDC80 <= code <= 0xDCFF:
             piece = f"\\x{code - 0xDC00:X}"
         else:
@@ -763,6 +767,8 @@ class ItaniumParser:
         finally:
             reader.length = whole
         reader.pos = whole
+        if self.builder.size(result) > self._max_output:
+            raise LimitExceeded(self._mangled, "output length", self._max_output)
         return result
 
     def encoding(self):
@@ -1427,7 +1433,7 @@ class ItaniumParser:
                 expanded = text[pos : min(pos + 2, reader.length)] in STD_ABBREVIATIONS and (
                     self._abbreviation_scopes_a_structor()
                 )
-                component = self.substitution(expanded=expanded)
+                component = self._spend_built(self.substitution(expanded=expanded))
                 named = self._module_names.get(id(component)) if self._module_names else None
                 if named is not None:
                     # A module name, not a scope: it belongs to the component that
@@ -1478,7 +1484,7 @@ class ItaniumParser:
                 self._only_a_base_production(parts, "a template parameter")
                 self._prefix_bare = None
                 component, reference = self.template_param_binding()
-                parts.append(component)
+                parts.append(self._spend_built(component))
                 self.subs.remember(reference if reference is not None else component, "template-template-param")
                 self._note_template_template_param()
                 return False, module
