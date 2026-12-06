@@ -209,7 +209,8 @@ MEMORY_HUNGRY = {
 
 
 @pytest.mark.parametrize(
-    "bound", [{"max_depth": -1}, {"max_input": "64"}, {"max_output": None}, {"max_substitutions": 1.5}]
+    "bound",
+    [{"max_depth": -1}, {"max_input": "64"}, {"max_output": None}, {"max_substitutions": 1.5}, {"max_depth": True}],
 )
 def test_a_bound_that_is_not_a_count_is_refused(bound):
     """It failed inside every parse instead, so `demangle()` handed every name back."""

@@ -17,6 +17,8 @@ the reference demanglers, and a **Performance** section.
   `.` was split into path components. The parser now hands over the components it
   read. A third of the D corpus reads differently through `signature()`; `demangle()`
   output is unchanged.
+- **`Limits` refuses `True` and `False` as bounds.** A `bool` is an `int` to Python, so
+  `Limits(max_depth=True)` was taken as a depth of one.
 
 ## [0.9.6] - 2026-12-05
 

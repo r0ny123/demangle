@@ -50,7 +50,7 @@ class Limits:
         # reports as every name coming back unread.
         for name in self.__slots__:
             value = getattr(self, name)
-            if not isinstance(value, int) or value < 0:
+            if not isinstance(value, int) or isinstance(value, bool) or value < 0:
                 raise ValueError(f"{name} must be a non-negative int, got {value!r}")
 
 
