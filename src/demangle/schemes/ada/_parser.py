@@ -30,7 +30,8 @@ this library's way of saying the same thing. The corpus records the reference's 
 rows as the name unchanged for that reason.
 """
 
-from ...core.errors import ReadError
+from ...core.errors import LimitExceeded, ReadError
+from ...core.limits import DEFAULT_LIMITS
 
 __all__ = ["AdaSymbol", "DemangleFailure", "demangle_ada"]
 
@@ -120,8 +121,11 @@ def _is_digit(ch):
     return "0" <= ch <= "9"
 
 
-def demangle_ada(mangled):
+def demangle_ada(mangled, limits=DEFAULT_LIMITS):
     """Read a GNAT-encoded name, or raise `DemangleFailure`.
+
+    Raises `LimitExceeded` for a name past `limits.max_input`; nothing else here bounds
+    the work.
 
     A transcription of `ada_demangle`, following its control flow rather than
     re-deriving the grammar: the loop, the ordered suffix tests, and every `goto
@@ -129,6 +133,8 @@ def demangle_ada(mangled):
     """
     if not mangled:
         raise DemangleFailure("empty name")
+    if len(mangled) > limits.max_input:
+        raise LimitExceeded(mangled, "input length", limits.max_input)
 
     evidence = set()
     text = mangled

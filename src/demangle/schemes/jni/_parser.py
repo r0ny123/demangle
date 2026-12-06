@@ -34,7 +34,7 @@ the *package* boundary that is lost.
 
 import re
 
-from ...core.errors import ReadError
+from ...core.errors import LimitExceeded, ReadError
 from ...core.limits import DEFAULT_LIMITS
 
 __all__ = ["PREFIX", "JniSymbol", "descriptor_types", "parse_jni_symbol"]
@@ -162,7 +162,12 @@ def descriptor_types(text):
 
 
 def parse_jni_symbol(name, limits=DEFAULT_LIMITS):
-    """Parse `name`, returning a `JniSymbol`, or raise `DemangleFailure`."""
+    """Parse `name`, returning a `JniSymbol`, or raise `DemangleFailure`.
+
+    Raises `LimitExceeded` for a name past `limits.max_input`.
+    """
+    if len(name) > limits.max_input:
+        raise LimitExceeded(name, "input length", limits.max_input)
     if not name.startswith(PREFIX):
         raise DemangleFailure("not a JNI native method name")
     body = name[len(PREFIX) :]

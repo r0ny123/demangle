@@ -312,6 +312,24 @@ def test_a_c1_byte_that_is_not_utf8_does_not_reach_the_output():
     assert demangle.demangleb(b"_Z1fv@\xe9t\xff") == b"f()@\xe9t\xff"
 
 
+@pytest.mark.parametrize(
+    ("scheme", "reader", "mangled"),
+    [
+        ("ada", "demangle_ada", "a__" * 30000 + "aP"),
+        ("go", "parse_go_symbol", "go:" + '"' * 70000),
+        ("go", "unescape_path", "%41" * 30000),
+        ("jni", "parse_jni_symbol", "Java_x" + "_" * 70000 + "a__I"),
+    ],
+)
+def test_a_schemes_own_reader_keeps_to_max_input(scheme, reader, mangled):
+    """These are exported, and were bounded only when the plugin called them."""
+    import importlib
+
+    read = getattr(importlib.import_module(f"demangle.schemes.{scheme}"), reader)
+    with pytest.raises(demangle.LimitExceeded, match="input length"):
+        read(mangled)
+
+
 def test_d_keeps_the_callers_bounds():
     """`_Dmain` returned before either length was looked at, and only the substitution
     bound was handed to the parser."""

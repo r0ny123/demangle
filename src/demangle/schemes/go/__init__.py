@@ -101,7 +101,7 @@ def parse(mangled, builder, limits=DEFAULT_LIMITS, options=None):
     # No second detection test: `detect` claimed the name or the caller named the
     # language. Re-asking would refuse Go symbols that need no decoding
     # (`bytes.Compare`).
-    symbol = parse_go_symbol(mangled)
+    symbol = parse_go_symbol(mangled, limits)
     spelled = symbol.text
     if len(spelled) > limits.max_output:
         raise LimitExceeded(mangled, "output length", limits.max_output)

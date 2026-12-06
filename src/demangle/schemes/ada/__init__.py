@@ -127,7 +127,7 @@ def parse(mangled, builder, limits=DEFAULT_LIMITS, options=None):
     symbol = _READING.take(mangled)
     if symbol is None:
         try:
-            symbol = demangle_ada(mangled)
+            symbol = demangle_ada(mangled, limits)
         except DemangleFailure as error:
             raise NotMangledError(mangled, str(error)) from error
 
