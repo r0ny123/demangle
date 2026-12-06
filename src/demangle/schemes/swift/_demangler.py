@@ -269,6 +269,7 @@ class Demangler:
         "has_opaque_return_type",
         "is_old_function_type_mangling",
         "nesting",
+        "opaque_walked",
         "pos",
         "repeat_budget",
         "resolver",
@@ -307,6 +308,10 @@ class Demangler:
         #: Whether any `OpaqueReturnType` has been read, so a declaration made without one
         #: need not walk its type looking for one to point at it.
         self.has_opaque_return_type = False
+        #: Every node a declaration's walk for those has passed, by id, held so that an id
+        #: is not reused. A substitution shares one type among any number of declarations,
+        #: and the first walk already pointed whatever it holds at a declaration.
+        self.opaque_walked = {}
         #: How many resolved fragments this demangler stands inside.
         self.nesting = 0
 
@@ -984,7 +989,7 @@ class Demangler:
             result = self.with_children("Function", context, name, labels, found)
         else:
             result = self.with_children("Function", context, name, found)
-        return _parent_opaque_return_types(result, found) if self.has_opaque_return_type else result
+        return _parent_opaque_return_types(result, found, self.opaque_walked) if self.has_opaque_return_type else result
 
     def pop_function_type(self, kind, has_clang_type=False):
         """Assemble a function type from the annotations and the two parameter lists.
@@ -2536,7 +2541,7 @@ class Demangler:
             result = self.with_children(kind, context, name, labels, found)
         else:
             result = self.with_children(kind, context, name, found)
-        return _parent_opaque_return_types(result, found) if self.has_opaque_return_type else result
+        return _parent_opaque_return_types(result, found, self.opaque_walked) if self.has_opaque_return_type else result
 
     def demangle_variable(self):
         return self.demangle_accessor(self.demangle_entity("Variable"))
@@ -2554,7 +2559,7 @@ class Demangler:
         subscript_ = self.add_child(subscript_, found)
         self.add_child(subscript_, private_name)
         if self.has_opaque_return_type:
-            subscript_ = _parent_opaque_return_types(subscript_, found)
+            subscript_ = _parent_opaque_return_types(subscript_, found, self.opaque_walked)
         return self.demangle_accessor(subscript_)
 
     def demangle_protocol_list(self):
@@ -3227,24 +3232,24 @@ def _param_kind(value):
     return Node("FunctionSignatureSpecializationParamKind", index=value)
 
 
-def _parent_opaque_return_types(parent, visited):
+def _parent_opaque_return_types(parent, visited, seen):
     """Point each `OpaqueReturnType` at the declaration whose return type it is.
 
     `some P` has no name; it is identified by the declaration that returns it. The
     reference stores the parent as a raw pointer in an index slot, which is only ever
-    compared, never printed -- so the node itself is stored here instead.
+    compared, never printed -- so the node itself is stored here instead. A node in
+    `seen` was walked for an earlier declaration, which kept its opaque types.
     """
     if parent is None or visited is None:
         return None
     # Substitutions share nodes, so the tree is a DAG that can be 2048**4 paths wide: each
     # node is visited once, and without recursion, since a chain of them can be deep.
-    seen = set()
     pending = [visited]
     while pending:
         node = pending.pop()
         if id(node) in seen:
             continue
-        seen.add(id(node))
+        seen[id(node)] = node
         if node.kind == "OpaqueReturnType":
             if not (node.children and node.children[-1].kind == "OpaqueReturnTypeParent"):
                 node.add(Node("OpaqueReturnTypeParent", index=id(parent)))

@@ -10,6 +10,9 @@ the reference demanglers, and a **Performance** section.
 
 ### Fixed
 
+- **A Swift type shared by many declarations is searched for opaque return types
+  once.** Once a name held one, every later declaration walked its whole type again,
+  so a large type shared through substitutions cost its size per declaration.
 - **Rust back references are held to the re-reading budget when spelling text too.**
   The spelling memo is keyed by `for<>` depth, so a name nesting binders read the same
   long impl path once per level. Only building a tree was bounded.
