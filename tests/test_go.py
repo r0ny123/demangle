@@ -365,6 +365,11 @@ class TestThePackageEndsBeforeAnyTypeString:
         assert next(tree.find("path")).text == package
         assert tree.spell() == symbol
 
+    def test_a_dot_inside_an_instantiation_is_not_the_separator(self):
+        """`debug/gosym` drops the brackets before it looks, so this has no package."""
+        with pytest.raises(DemanglingError):
+            parse_go_symbol("example.com/pkg[a.b]")
+
     def test_a_path_inside_the_brackets_is_still_evidence_of_go(self):
         assert detect("example.com/x.F[go.shape.[]internal/sync.node]") is True
         assert detect("main.F[internal/sync.node]") is True

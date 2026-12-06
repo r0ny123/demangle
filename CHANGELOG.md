@@ -29,6 +29,9 @@ the reference demanglers, and a **Performance** section.
   invocation's index, an Ada overload suffix or a D anonymous scope. Python's `\d`
   matches any Unicode digit, so `___Z1fv_block_invoke_٢` read as block 2 where the
   references refuse it.
+- **A Go symbol's package no longer ends inside an instantiation's brackets.**
+  `example.com/pkg[a.b]` was read as package `example.com/pkg[a` and name `b]`. As in
+  `debug/gosym`, a `.` between the first `[` and the last `]` is not the separator.
 
 ## [0.9.6] - 2026-12-05
 
