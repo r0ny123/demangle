@@ -201,6 +201,9 @@ HOSTILE_NAMES = [
     # Each dynamic initialiser probes the rest of the name to see whether it names data,
     # and is then read: unremembered, a hundred of them is 2**100 readings.
     ("msvc nested dynamic initialisers", "?" + "dtor$0@?0???__Eclog@nowide@" * 100),
+    # A recorded type built over `T_` is read again for each argument after it, and empty
+    # packs make it long to read and short to spell.
+    ("itanium deferred re-reads", "_Z1fIi1AIT_" + "JE" * 2000 + "E" + "S2_" * 1000 + "E"),
     # Itanium substitution reuse, which can double the output every few bytes.
     ("itanium pointers", "_Z1f" + "P" * 40000 + "i"),
     # A pack expansion's pattern is read once per member of the pack, so nested
@@ -372,6 +375,15 @@ class TestBoundsAreEnforcedWhileWorking:
         mangled = "_RINvC1a1fTMs_IC1a" + "h" * 25000 + "Eh" + "B8_" * 13000 + "EE"
         started = time.perf_counter()
         with pytest.raises(demangle.LimitExceeded):
+            demangle.parse(mangled)
+        assert time.perf_counter() - started < 2.0
+
+    def test_an_itanium_tree_binds_a_pack_promptly(self):
+        """Each member of an expansion bound the pack again, which spelled all of it to see
+        whether it was empty: free as text, a walk of every member as a tree."""
+        mangled = "_ZSt12construct_atIcJRKc" + "c" * 8000 + "EEDTgsnwcvPvLi0E_T_pispcl7declvalIT0_EEEEPS3_DpOS4_"
+        started = time.perf_counter()
+        with contextlib.suppress(demangle.DemanglingError):
             demangle.parse(mangled)
         assert time.perf_counter() - started < 2.0
 
