@@ -25,6 +25,10 @@ the reference demanglers, and a **Performance** section.
   claimed unread, as Objective-C methods are.
 - **A D name's Mach-O underscore counts towards `max_input`.** It came off before the
   length was checked, so `__D...` names one character over the bound were read.
+- **Digits in other scripts are no longer read as numbers** in an Itanium block
+  invocation's index, an Ada overload suffix or a D anonymous scope. Python's `\d`
+  matches any Unicode digit, so `___Z1fv_block_invoke_٢` read as block 2 where the
+  references refuse it.
 
 ## [0.9.6] - 2026-12-05
 

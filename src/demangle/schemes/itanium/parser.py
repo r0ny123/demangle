@@ -93,7 +93,7 @@ _IMPORT_THUNK_OPENINGS = (_IMPORT_THUNK + "_Z", _IMPORT_THUNK + "__Z")
 
 #: Greedy, so the split is at the *last* `_block_invoke`: the enclosing function may be
 #: named that too. An underscore with no number after it does not match.
-_BLOCK_INVOKE = re.compile(r"(.*)_block_invoke(?:_\d+|\d*)(?:\..*)?\Z", re.DOTALL)
+_BLOCK_INVOKE = re.compile(r"(.*)_block_invoke(?:_[0-9]+|[0-9]*)(?:\..*)?\Z", re.DOTALL)
 
 #: An operand binding no tighter than this needs brackets in a comma-separated list.
 _COMMA_BINDING = PRECEDENCE["cm"]

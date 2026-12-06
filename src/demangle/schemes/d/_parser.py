@@ -54,7 +54,7 @@ _NOT_IDENTIFIER = re.compile(r"[\x00-\x2f\x3a-\x40\x5b-\x5e\x60\x7b-\x7f]")
 _TEMPLATE_OPENINGS = ("__T", "__U")
 
 #: A compiler-generated anonymous scope, which the reference leaves out of the path.
-_ANONYMOUS = re.compile(r"__S\d+")
+_ANONYMOUS = re.compile(r"__S[0-9]+")
 
 #: A real literal's significand, passed through in the upper case it is written in.
 HEX_DIGITS = frozenset(string.hexdigits)
