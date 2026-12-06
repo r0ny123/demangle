@@ -422,6 +422,9 @@ class _Parser:
 
     def qualified_name(self):
         parts = []
+        # An identifier back reference is a few bytes for an identifier of any length,
+        # so the components are measured before they are joined.
+        length = -1
         # Whether the *last* component read was an anonymous `0`. See `parse`.
         self._last_component_anonymous = False
         while self._opens_symbol_name():
@@ -465,6 +468,9 @@ class _Parser:
             # A back reference to an anonymous component keeps its slot: `_D1a0Qb1ci` is
             # `a..c`.
             self._last_component_anonymous = False
+            length += len(spelled) + 1
+            if length > self._max_output:
+                raise _TooLong
             parts.append(spelled)
         return parts
 
@@ -717,8 +723,14 @@ class _Parser:
             digits += 1
         if digits == start:
             return None
-        for stop in range(digits, start, -1):
-            length = int(reader.text[start:stop])
+        # A length with more significant digits than the rest of the name has characters
+        # cannot fit, and a zero one delimits nothing: neither is worth reading the run for.
+        lead = start
+        while lead < digits and reader.text[lead] == "0":
+            lead += 1
+        widest = lead + len(str(reader.end - start))
+        for stop in range(min(digits, widest), lead, -1):
+            length = int(reader.text[lead:stop])
             end = stop + length
             if end > reader.end:
                 continue
