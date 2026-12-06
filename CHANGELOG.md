@@ -10,6 +10,9 @@ the reference demanglers, and a **Performance** section.
 
 ### Fixed
 
+- **MSVC function types nested in parameter lists are bounded.** Each level spelled
+  a back-referenced parameter again to measure it, so a short name could spell the same
+  large type hundreds of times. What a name spells along the way is counted now.
 - **Delphi template value arguments can't make a name take seconds.** Each one spells
   a type, rebuilding the whole output a few times, and then cuts it away again, so the
   output bound never stopped the work. What the buffer copies is counted now.

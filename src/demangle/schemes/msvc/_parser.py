@@ -405,6 +405,10 @@ def _remember(key, known, entry):
         known.append(entry)
 
 
+#: What `rendered` may spell over one name, as a multiple of `max_render`.
+_RENDER_BUDGET = 16
+
+
 class _Demangler:
     """A cursor over one decorated name.
 
@@ -459,6 +463,12 @@ class _Demangler:
         # Bounded relative to the name too: a two-character back-reference can double the
         # spelling per level. Over 1,025,085 real names the widest is 12x; 32x is clear.
         self.max_render = min(limits.max_output, 32 * len(mangled) + 256)
+        #: Characters `rendered` may still spell, shared with every cursor this one opens.
+        #: A parameter list spells each parameter to measure it, and a function type
+        #: nested in another's parameters spells everything inside it again, so a
+        #: back-referenced tree under a few hundred levels is spelled a few hundred
+        #: times. Over 1,084,814 real names the most any spends is half of `max_render`.
+        self.unrendered = [_RENDER_BUDGET * self.max_render]
         #: What a list of pieces is held to as it is collected: a back-reference repeats
         #: an earlier piece for one digit, so each can pass `max_render` and the list not.
         self.max_output = limits.max_output
@@ -810,6 +820,7 @@ class _Demangler:
         probe.depth = self.depth
         probe.nested = True
         probe.probed = self.probed
+        probe.unrendered = self.unrendered
         try:
             probe.expect("?")
             probe.qualifiedName()
@@ -853,6 +864,7 @@ class _Demangler:
         inner.max_render = self.max_render
         inner.nested = True
         inner.probed = self.probed
+        inner.unrendered = self.unrendered
         inner.name_backrefs = self.name_backrefs
         inner.arg_backrefs = self.arg_backrefs
         inner.at_symbol_name = True
@@ -1205,6 +1217,9 @@ class _Demangler:
 
     def rendered(self, node, declarator="", member_cv=""):
         text = render(node, declarator, options=self.options, member_cv=member_cv)
+        self.unrendered[0] -= len(text)
+        if self.unrendered[0] < 0:
+            raise _LimitHit("output length", self.max_render)
         if len(text) > self.widest:
             if len(text) > self.max_render:
                 raise _LimitHit("output length", self.max_render)
