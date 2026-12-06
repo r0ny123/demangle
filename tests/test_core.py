@@ -965,7 +965,7 @@ class TestPackOutputBounds:
         wrapped = A.array(A.pointer(node), "1234567890")
         assert wrapped.size >= len(wrapped.spell())
 
-    def test_member_pointer_bounds_the_cross_product(self):
+    def test_member_pointer_over_two_packs_is_bounded(self):
         owners = A.parameter_pack([A.name("Owner")] * 5)
         types = A.parameter_pack([A.builtin("int")] * 5)
         node = A.member_pointer(owners, types)

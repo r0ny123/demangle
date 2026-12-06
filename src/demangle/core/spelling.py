@@ -399,7 +399,10 @@ class SpellingBuilder(Builder):
 
     def member_pointer(self, owner, inner):
         if owner.members is not None:
-            # The owner packs too: a pointer to a member of each of them.
+            # The owner packs too: a pointer to a member of each of them. Two packs in one
+            # pattern expand in step, as C++ expands them, not as every pair.
+            if inner.members is not None:
+                return pack_of(map(self.member_pointer, owner.members, inner.members))
             return pack_of(self.member_pointer(one, inner) for one in owner.members)
         if inner.members is not None:
             return pack_of(self.member_pointer(owner, member) for member in inner.members)
