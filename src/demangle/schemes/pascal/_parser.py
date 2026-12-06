@@ -33,6 +33,7 @@ import contextlib
 import re
 
 from ...core.cache import Handoff
+from ...core.errors import ReadError
 
 __all__ = ["FIRST_CHARACTERS", "DemangleFailure", "PascalSymbol", "detect", "parse_pascal_symbol"]
 
@@ -121,7 +122,7 @@ _INDIRECT = "$indirect"
 FIRST_CHARACTERS = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz_"
 
 
-class DemangleFailure(Exception):
+class DemangleFailure(ReadError):
     """The name is not one this parser reads."""
 
 

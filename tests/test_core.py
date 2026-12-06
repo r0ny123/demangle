@@ -1180,3 +1180,27 @@ class TestClassFieldCacheOwnership:
         reference = temporary_class()
         gc.collect()
         assert reference() is None
+
+
+@pytest.mark.parametrize(
+    ("scheme", "reader", "mangled"),
+    [
+        ("ada", "demangle_ada", "!"),
+        ("codewarrior", "demangle_codewarrior", "!"),
+        ("d", "parse_d_symbol", "!"),
+        # A digit run too long for `int()` once leaked a `ValueError`.
+        ("d", "parse_d_symbol", "_D1a__T1fS" + "1" * 5000 + "3fooZv"),
+        ("delphi", "parse_delphi_symbol", "!"),
+        ("gnuv2", "demangle_gnuv2", "!"),
+        ("jni", "descriptor_types", "!"),
+        ("jni", "parse_jni_symbol", "Java_C_m__Q"),
+        ("nim", "parse_nim_symbol", "!"),
+        ("objc", "parse_objc_symbol", "!"),
+        ("pascal", "parse_pascal_symbol", "!"),
+    ],
+)
+def test_a_schemes_own_reader_raises_only_demangling_errors(scheme, reader, mangled):
+    """They are exported, so their refusals are part of the contract too."""
+    module = importlib.import_module(f"demangle.schemes.{scheme}")
+    with pytest.raises(DemanglingError):
+        getattr(module, reader)(mangled)

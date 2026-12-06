@@ -27,6 +27,7 @@ impossible to tell apart from it. This reads the leftmost split that re-mangles,
 import re
 
 from ...core.cache import Handoff
+from ...core.errors import ReadError
 from ...core.limits import DEFAULT_LIMITS
 
 __all__ = [
@@ -40,7 +41,7 @@ __all__ = [
 ]
 
 
-class DemangleFailure(Exception):
+class DemangleFailure(ReadError):
     """Raised when a name is not one this reads."""
 
 

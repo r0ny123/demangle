@@ -34,6 +34,7 @@ the *package* boundary that is lost.
 
 import re
 
+from ...core.errors import ReadError
 from ...core.limits import DEFAULT_LIMITS
 
 __all__ = ["PREFIX", "JniSymbol", "descriptor_types", "parse_jni_symbol"]
@@ -64,7 +65,7 @@ _UNESCAPED = {"1": "_", "2": ";", "3": "["}
 _SEPARATOR_WORK = 1 << 22
 
 
-class DemangleFailure(Exception):
+class DemangleFailure(ReadError):
     """The name is not one this parser can read."""
 
 

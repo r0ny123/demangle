@@ -35,6 +35,7 @@ re-mangles to the input.
 import re
 
 from ...core.cache import Handoff
+from ...core.errors import ReadError
 
 __all__ = ["FIRST_CHARACTERS", "DemangleFailure", "NimSymbol", "detect", "mangle", "mangle_module", "parse_nim_symbol"]
 
@@ -91,7 +92,7 @@ _MODULE_TEMPORARY = re.compile(r"^TM__?([A-Za-z0-9_]+)_([0-9]+(?:\.[0-9]+)?)\Z")
 _PLAUSIBLE_IN_A_PATH = frozenset(range(65, 91)) | {ord(c) for c in "-_+.~#$"}
 
 
-class DemangleFailure(Exception):
+class DemangleFailure(ReadError):
     """The name is not one this parser reads."""
 
 

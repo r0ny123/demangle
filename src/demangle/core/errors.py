@@ -13,6 +13,7 @@ __all__ = [
     "LimitExceeded",
     "NotMangledError",
     "ParseError",
+    "ReadError",
     "TruncatedError",
     "recursion_error_lost",
     "reraise_if_operational",
@@ -61,6 +62,17 @@ class TruncatedError(ParseError):
 
     def __init__(self, mangled: str, position: int | None = None) -> None:
         super().__init__(mangled, position, "mangled name ends mid-production")
+
+
+class ReadError(DemanglingError):
+    """Why a scheme's own reader refused a name, without the name.
+
+    Each scheme's `DemangleFailure` is one, so its exported readers -- `parse_d_symbol`,
+    `parse_jni_symbol` and the like -- raise nothing but `DemanglingError`. The plugin
+    reports it as a `ParseError` that names the input.
+    """
+
+    mangled = ""
 
 
 class LimitExceeded(DemanglingError):

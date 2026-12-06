@@ -40,6 +40,8 @@ the same tree, every case marked `--format=gnu`, `--format=lucid`, `--format=arm
 `--format=hp`, under both settings of `DMGL_PARAMS`. See `tests/conformance/`.
 """
 
+from ...core.errors import ReadError
+
 __all__ = [
     "STYLES",
     "DemangleFailure",
@@ -198,7 +200,7 @@ MAX_ARGUMENTS = 1 << 14
 MAX_REPEATED = 1 << 18
 
 
-class DemangleFailure(Exception):
+class DemangleFailure(ReadError):
     """The name is not one of these five manglings."""
 
 

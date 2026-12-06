@@ -29,6 +29,8 @@ and collide with template argument literals -- the reference says so, and this k
 default rather than guessing.
 """
 
+from ...core.errors import ReadError
+
 __all__ = [
     "CodeWarriorSymbol",
     "DemangleFailure",
@@ -104,7 +106,7 @@ SPECIAL_FUNCTIONS = {
 }
 
 
-class DemangleFailure(Exception):
+class DemangleFailure(ReadError):
     """The name is not a CodeWarrior symbol."""
 
 

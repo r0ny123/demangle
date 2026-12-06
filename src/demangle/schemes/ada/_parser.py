@@ -30,10 +30,12 @@ this library's way of saying the same thing. The corpus records the reference's 
 rows as the name unchanged for that reason.
 """
 
+from ...core.errors import ReadError
+
 __all__ = ["AdaSymbol", "DemangleFailure", "demangle_ada"]
 
 
-class DemangleFailure(Exception):
+class DemangleFailure(ReadError):
     """The name is not one GNAT wrote, or not one this can read.
 
     The reference's `goto unknown`. Every path that reaches it corresponds to one there.
