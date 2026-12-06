@@ -10,6 +10,8 @@ the reference demanglers, and a **Performance** section.
 
 ### Fixed
 
+- **Detecting a Nim name no longer reads it past `max_input`.** Detection is the whole
+  parse, and ran before the length was checked. Such a name is not claimed.
 - **`parse_go_symbol`, `unescape_path`, `demangle_ada` and `parse_jni_symbol` keep to
   `max_input`.** Only the plugins that call them checked it, so a direct caller could
   hand them a name of any length. Each takes `limits` now.
