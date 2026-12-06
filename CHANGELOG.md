@@ -10,6 +10,10 @@ the reference demanglers, and a **Performance** section.
 
 ### Fixed
 
+- **Two D shapes are bounded while they are read.** A qualified name is held to
+  `max_output` as its components are read, since an identifier back reference repeats
+  an identifier of any length for five bytes, and a symbol template argument's length
+  no longer converts every prefix of a long digit run to find where it ends.
 - **Two g++ 2.x shapes are bounded while they are read.** Each component of a qualified
   name remembered a copy of the name so far, which is quadratic memory and is now
   charged to the repeated-text budget, and each `const`/`volatile` of a run was

@@ -134,6 +134,19 @@ HOSTILE_NAMES = [
     # of 85,000 digits, built a digit at a time.
     ("d back-reference digits", "_D1aQ" + "B" * 60000 + "a"),
     ("d respelled back references", _respelled_d_parameters()),
+    # Five bytes name an identifier of any length again, and the path was joined first.
+    (
+        "d identifier back references",
+        "_D24500"
+        + "a" * 24500
+        + "".join(
+            f"Q{chr(65 + d // 17576)}{chr(65 + d // 676 % 26)}{chr(65 + d // 26 % 26)}{chr(97 + d % 26)}"
+            for d in range(24505, 65455, 5)
+        )
+        + "i",
+    ),
+    # Each split of a symbol argument's digits was tried by reading all of them.
+    ("d symbol argument lengths", "_D1a__T1x" + ("S4282" + "0" * 4280 + "1a") * 15 + "Z1xi"),
     # `S<n>_` is a type of any size again, and a list is only measured once joined.
     ("itanium repeated parameter", "_Z1f" + _DOUBLED + _LAST * 4000),
     ("itanium repeated scope", "_Z1f30000" + "a" * 30000 + "NS_1aE" * 5000),
@@ -197,6 +210,7 @@ HOSTILE_NAMES = [
 
 #: The ones whose cost was memory, measured as well as timed.
 MEMORY_HUNGRY = {
+    "d identifier back references",
     "d respelled back references",
     "itanium repeated parameter",
     "itanium repeated initialiser",
