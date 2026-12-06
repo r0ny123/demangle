@@ -967,7 +967,8 @@ _NO_NODE = (None,)
 
 #: Characters one name's back-references may read again, as a multiple of `max_output`.
 #: A target that skips a long impl path prints three characters for every 25K it reads.
-_REREAD_BUDGET = 16
+#: The busiest real names read back a fifteenth of `max_output`.
+_REREAD_BUDGET = 4
 
 
 class _Sink:
