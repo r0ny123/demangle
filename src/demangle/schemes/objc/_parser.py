@@ -27,7 +27,7 @@ impossible to tell apart from it. This reads the leftmost split that re-mangles,
 import re
 
 from ...core.cache import Handoff
-from ...core.errors import ReadError
+from ...core.errors import LimitExceeded, ReadError
 from ...core.limits import DEFAULT_LIMITS
 
 __all__ = [
@@ -187,7 +187,7 @@ def _remangle_selector(selector):
     return "".join([f"{slot}_" for slot in slots[:-1]]) if slots[-1] == "" else selector
 
 
-def gnu_method_readings(name, limit=None):
+def gnu_method_readings(name, limit=None, limits=DEFAULT_LIMITS):
     """Every `(class, category, selector)` that re-mangles to `name`, best first.
 
     The mangling writes `_` for both a separator and a `:`, and does nothing to mark
@@ -210,7 +210,15 @@ def gnu_method_readings(name, limit=None):
     identifiers without underscores, which is how Objective-C is conventionally written;
     96 of 122 on a corpus built to put underscores in all three, where 65 of the 122 have
     more than one reading at all. `ObjcSymbol.ambiguous` says which those are.
+
+    Raises `LimitExceeded` for a name past `limits.max_input`.
     """
+    if len(name) > limits.max_input:
+        raise LimitExceeded(name, "input length", limits.max_input)
+    return _method_readings(name, limit)
+
+
+def _method_readings(name, limit):
     if not (name.startswith("_i_") or name.startswith("_c_")):
         return []
     body = name[3:]
@@ -284,7 +292,7 @@ def spell_method(is_class_method, class_name, category, selector):
 
 def _gnu_method(name):
     # `ambiguous` only asks whether a second reading exists.
-    readings = gnu_method_readings(name, limit=2)
+    readings = _method_readings(name, 2)
     if not readings:
         return None
     is_class_method = name[1] == "c"
@@ -325,14 +333,17 @@ def _block(name):
     outer, index = found.groups()
 
     digits = 0
-    while digits < len(outer) and outer[digits].isdigit():
+    while digits < len(outer) and "0" <= outer[digits] <= "9":
         digits += 1
     if digits:
         # The count must match exactly, or a C function called `12foo` reads as a method.
         length = int(outer[:digits])
         if length != len(outer) - digits:
             return None
-        parent = parse_objc_symbol(outer[digits:])
+        # Each level is two frames, so a parent nested past this would exhaust the stack.
+        if outer.count("_block_invoke") >= DEFAULT_LIMITS.max_depth:
+            raise DemangleFailure("blocks nested past max_depth")
+        parent = _parse(outer[digits:])
         parent_text = parent.text
     else:
         if not _IDENTIFIER.match(outer):
@@ -671,7 +682,7 @@ def _from_prefix(name, rest, label, shape):
 _READERS = (_labelled, _apple_method, _block, _prefixed, _gnu_method)
 
 
-def parse_objc_symbol(name):
+def parse_objc_symbol(name, limits=DEFAULT_LIMITS):
     """Parse `name`, returning an `ObjcSymbol`, or raise `DemangleFailure`.
 
     A Mach-O symbol table carries decoration the assembler added and the compiler did
@@ -685,7 +696,15 @@ def parse_objc_symbol(name):
     all and so does not parse -- which leaves the unstripped reading, correctly. A C
     function genuinely called `_cfunc` in an ELF object is the one case the two are
     indistinguishable, and it reads as `cfunc`.
+
+    Raises `LimitExceeded` for a name past `limits.max_input`.
     """
+    if len(name) > limits.max_input:
+        raise LimitExceeded(name, "input length", limits.max_input)
+    return _parse(name)
+
+
+def _parse(name):
     if not name:
         raise DemangleFailure("empty name")
     if name.startswith(_CXX_BLOCK):
@@ -767,6 +786,9 @@ def detect(name):
     if not name:
         return False
     if name[0] in "-+":
+        if len(name) > DEFAULT_LIMITS.max_input:
+            # Claimed unread, as below: the selector check is a scan of the whole name.
+            return name.startswith("[", 1) and name.endswith("]")
         return _apple_method(name) is not None
     if (
         "objc" not in name

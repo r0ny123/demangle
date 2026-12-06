@@ -89,7 +89,7 @@ def parse(mangled, builder, limits=DEFAULT_LIMITS, options=None):
     symbol = _READING.take(mangled)
     if symbol is None:
         try:
-            symbol = parse_objc_symbol(mangled)
+            symbol = parse_objc_symbol(mangled, limits)
         except DemangleFailure as error:
             raise NotMangledError(mangled, str(error)) from error
 
