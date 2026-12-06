@@ -1070,8 +1070,13 @@ class AstBuilder(Builder):
             return _EMPTY_PACK
         owner_arity = getattr(owner, "_arity", 1)
         inner_arity = getattr(inner, "_arity", 1)
-        arity = owner_arity * inner_arity
-        width = owner.size * inner_arity + inner.size * owner_arity + 5 * arity
+        if owner_arity != 1 and inner_arity != 1:
+            # Two packs expand in step, as the spelling does.
+            arity = min(owner_arity, inner_arity)
+            width = owner.size + inner.size + 5 * arity
+        else:
+            arity = owner_arity * inner_arity
+            width = owner.size * inner_arity + inner.size * owner_arity + 5 * arity
         node = MemberPointer(owner, inner)
         node.size = width
         if arity != 1:

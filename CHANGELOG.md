@@ -10,6 +10,9 @@ the reference demanglers, and a **Performance** section.
 
 ### Fixed
 
+- **An Itanium member pointer whose class and type are both packs expands them in
+  step.** It was spelled for every pair, so a pack of a few thousand took seconds and
+  hundreds of MiB before the expansion kept only the matching pairs.
 - **The Objective-C reader keeps to its bounds.** A block nested past `max_depth`
   is refused instead of running out of stack, a block length in non-ASCII digits is
   refused instead of raising `ValueError`, `detect` no longer scans an Apple method name

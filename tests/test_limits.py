@@ -217,6 +217,9 @@ HOSTILE_NAMES = [
     ),
     # The same shape wide rather than deep.
     ("itanium wide pack expansion", "_Z1fIJ" + "i" * 2000 + "EEvDp1AIDp1AIT_EE"),
+    # Two packs in one member pointer were spelled as every pair before the expansion
+    # threw all but the diagonal away.
+    ("itanium member pointer over two packs", "_Z1fIJ" + "i" * 2000 + "EEvDpMT_T_"),
 ]
 
 
@@ -226,6 +229,7 @@ MEMORY_HUNGRY = {
     "d respelled back references",
     "itanium repeated parameter",
     "itanium repeated initialiser",
+    "itanium member pointer over two packs",
     "itanium repeated scope",
     "itanium repeated template scope",
     "msvc repeated scope",
