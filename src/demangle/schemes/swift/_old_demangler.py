@@ -24,7 +24,7 @@ from ._node import Node
 from ._punycode import PunycodeError
 from ._punycode import decode as punycode_decode
 
-__all__ = ["demangle_old_symbol"]
+__all__ = ["demangle_old_symbol", "read_old_symbol"]
 
 STDLIB_NAME = "Swift"
 MANGLING_MODULE_OBJC = "__C"
@@ -1504,5 +1504,17 @@ _IMPL_CONVENTIONS = {
 
 
 def demangle_old_symbol(name, *, byte_mode=False):
-    """Read a Swift 3 mangled name into the same tree the current mangling produces."""
+    """Read a Swift 3 mangled name into the same tree the current mangling produces.
+
+    Returns None if it is not readable, nesting past the interpreter's stack included:
+    `MAX_DEPTH` is the reference's, and a level here takes more frames than a C++ one.
+    """
+    try:
+        return read_old_symbol(name, byte_mode=byte_mode)
+    except RecursionError:
+        return None
+
+
+def read_old_symbol(name, *, byte_mode=False):
+    """As `demangle_old_symbol`, for a caller that reports running out of stack itself."""
     return OldDemangler(name, byte_mode=byte_mode).demangle_top_level()

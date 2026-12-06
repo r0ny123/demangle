@@ -10,6 +10,9 @@ the reference demanglers, and a **Performance** section.
 
 ### Fixed
 
+- **`demangle_symbol` and `demangle_old_symbol` return None for a Swift 3 name nested
+  past the interpreter's stack,** as they do for any other name they cannot read. The
+  `RecursionError` escaped them; `demangle()` and the strict calls already reported it.
 - **Two Itanium shapes are bounded while they are read.** A recorded type that names a
   template parameter is read again under each later argument's scope, and that is now
   charged to the re-reading budget. Binding a pack while building a tree no longer
