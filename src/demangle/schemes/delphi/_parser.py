@@ -468,11 +468,12 @@ class _Parser:
             table.append([start, 0])
             if len(table) > self.limits.max_substitutions:
                 raise LimitExceeded(self.mangled, "substitution", self.limits.max_substitutions)
-            scanned = False
             while char in _CV_CODES:
-                self.buf += "const " if char == "x" else "volatile "
-                scanned = True
                 char = self.advance()
+            scanned = self.pos > begin
+            if scanned:
+                # Joined once: `+=` on an attribute copies the whole buffer every time.
+                self.buf += "".join("const " if code == "x" else "volatile " for code in self.src[begin : self.pos])
             if scanned and char != "t":
                 self.pos = begin
             if char == "t":
