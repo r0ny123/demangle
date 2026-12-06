@@ -15,6 +15,7 @@ other things stand in:
 
 import contextlib
 import pathlib
+import time
 
 import pytest
 
@@ -296,6 +297,15 @@ class TestLimitsAndRefusal:
                 prefix = mangled[:cut]
                 with subtests.test(prefix=prefix), contextlib.suppress(DemangleFailure, LimitExceeded):
                     parse_delphi_symbol(prefix)
+
+    def test_template_values_that_throw_their_spelling_away_are_bounded(self):
+        """Each one rebuilt a buffer just under `max_output` a few times and then cut back
+        to it, so the buffer never grew and its length bounded nothing."""
+        mangled = "@%a\U0001f600$" + "w" * 3350 + "it1" + ("pq$" * 84 + "v$i$") * 120 + "%"
+        started = time.perf_counter()
+        with pytest.raises(LimitExceeded, match="output length"):
+            parse_delphi_symbol(mangled)
+        assert time.perf_counter() - started < 1.0
 
     def test_max_depth_is_enforced(self):
         with pytest.raises(LimitExceeded) as caught:

@@ -160,6 +160,11 @@ class DelphiSymbol:
         self.kind = kind
 
 
+#: Characters of buffer each type read may copy, summed over a name, as a multiple of
+#: `max_output`.
+_COPY_BUDGET = 64
+
+
 class _Parser:
     """Cursor plus output buffer; methods follow `unmangle.c` names."""
 
@@ -168,6 +173,7 @@ class _Parser:
         "base_end",
         "base_name",
         "buf",
+        "copied",
         "depth",
         "kind",
         "length",
@@ -191,6 +197,7 @@ class _Parser:
         self.pos = 0
         self.depth = 0
         self.buf = ""
+        self.copied = 0
         self.kind = ""
         self.savechar = ""
         self.set_qual = True
@@ -206,6 +213,12 @@ class _Parser:
         self.depth += 1
         if self.depth > self.limits.max_depth:
             raise LimitExceeded(self.mangled, "recursion depth", self.limits.max_depth)
+        # Reading a type rebuilds the whole buffer a few times over, and a template value
+        # argument then cuts what it spelled away, so the buffer's length bounds nothing
+        # about the work. The busiest real names measured use a thousandth of this.
+        self.copied += len(self.buf)
+        if self.copied > _COPY_BUDGET * self.limits.max_output:
+            raise LimitExceeded(self.mangled, "output length", self.limits.max_output)
 
     def _pop(self):
         self.depth -= 1
