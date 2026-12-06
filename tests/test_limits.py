@@ -85,6 +85,30 @@ def _doubled_itanium_types():
 _DOUBLED, _LAST = _doubled_itanium_types()
 
 
+def _respelled_d_parameters():
+    """A D tuple type doubled twelve times, then 2,000 parameters that each refer back to it."""
+
+    def back(distance):
+        digits = chr(97 + distance % 26)
+        distance //= 26
+        while distance:
+            digits = chr(65 + distance % 26) + digits
+            distance //= 26
+        return "Q" + digits
+
+    name = "_D1a1fFC5abcde"
+    previous = 7
+    for _ in range(12):
+        start = len(name)
+        name += "B2"
+        name += back(len(name) - previous)
+        name += back(len(name) - previous)
+        previous = start
+    for _ in range(2000):
+        name += back(len(name) - previous)
+    return name + "Zv"
+
+
 #: Labelled so the label is the test id: `PYTEST_CURRENT_TEST` carries the id in the
 #: environment, and Windows refuses values past 32,767 characters.
 HOSTILE_NAMES = [
@@ -92,6 +116,7 @@ HOSTILE_NAMES = [
     ("objc method readings", "_i_" + "a_" * 800),
     # Detection does not know the caller's bound, and each reading scans the rest of the name.
     ("objc method past max_input", "_c" + "_" * 1000000 + "a" + "1__" * 64 + "b_"),
+    ("jni method past max_input", "Java_C_" + "a__" * 4000000),
     # Rust v0 bound lifetimes: the count is a base-62 field, so each further
     # character multiplies the printer's work sixty-two-fold.
     ("rust bound lifetimes", "_RMC0FGZZZZZZ_Eu"),
@@ -108,18 +133,35 @@ HOSTILE_NAMES = [
     # A back-reference distance is base 26 with upper-case digits, so this is a number
     # of 85,000 digits, built a digit at a time.
     ("d back-reference digits", "_D1aQ" + "B" * 60000 + "a"),
+    ("d respelled back references", _respelled_d_parameters()),
     # `S<n>_` is a type of any size again, and a list is only measured once joined.
     ("itanium repeated parameter", "_Z1f" + _DOUBLED + _LAST * 4000),
+    ("itanium repeated scope", "_Z1f30000" + "a" * 30000 + "NS_1aE" * 5000),
+    ("itanium repeated template scope", "_Z1fI30000" + "a" * 30000 + "Ev" + "NT_1xE" * 5000),
     ("itanium repeated initialiser", "_Z1g" + _DOUBLED + "DTil" + f"cv{_LAST}_E" * 4000 + "EE"),
+    # A Delphi `t` copies an earlier argument, here one of a few thousand qualifiers.
+    ("delphi repeated argument", "@f$q" + "w" * 6000 + "i" + "t1" * 25000),
     # An MSVC digit is an earlier name or parameter again, whatever its length.
     ("msvc repeated scope", "?f@" + "A" * 30000 + "@" + "1" * 30000 + "@YAXXZ"),
     ("msvc repeated parameter", "?f@@YAXV" + "A" * 30000 + "@@" + "0" * 30000 + "@Z"),
+    ("msvc repeated vftable base", "??_7" + "A" * 30000 + "@@6B" + "0@" * 16000 + "@"),
     # A Swift substitution repeated two hundred times, eight levels deep: a tree of a
     # few dozen nodes that spells out to 200**8 arrays.
     (
         "swift repeated substitutions",
         "$s4main1x" + "Say" * 9 + "SiG" + "".join(f"_A199{chr(67 + k)}tG" for k in range(8)) + "vp",
     ),
+    # The same sharing under an opaque return type, which is looked for before printing.
+    (
+        "swift opaque return type",
+        "$s4main3foo1a1b1c1d1eQrSaySiG_" + "".join(f"SayA2048{chr(72 + k)}G" for k in range(4)) + "tF",
+    ),
+    # A repeat count is bounded, but not how many of them a name may hold.
+    ("swift repeat counts", "$s" + "S2048i" * 10000),
+    # Each generic parameter looked for its pack marker among all of them.
+    ("swift generic parameter markers", "$s1a1fyy" + "Rvz" * 21000 + "r" + "126_" * 100 + "lF"),
+    # A constant-propagated payload is a whole mangled name, spelled wherever its node is.
+    ("swift repeated payload", "$s3foo1fyyF55016$s3foo1fyyFTf3" + "n" * 55000 + "_nA400CTf3" + "pf" * 400 + "_n"),
     # A letter copies a word of an earlier identifier, however long the word is.
     ("swift word table", "$s" + "20000" + "a" * 20000 + "0" + "a" * 19999 + "A1xvp"),
     # g++ 2.x's `N<count>_<index>` repeats an earlier argument: a hundred million times here.
@@ -128,6 +170,12 @@ HOSTILE_NAMES = [
     ("gnuv2 repeats under every separator", "__cdcln9867" * 80),
     # A template that claims a thousand million arguments, which were allocated up front.
     ("gnuv2 template argument count", "__ls__H999999999_1ZUl_R7ostreamRCt6smanip1ZX01_R7ostream"),
+    # Nine `B`s per qualified name, each naming the qualified name before it.
+    ("gnuv2 squangled names", "f__FQ2_1a1b" + "".join(f"Q9_{f'B{k}' * 9}" for k in (0, *range(3, 12)))),
+    # A `T` inside a remembered type re-reads it, so each level reads the one below twice.
+    ("gnuv2 remembered types", "f__Fi" + "".join(f"t1A2ZT{k}{'_' * (k > 9)}ZT{k}{'_' * (k > 9)}" for k in range(30))),
+    # And `N` repeats an argument as long as the name allows.
+    ("gnuv2 repeated long argument", "f__F30000" + "a" * 30000 + "N9999_0"),
     # Each dynamic initialiser probes the rest of the name to see whether it names data,
     # and is then read: unremembered, a hundred of them is 2**100 readings.
     ("msvc nested dynamic initialisers", "?" + "dtor$0@?0???__Eclog@nowide@" * 100),
@@ -147,17 +195,23 @@ HOSTILE_NAMES = [
 
 #: The ones whose cost was memory, measured as well as timed.
 MEMORY_HUNGRY = {
+    "d respelled back references",
     "itanium repeated parameter",
     "itanium repeated initialiser",
+    "itanium repeated scope",
+    "itanium repeated template scope",
     "msvc repeated scope",
     "msvc repeated parameter",
+    "gnuv2 squangled names",
+    "msvc repeated vftable base",
     "swift repeated substitutions",
     "swift word table",
 }
 
 
 @pytest.mark.parametrize(
-    "bound", [{"max_depth": -1}, {"max_input": "64"}, {"max_output": None}, {"max_substitutions": 1.5}]
+    "bound",
+    [{"max_depth": -1}, {"max_input": "64"}, {"max_output": None}, {"max_substitutions": 1.5}, {"max_depth": True}],
 )
 def test_a_bound_that_is_not_a_count_is_refused(bound):
     """It failed inside every parse instead, so `demangle()` handed every name back."""
@@ -193,6 +247,21 @@ def test_a_suffix_counts_towards_the_bounds(mangled, bound):
         "Java_a_b_0001b",
         "Java_a_b_00007",
         "$s4main004JbJbyyF",
+        # C1, which a terminal reads as control too: `\x9b` is `ESC [`.
+        "_RNvCu5_a_uba1f",
+        "Java_a_b_0009bc",
+        "foo__t2T11c155",
+        "example.com/pkg%2e%c2%80.F",
+        "XC2X80___mod_1",
+        "$s4demo001_ayyF",
+        "_TtC4demoX1a",
+        # A bidirectional override, which reorders whatever is displayed after it.
+        "example.com/pkg%2e%e2%80%ae.F",
+        "Java_pkg_C_m_0202e",
+        "XE2X80XAE___mod_1",
+        "_RCu3zvg",
+        "$s4demo003_zvgyyF",
+        "_TtC4demoX3zvg",
     ],
 )
 def test_a_control_character_does_not_reach_the_output(mangled):
@@ -213,6 +282,9 @@ def test_d_keeps_the_callers_bounds():
     for bound in ("max_input", "max_output"):
         with pytest.raises(demangle.LimitExceeded, match=bound[4:]):
             demangle.demangle_strict("_Dmain", limits=Limits(**{bound: 2}))
+    # The Mach-O underscore is part of the name the bound is about.
+    with pytest.raises(demangle.LimitExceeded, match="input length"):
+        demangle.demangle_strict("__Dmain", limits=Limits(max_input=6))
     deep = "_D3foo1fF" + "P" * 200 + "iZv"
     assert demangle.demangle_strict(deep).startswith("foo.f(int*")
     with pytest.raises(demangle.LimitExceeded, match="recursion depth limit of 8"):
@@ -255,6 +327,21 @@ class TestBoundsAreEnforcedWhileWorking:
             tracemalloc.stop()
         assert peak < 64 << 20, f"{name} peaked at {peak >> 20} MB"
 
+    def test_a_block_invocation_is_held_to_the_output_bound(self):
+        """It returned before the check every other Itanium name passes."""
+        mangled = "____Z1fN30000" + "a" * 30000 + "1bE" + "S0_" * 5 + "_block_invoke"
+        with pytest.raises(demangle.LimitExceeded):
+            demangle.demangle_strict(mangled)
+
+    def test_a_rust_tree_reads_back_references_promptly(self):
+        """Building a tree keeps no memo, so each `B` reads its target again: here an impl
+        path of 25K that prints as three characters, read 13K times."""
+        mangled = "_RINvC1a1fTMs_IC1a" + "h" * 25000 + "Eh" + "B8_" * 13000 + "EE"
+        started = time.perf_counter()
+        with pytest.raises(demangle.LimitExceeded):
+            demangle.parse(mangled)
+        assert time.perf_counter() - started < 2.0
+
     def test_a_deeply_nested_msvc_name_reports_the_bound_it_hit(self):
         """It says which bound was hit, not that the name is unreadable."""
         with pytest.raises(demangle.LimitExceeded):
@@ -282,6 +369,13 @@ class TestBoundsAreEnforcedWhileWorking:
         the name unreadable."""
         with pytest.raises(demangle.LimitExceeded):
             demangle.demangle_strict("?arr@@3QAYDOI@" + "1" * 1000 + "HB", language="msvc")
+
+    def test_a_long_gnuv2_virtual_table_reads_promptly(self):
+        """Only asked for by name: nothing detects `_vt$` as g++ 2.x."""
+        started = time.perf_counter()
+        spelled = demangle.demangle_strict("_vt$" + "1a" * 30000, language="gnuv2")
+        assert time.perf_counter() - started < 2.0
+        assert spelled == "a" * 30000 + " virtual table"
 
 
 class TestNothingEverAnswersWithNothing:
