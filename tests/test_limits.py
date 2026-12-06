@@ -167,6 +167,20 @@ HOSTILE_NAMES = [
     ("msvc repeated scope", "?f@" + "A" * 30000 + "@" + "1" * 30000 + "@YAXXZ"),
     ("msvc repeated parameter", "?f@@YAXV" + "A" * 30000 + "@@" + "0" * 30000 + "@Z"),
     ("msvc repeated vftable base", "??_7" + "A" * 30000 + "@@6B" + "0@" * 16000 + "@"),
+    # Each function type nested in another's parameters spelled a back-referenced
+    # parameter again to measure it.
+    (
+        "msvc nested back-referenced parameters",
+        "?f@"
+        + "a" * 1500
+        + "@@YAX"
+        + "PA" * 40
+        + "H"
+        + "".join(f"P6AX{k}{k}{k}@Z" for k in range(6))
+        + "P6AX" * 250
+        + "6"
+        + "@Z" * 251,
+    ),
     # A Swift substitution repeated two hundred times, eight levels deep: a tree of a
     # few dozen nodes that spells out to 200**8 arrays.
     (
