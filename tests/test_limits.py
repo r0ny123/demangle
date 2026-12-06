@@ -116,6 +116,7 @@ HOSTILE_NAMES = [
     ("objc method readings", "_i_" + "a_" * 800),
     # Detection does not know the caller's bound, and each reading scans the rest of the name.
     ("objc method past max_input", "_c" + "_" * 1000000 + "a" + "1__" * 64 + "b_"),
+    ("jni method past max_input", "Java_C_" + "a__" * 4000000),
     # Rust v0 bound lifetimes: the count is a base-62 field, so each further
     # character multiplies the printer's work sixty-two-fold.
     ("rust bound lifetimes", "_RMC0FGZZZZZZ_Eu"),
