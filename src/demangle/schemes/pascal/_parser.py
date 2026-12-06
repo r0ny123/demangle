@@ -29,6 +29,7 @@ does the same to a scope with `$CRC`. Both are reported as what they are rather 
 guessed at.
 """
 
+import contextlib
 import re
 
 from ...core.cache import Handoff
@@ -282,10 +283,13 @@ def _parse_wrapper(raw, unit, suffix, indirect):
         return None
     owner, interface, index, rest = parts[0], parts[1], parts[2], "_$_".join(parts[3:])
     truncated = "$CRC" in rest
-    try:
-        implementation = parse_pascal_symbol(rest).text
-    except DemangleFailure:
-        implementation = rest
+    implementation = rest
+    nested = _KIND_PATTERN.match(rest)
+    # A wrapper forwards to a method, never to another wrapper; reading one inside
+    # another would recurse once per level of a crafted name.
+    if nested is None or nested.group(1) != "WRPR":
+        with contextlib.suppress(DemangleFailure):
+            implementation = parse_pascal_symbol(rest).text
     tail = " (name truncated by the compiler)" if truncated else ""
     text = f"interface wrapper for {unit}.{owner}.{interface} #{index}: {implementation}{tail}"
     if indirect:

@@ -10,6 +10,9 @@ the reference demanglers, and a **Performance** section.
 
 ### Fixed
 
+- **A Free Pascal interface wrapper naming another wrapper is no longer read
+  recursively.** Each level recursed once, so a deep enough name ran out of stack in
+  `detect()`. The inner wrapper is now left as written.
 - **`demangle.schemes.go.unescape_path` raises `ParseError`, not `ValueError`,** on a
   malformed escape, and refuses an escape that decodes to a control character.
 - **The bytes calls refuse a C1 control byte that is not UTF-8.** It is decoded to a
