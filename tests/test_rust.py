@@ -538,6 +538,14 @@ class TestLegacyLengthArithmetic:
         assert demangle.demangle_strict(name, language="rust") == expected
         assert demangle.parse(name, language="rust").spell() == expected
 
+    def test_dot_pairs_after_the_last_escape_are_paths_too(self):
+        """rustc-demangle keeps pairing `..` into `::` with no `$` left in the component,
+        as in the thread-local names rustc emits on Mach-O."""
+        name = "_ZN7mycrate23EXAMPLE..__getit..__KEYE"
+        assert demangle.demangle_strict(name, language="rust") == "mycrate::EXAMPLE::__getit::__KEY"
+        assert demangle.parse(name, language="rust").spell() == "mycrate::EXAMPLE::__getit::__KEY"
+        assert demangle.demangle_strict("_ZN3foo5a...bE", language="rust") == "foo::a::.b"
+
     def test_many_components_preserve_spans_and_hash(self):
         name = "_ZN" + "1a" * 5000 + "17h0123456789abcdefE"
         expected = "::".join(["a"] * 5000)

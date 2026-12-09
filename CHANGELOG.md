@@ -17,6 +17,9 @@ the reference demanglers, and a **Performance** section.
   prints it as a trailing ` with <...>`, as upstream does now. The Swift reference build
   moves to swiftlang/swift `main` @ `f8330a5a`, and `swift-upstream.txt` takes the ten
   new vectors: 548 / 548.
+- **Legacy Rust names spell `..` as `::` after the last escape too.** A component with
+  no `$` left, like `EXAMPLE..__getit..__KEY` in a thread-local's Mach-O name, kept its
+  dots, where rustc-demangle writes `EXAMPLE::__getit::__KEY`.
 
 ## [0.9.7] - 2026-12-09
 

@@ -164,13 +164,14 @@ class LegacyDemangler:
                         continue
 
                 else:
-                    # With no `$` left the remainder is taken as it stands, dots and all,
-                    # as the reference does.
                     # Reuse the next escape across intervening dot segments instead
                     # of rescanning the whole suffix for every segment.
                     if dollar < position:
                         dollar = rest.find("$", position)
                     if dollar == -1:
+                        # Left to right, as the reference pairs them: `...` is `::.`.
+                        disp += rest[position:].replace("..", "::")
+                        position = end
                         break
                     dot = rest.find(".", position)
                     if dot == -1 or dollar < dot:
