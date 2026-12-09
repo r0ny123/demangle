@@ -8,6 +8,8 @@ the reference demanglers, and a **Performance** section.
 
 ## [Unreleased]
 
+## [0.9.7] - 2026-12-09
+
 ### Fixed
 
 - **MSVC function types nested in parameter lists are bounded.** Each level spelled
@@ -46,7 +48,9 @@ the reference demanglers, and a **Performance** section.
   so a large type shared through substitutions cost its size per declaration.
 - **Rust back references are held to the re-reading budget when spelling text too.**
   The spelling memo is keyed by `for<>` depth, so a name nesting binders read the same
-  long impl path once per level. Only building a tree was bounded.
+  long impl path once per level. Only building a tree was bounded. The budget is now
+  four times `max_output`, down from sixteen; the busiest real names use a fifteenth of
+  `max_output`.
 - **Two D shapes are bounded while they are read.** A qualified name is held to
   `max_output` as its components are read, since an identifier back reference repeats
   an identifier of any length for five bytes, and a symbol template argument's length
@@ -4584,7 +4588,8 @@ substitution table contents, pinned by name.
   faster by doing less work.
 - API reference published from docstrings at <https://r0ny123.github.io/demangle/>.
 
-[Unreleased]: https://github.com/r0ny123/demangle/compare/v0.9.6...HEAD
+[Unreleased]: https://github.com/r0ny123/demangle/compare/v0.9.7...HEAD
+[0.9.7]: https://github.com/r0ny123/demangle/compare/v0.9.6...v0.9.7
 [0.9.6]: https://github.com/r0ny123/demangle/compare/v0.9.5...v0.9.6
 [0.9.5]: https://github.com/r0ny123/demangle/compare/v0.9.4...v0.9.5
 [0.9.4]: https://github.com/r0ny123/demangle/compare/v0.9.3...v0.9.4
