@@ -4,7 +4,7 @@
 set -eu
 
 # Not a release tag on purpose: every release through 6.4.0 refuses names the corpora contain.
-REVISION=251fbaadb0d3d6c94c3d67b01df456a98f47b92f
+REVISION=f8330a5a13bc01315c5db242e23703216b3003b2
 
 here=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
 source=$here/swift
@@ -44,7 +44,7 @@ flags="-std=c++17 -fno-exceptions -O2 -w
     -DLLVM_DISABLE_ABI_BREAKING_CHECKS_ENFORCING=1
     -DSWIFT_SUPPORT_OLD_MANGLING=1
     -DSWIFT_STDLIB_HAS_TYPE_PRINTING=1
-    -I$source/include -I$LLVM_INCLUDEDIR"
+    -I$source/include -I$here/include -I$LLVM_INCLUDEDIR"
 
 : "${CXX:=c++}"
 mkdir -p "$out"

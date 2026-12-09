@@ -23,9 +23,9 @@ against a full clone of swiftlang/swift.
 
 ## Why a commit and not a release tag
 
-The pinned revision is `251fbaadb0d3d6c94c3d67b01df456a98f47b92f`, swiftlang/swift
-`main` as of 2026-11-17 (it was `8305a502`, then `4f010677`, and moved as upstream changed
-spellings, below). That is deliberate, and the alternative was measured rather
+The pinned revision is `f8330a5a13bc01315c5db242e23703216b3003b2`, swiftlang/swift
+`main` as of 2026-12-09 (it was `8305a502`, then `4f010677`, then `251fbaad`, and moved as
+upstream changed spellings, below). That is deliberate, and the alternative was measured rather
 than guessed. `tests/conformance/swift-upstream.txt` is a transcription of
 `test/Demangle/Inputs/manglings.txt`, and every shipped release refuses part of it:
 
@@ -33,7 +33,7 @@ than guessed. `tests/conformance/swift-upstream.txt` is a transcription of
 |---|---|---|---|---|
 | `swift-5.10.1-RELEASE` | 456 / 538 | 215 / 217 | 70 / 71 | 8493 / 8494 |
 | `swift-6.4.0-RELEASE` | 511 / 538 | 217 / 217 | 70 / 71 | 8493 / 8494 |
-| `main` @ `251fbaad` | **538 / 538** | **217 / 217** | **71 / 71** | 8493 / 8494 |
+| `main` @ `f8330a5a` | **548 / 548** | **217 / 217** | **71 / 71** | 8493 / 8494 |
 
 One miss in each release is not a miss but an abort: `$sTJSdSSSpSrSUSP` takes the
 printer of both 5.10.1 and 6.4.0 down with `std::bad_alloc`, so scoring them needs one
@@ -50,7 +50,7 @@ accessors (`Twa`), a propagated `@differentiable` function argument (`Tf...a`), 
 `Md` demangling cache variable --
 which upstream added to `manglings.txt` afterwards. Counting the rows in that file at each tag says the same
 thing: 446 at 5.10.1, 470 at 6.0.3, 481 at 6.1.3, 495 at 6.2.4, 500 at 6.3.3, 512 at
-6.4.0, and 538 on `main`. The corpus needs all 538, so no tag reaches it.
+6.4.0, and 548 on `main`. The corpus needs all 548, so no tag reaches it.
 
 Upstream renamed two spellings after `8305a502`, and the pin moved with them: `XO` is
 now `@once` (it was `@called(exactlyOnce)`) and `XOo` is `@callable(once)` (it was
@@ -61,6 +61,11 @@ After `4f010677` upstream's mangler started writing the demangling cache variabl
 (still reading `MD`) and added `MR`, a mangled name ref for type metadata. The one
 `swift-upstream.txt` row with `MD` became `Md` to match, and the build at `251fbaad`
 reproduces all 538 rows, three of them new `MnTwa` vectors.
+
+After `251fbaad` the `@once`/`@callable(once)` marker became a child of the function type
+rather than a kind of its own, so it can follow `XE`, `XA` and `XK` as well (`yyXEO` is a
+non-escaping `@once () -> ()`), and `TTv` names a value conversion thunk. Ten rows were
+added for them, and the build at `f8330a5a` reproduces all 548.
 
 The corpora were recorded with a `main` build, not with `swift-demangle` 5.10.1, which
 spells `$s4main3fooyySiFyyXEfU_TA.1` as
@@ -112,6 +117,10 @@ The three `-D`s in `build.sh` are `swift_demangling_compile_flags` from
   `_T0` is the Swift 4 mangling, which the current demangler reads.
 - `SWIFT_STDLIB_HAS_TYPE_PRINTING=1` -- without it `NodePrinter.cpp` compiles to
   nothing and there is no `nodeToString` to link against.
+
+`include/swift/Runtime/Config.h` here stands in for the runtime's own, which
+`swift/Basic/Unreachable.h` includes as of `f8330a5a` and which pulls in headers CMake
+generates; it defines the three macros `swift_unreachable` uses and nothing else.
 
 LLVM's headers are needed (`Punycode.h` includes `llvm/ADT/StringRef.h`, `LLVM.h`
 includes `llvm/Support/Casting.h`) but none of its libraries are. Built against

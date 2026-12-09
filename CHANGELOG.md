@@ -8,6 +8,16 @@ the reference demanglers, and a **Performance** section.
 
 ## [Unreleased]
 
+### Fixed
+
+- **Swift reads `@once` on non-escaping functions and autoclosures, and value
+  conversion thunks.** Upstream moved the `O`/`Oo` marker onto the function type, so
+  `$syyXEO` is `@once () -> ()` now, and added `TTv` for value conversion thunks; both
+  came back unchanged. An autodiff subset parameters thunk with a generic signature
+  prints it as a trailing ` with <...>`, as upstream does now. The Swift reference build
+  moves to swiftlang/swift `main` @ `f8330a5a`, and `swift-upstream.txt` takes the ten
+  new vectors: 548 / 548.
+
 ## [0.9.7] - 2026-12-09
 
 ### Fixed

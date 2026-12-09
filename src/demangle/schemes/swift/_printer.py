@@ -22,7 +22,7 @@ toolchain's is not useful, and every one of them changes the answer.
 """
 
 from ...core.limits import DEFAULT_LIMITS
-from ._demangler import _VALUE_WITNESS_NAMES, STDLIB_NAME, read_symbol
+from ._demangler import _VALUE_WITNESS_NAMES, EXECUTION_SEMANTICS, STDLIB_NAME, read_symbol
 from ._old_demangler import read_old_symbol
 from .options import DEFAULT_OPTIONS, SwiftOptions
 
@@ -105,8 +105,6 @@ _NO_SPACE_BEFORE = frozenset(
         "FunctionType",
         "NoEscapeFunctionType",
         "UncurriedFunctionType",
-        "CalledOnceFunctionType",
-        "CalledAtMostOnceFunctionType",
         "DependentGenericType",
     ]
 )
@@ -479,10 +477,6 @@ class Printer:
             self.write("@autoclosure ")
         elif kind == "ThinFunctionType":
             self.write("@convention(thin) ")
-        elif kind == "CalledOnceFunctionType":
-            self.write("@once ")
-        elif kind == "CalledAtMostOnceFunctionType":
-            self.write("@callable(once) ")
         elif kind == "CFunctionPointer":
             convention_with_clang_type("c")
         elif kind in ("EscapingObjCBlock", "ObjCBlock"):
@@ -498,6 +492,9 @@ class Printer:
         differentiability = None
         # The reverse of the mangling's order: the order the demangler adds these.
         if children[at].kind == "ClangType":
+            at += 1
+        if children[at].kind in EXECUTION_SEMANTICS:
+            self.print(children[at], depth + 1)
             at += 1
         if children[at].kind == "SendingResultFunctionType":
             at += 1
@@ -1033,8 +1030,6 @@ class Printer:
                     "UncurriedFunctionType",
                     "CFunctionPointer",
                     "ThinFunctionType",
-                    "CalledOnceFunctionType",
-                    "CalledAtMostOnceFunctionType",
                 ):
                     style = "colon"
             if style == "colon":
@@ -1592,10 +1587,11 @@ for _kind in (
     "CFunctionPointer",
     "ObjCBlock",
     "EscapingObjCBlock",
-    "CalledOnceFunctionType",
-    "CalledAtMostOnceFunctionType",
 ):
     _simple(_kind, lambda self, node, depth: self.print_function_type(None, node, depth))
+
+_simple("CalledOnceFunctionType", lambda self, node, depth: self.write("@once "))
+_simple("CalledAtMostOnceFunctionType", lambda self, node, depth: self.write("@callable(once) "))
 
 for _kind in (
     "BoundGenericClass",
@@ -1906,16 +1902,18 @@ def _print_enum_case(self, node, depth, as_prefix_context):
     return None
 
 
-for _kind, _helper in (("ReabstractionThunk", False), ("ReabstractionThunkHelper", True)):
+for _kind, _lead in (
+    ("ReabstractionThunk", "reabstraction thunk "),
+    ("ReabstractionThunkHelper", "reabstraction thunk helper "),
+    ("ValueConversionThunk", "value conversion thunk "),
+):
 
-    def _print_reabstraction_thunk(self, node, depth, as_prefix_context, _h=_helper):
+    def _print_reabstraction_thunk(self, node, depth, as_prefix_context, _lead=_lead):
         if not self.options.shorten_thunk:
             self.write("thunk for ")
             self.print(node.children[-1], depth + 1)
             return None
-        self.write("reabstraction thunk ")
-        if _h:
-            self.write("helper ")
+        self.write(_lead)
         at = 0
         if len(node.children) == 3:
             at = 1
@@ -2031,6 +2029,13 @@ def _print_auto_diff_subset(self, node, depth, as_prefix_context):
     at -= 1
     self.print(node.children[at], depth + 1)
     at -= 1
+    signature = node.children[at]
+    if signature.kind == "DependentGenericSignature":
+        at -= 1
+        if at < 0:
+            raise _Invalid
+    else:
+        signature = None
     self.write(" from ")
     if at == 0:
         self.print(node.children[0], depth + 1)
@@ -2045,6 +2050,9 @@ def _print_auto_diff_subset(self, node, depth, as_prefix_context):
     self.print(results, depth + 1)
     self.write(" to parameters ")
     self.print(to_parameters, depth + 1)
+    if signature is not None and self.options.display_where_clauses:
+        self.write(" with ")
+        self.print(signature, depth + 1)
     if at > 0:
         self.write(" of type ")
         self.print(node.children[at], depth + 1)

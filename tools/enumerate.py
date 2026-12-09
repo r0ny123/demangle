@@ -443,8 +443,9 @@ ACCEPTED = {
         # `Tg...m` (`MetatypeParamsRemoved`), which 5.10.1 emitted and the pinned revision
         # does not read; see tools/swift-demangle-reference/README.md.
         (first is None and _METATYPE_PARAMS_REMOVED.search(name) is not None)
-        # Or an extended existential shape, which `NodePrinter` prints as
-        # `<null node pointer>`; see swift-reference-defects.txt.
+        # Or a child the reference reads past or never got, which `NodePrinter` prints as
+        # `<null node pointer>`: an extended existential shape (see
+        # swift-reference-defects.txt), or a `TTv` thunk short of its two types.
         or (first is not None and "<null node pointer>" in first)
         # Or Swift 6 invertible protocol bit 2 (~Deinitable), which older reference builds
         # (including the pinned revision) print as ~Swift.<bit 2>.

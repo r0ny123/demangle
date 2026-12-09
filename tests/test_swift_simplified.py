@@ -133,8 +133,9 @@ class TestWhatEachFlagDoes:
 
     def test_a_derivatives_where_clause_is_gated_on_its_own(self):
         """`if (optionalGenSig && Options.DisplayWhereClauses)`: the ` with <...>` a
-        derivative ends in is the generic signature it was differentiated under, and it
-        goes with the where clauses, not with the thunk shortening."""
+        derivative or a subset parameters thunk ends in is the generic signature it was
+        differentiated under, and it goes with the where clauses, not with the thunk
+        shortening."""
         name = "$s5Glibc3fmayxx_xxtSFRzlFSFRz16_Differentiation14DifferentiableRz13TangentVectorAcDPQzRszlTJfSSSpSr"
         assert demangle.demangle(name) == (
             "forward-mode derivative of Glibc.fma<A where A: Swift.FloatingPoint>(A, A, A) -> A"
@@ -151,6 +152,14 @@ class TestWhatEachFlagDoes:
             demangle.demangle(name, style=short)
             == "forward-mode derivative of Glibc.fma<A where A: Swift.FloatingPoint>(A, A, A) -> A"
         )
+        thunk = "$sS2fIegyd_lTJSpSUpSrSUP"
+        spelled = (
+            "autodiff subset parameters thunk for pullback from @escaping @callee_guaranteed"
+            " (@unowned Swift.Float) -> (@unowned Swift.Float) with respect to parameters {0}"
+            " and results {0} to parameters {0}"
+        )
+        assert demangle.demangle(thunk) == spelled + " with <A>"
+        assert demangle.demangle(thunk, style=no_where) == spelled
 
     def test_the_default_is_the_toolchains_own_spelling(self):
         """Every field is True by default, so the 8,494-name corpus is untouched."""
