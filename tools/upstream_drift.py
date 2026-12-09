@@ -333,13 +333,25 @@ EXPECTED_MISREADS = {
 }
 
 
-#: Spellings on a reference's `main` that its newest release does not print yet, per
-#: source: the crate, that release, and how the release spells the new text. A misread
-#: the old spelling accounts for is pending, not failed, for as long as crates.io's newest
-#: release is still that one, so the vectors come back by themselves once one ships.
+def _as_rustc_demangle_0_1_28(mangled, mode, expected, got, spell):
+    """Whether 0.1.28 answers this vector as this library does: `#[splat]` where `main`
+    writes `#[rustc_splat]`, and a refusal where `main` drops a vendor suffix that 0.1.28
+    rejects (`$tlv$init`, or a `.` one that is not symbol-like). For the second, the name
+    without its suffix has to read as `main` reads the whole."""
+    if got == expected.replace("#[rustc_splat]", "#[splat]"):
+        return True
+    return got == mangled and any(
+        char in ".$" and spell(mangled[:at], mode) == expected for at, char in enumerate(mangled) if at
+    )
+
+
+#: Behaviour on a reference's `main` that its newest release does not have yet, per
+#: source: the crate, that release, and whether the release answers a vector as this
+#: library does. A misread that accounts for is pending, not failed, for as long as
+#: crates.io's newest release is still that one, so the vectors come back by themselves
+#: once one ships. This library ports what the reference builds, which is the release.
 PENDING_RELEASE = {
-    # This library ports what the reference builds, and the release prints `#[splat]`.
-    "rustc": ("rustc-demangle", "0.1.28", lambda text: text.replace("#[rustc_splat]", "#[splat]")),
+    "rustc": ("rustc-demangle", "0.1.28", _as_rustc_demangle_0_1_28),
 }
 
 
@@ -398,7 +410,7 @@ def score(name, fetch):
         if mangled in EXPECTED_MISREADS or match(expected, got):
             result["new_pass"] += 1
             continue
-        if pending and match(pending[2](expected), got):
+        if pending and pending[2](mangled, mode, expected, got, spell):
             if still_unreleased is None:
                 still_unreleased = released(fetch, pending[0]) == pending[1]
             if still_unreleased:
