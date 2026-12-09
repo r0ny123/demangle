@@ -233,6 +233,7 @@ ALL_KINDS = frozenset(
         "ReabstractionThunkHelper",
         "ReabstractionThunkHelperWithSelf",
         "ReabstractionThunkHelperWithGlobalActor",
+        "ValueConversionThunk",
         "ReadAccessor",
         "RelatedEntityDeclName",
         "RetroactiveConformance",

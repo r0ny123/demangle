@@ -207,11 +207,17 @@ class TestVectorsTranscribedFromTheReference:
         assert demangle.demangle("$sSiXg", language="swift") == "existential shape for any Swift.Int"
 
     def test_the_identity_thunk(self):
-        """`TT` is the namespace for thunks that come from a thunk instruction, and `TTI`
-        is so far its only member. `T` is in none of the other tables, so it needs a
-        table of its own."""
+        """`TT` is the namespace for thunks that come from a thunk instruction: `TTI` and
+        the value conversion thunk `TTv`. `T` is in none of the other tables, so it needs
+        a table of its own."""
         assert spell("$s4main1fyyFTTI") == "identity thunk of main.f() -> ()"
         assert demangle.demangle("$s4main1fyyFTTX", language="swift") == "$s4main1fyyFTTX"
+
+    def test_a_value_conversion_thunk_needs_both_types(self):
+        """The reference prints `<null node pointer>` for a missing one."""
+        assert spell("$sSiSSTTv") == "value conversion thunk from Swift.Int to Swift.String"
+        assert demangle.demangle("$sSiTTv", language="swift") == "$sSiTTv"
+        assert demangle.demangle("$s4main1fyyFTTv", language="swift") == "$s4main1fyyFTTv"
 
     @pytest.mark.parametrize(
         "mangled,expected",
@@ -510,8 +516,9 @@ class TestGrammarFacts:
 
     def test_called_once_comes_in_two_strengths(self):
         """`XO` is `@once` and `XOo` `@callable(once)`, and a lowered
-        function type carries them as `O` and `Oo`. Either one is a function type that
-        `printEntity` writes without a colon, as it writes a plain one."""
+        function type carries them as `O` and `Oo`. The marker is the first child of a
+        plain function type, so `printEntity` writes it without a colon, as it writes one
+        without the marker, and it can follow `XE`, `XA` and `XK` too."""
         assert spell("$syyXOD") == "@once () -> ()"
         assert spell("$syyXOoD") == "@callable(once) () -> ()"
         assert spell("$sSiIeOogd_D") == "@escaping @callable(once) @callee_guaranteed () -> (@unowned Swift.Int)"
@@ -523,6 +530,7 @@ class TestGrammarFacts:
         assert spell("$s1a1bySi_SitXOoD") == "@callable(once) (a: Swift.Int, b: Swift.Int) -> ()"
         assert spell("$s4main1x1a1bySi_SitXOovp") == "main.x : @callable(once) (a: Swift.Int, b: Swift.Int) -> ()"
         assert spell("$syxXOoluD") == "<A>@callable(once) (A) -> ()"
+        assert spell("$s1a1bySi_SitXEOoD") == "@callable(once) (a: Swift.Int, b: Swift.Int) -> ()"
 
     def test_a_com_method_is_a_function_convention(self):
         """`V`, beside `M` for `method`; like the others it follows the callee convention."""
@@ -603,6 +611,7 @@ class TestTheNodeKindRegistry:
         # Plus the shapes the corpus does not carry, from the tests above.
         for mangled in (
             "$s4main1fyyFTTI",
+            "$sSiSSTTv",
             "$sSiWOg",
             "$sSiWOi0_",
             "$sSiWOj0_",

@@ -991,7 +991,7 @@ class Demangler:
             result = self.with_children("Function", context, name, found)
         return _parent_opaque_return_types(result, found, self.opaque_walked) if self.has_opaque_return_type else result
 
-    def pop_function_type(self, kind, has_clang_type=False):
+    def pop_function_type(self, kind, has_clang_type=False, semantics=None):
         """Assemble a function type from the annotations and the two parameter lists.
 
         The order the annotations are popped in is the order they were pushed, reversed,
@@ -1004,6 +1004,8 @@ class Demangler:
             if clang is None:
                 return None
             self.add_child(found, clang)
+        if semantics is not None:
+            found.children.append(semantics)
         stack = self.stack
         # Only the top is ever popped, so with no annotation on top there are none at all.
         if stack and stack[-1].kind in _ANY_FUNCTION_ANNOTATION:
@@ -1022,6 +1024,11 @@ class Demangler:
             children.append(yields)
         children.append(result)
         return Node("Type", None, None, [found])
+
+    def demangle_execution_semantics(self):
+        if not self.next_if("O"):
+            return None
+        return Node("CalledAtMostOnceFunctionType" if self.next_if("o") else "CalledOnceFunctionType")
 
     def pop_function_params(self, kind):
         # `y` -- the empty list -- means no parameters, which is spelled as an empty tuple.
@@ -1056,10 +1063,10 @@ class Demangler:
         if function.kind not in _LABELLED_FUNCTION_TYPES:
             return None
 
-        at = 0
         children = function.children
+        at = 1 if children and children[0].kind in EXECUTION_SEMANTICS else 0
         # As in `pop_function_type`: annotations come first, so none first means none.
-        if children and children[0].kind in _ANY_FUNCTION_ANNOTATION:
+        if at < len(children) and children[at].kind in _ANY_FUNCTION_ANNOTATION:
             for annotation in _FUNCTION_ANNOTATIONS:
                 if at < len(children) and children[at].kind in annotation:
                     at += 1
@@ -1759,12 +1766,21 @@ class Demangler:
     def demangle_thunk_or_specialization(self):
         """`T` -- the largest operator, covering everything the compiler synthesises."""
         char = self.next_char()
-        # `TT` (thunk-instruction thunks, only `TTI` so far) is in none of the tables
+        # `TT` (thunk-instruction thunks, `TTI` and `TTv`) is in none of the tables
         # below and would otherwise be refused.
         if char == "T":
-            if self.next_char() != "I":
-                return None
-            return self.with_child("SILThunkIdentity", self.pop(ENTITY_KINDS))
+            inner = self.next_char()
+            if inner == "I":
+                return self.with_child("SILThunkIdentity", self.pop(ENTITY_KINDS))
+            if inner == "v":
+                signature = self.pop("DependentGenericSignature")
+                to_type = self.pop("Type")
+                from_type = self.pop("Type")
+                if to_type is None or from_type is None:
+                    return None
+                children = [to_type, from_type] if signature is None else [signature, to_type, from_type]
+                return Node("ValueConversionThunk", children=children)
+            return None
         plain = _THUNK_PLAIN.get(char)
         if plain is not None:
             return Node(plain)
@@ -2314,9 +2330,13 @@ class Demangler:
         char = self.next_char()
         function_kind = _SPECIAL_FUNCTION_TYPES.get(char)
         if function_kind is not None:
-            if char == "O" and self.next_if("o"):
-                function_kind = "CalledAtMostOnceFunctionType"
-            return self.pop_function_type(function_kind)
+            semantics = None
+            if char in _EXECUTION_SEMANTICS_FUNCTION_TYPES:
+                # A bare `XO` is an escaping function type whose `O` is its semantics.
+                if char == "O":
+                    self.push_back()
+                semantics = self.demangle_execution_semantics()
+            return self.pop_function_type(function_kind, False, semantics)
         wrapper = _SPECIAL_TYPE_WRAPPERS.get(char)
         if wrapper is not None:
             return self.make_type_or_none(self.with_child(wrapper, self.pop("Type")))
@@ -2798,9 +2818,13 @@ class _BinaryFragmentProbe(Demangler):
 _SYMBOLIC_REFERENCE_BYTES = frozenset(chr(byte) for byte in range(1, 0xD))
 
 #: The function types `popFunctionParamLabels` finds labels for.
-_LABELLED_FUNCTION_TYPES = frozenset(
-    ["FunctionType", "NoEscapeFunctionType", "CalledOnceFunctionType", "CalledAtMostOnceFunctionType"]
-)
+_LABELLED_FUNCTION_TYPES = frozenset(["FunctionType", "NoEscapeFunctionType"])
+
+#: The `@once` and `@callable(once)` child a function type carries ahead of its annotations.
+EXECUTION_SEMANTICS = frozenset(["CalledOnceFunctionType", "CalledAtMostOnceFunctionType"])
+
+#: The `X` function types an execution semantics (`O`, `Oo`) may follow.
+_EXECUTION_SEMANTICS_FUNCTION_TYPES = frozenset("EAKO")
 
 #: Popped in this order by `pop_function_type` and skipped in this order by
 #: `pop_function_param_labels` (the reference's order). A slot is a set where it has
@@ -2998,7 +3022,7 @@ _OUTLINED_ENUM_OPERATIONS = {
 
 _SPECIAL_FUNCTION_TYPES = {
     "E": "NoEscapeFunctionType",
-    "O": "CalledOnceFunctionType",
+    "O": "FunctionType",
     "A": "EscapingAutoClosureType",
     "f": "ThinFunctionType",
     "K": "AutoClosureType",
