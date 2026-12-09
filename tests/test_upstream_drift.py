@@ -174,6 +174,25 @@ class TestScoring:
         assert result["pending"] == pending
         assert [row[0] for row in result["new_fail"]] == [*failed, "_Rbad"]
 
+    def test_a_suffix_only_main_drops_is_pending(self, monkeypatch):
+        """0.1.28 refuses a name with a `$` or non-symbol-like `.` suffix that `main` now
+        drops. It is pending only where the name without the suffix reads as `main` says."""
+
+        def read(fetch):
+            return [("_RC3foo$tlv$init", "foo"), ("_RC3foo. x", "foo"), ("_RC3bar$x", "foo")]
+
+        def spell(mangled, mode):
+            return {"_RC3foo": "foo", "_RC3bar": "bar"}.get(mangled, mangled)
+
+        crates = FakeFetch(
+            {drift.CRATES_API + "rustc-demangle": json.dumps({"crate": {"max_stable_version": "0.1.28"}})}
+        )
+        monkeypatch.setitem(drift.SOURCES, "rustc", (read, "x", spell, drift._exact))
+        monkeypatch.setattr(drift, "recorded", lambda corpus: {})
+        result = drift.score("rustc", crates)
+        assert result["pending"] == 2
+        assert [row[0] for row in result["new_fail"]] == ["_RC3bar$x"]
+
     def test_crates_io_is_not_asked_when_nothing_waits_on_it(self, monkeypatch):
         monkeypatch.setitem(
             drift.SOURCES, "rustc", (lambda fetch: [("_Rok", "ok")], "x", lambda m, _: "ok", drift._exact)
