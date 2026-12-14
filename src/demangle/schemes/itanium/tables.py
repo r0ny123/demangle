@@ -54,73 +54,14 @@ EXTENDED_BUILTIN_TYPES = {
 
 QUALIFIER_LETTERS = {"r": "restrict", "V": "volatile", "K": "const"}
 
-#: Output order, whatever the mangled order.
-QUALIFIER_ORDER = ("const", "volatile", "restrict")
-
-#: Precomputed by `rVK` bitmask: `cv_qualifiers` runs once per type.
+#: Precomputed by `rVK` bitmask, output in `const volatile restrict` order whatever the
+#: mangled order: `cv_qualifiers` runs once per type.
 CV_COMBINATIONS = {
-    mask: tuple(
-        qualifier
-        for qualifier in QUALIFIER_ORDER
-        if qualifier in {letter for bit, letter in ((1, "restrict"), (2, "volatile"), (4, "const")) if mask & bit}
-    )
+    mask: tuple(name for bit, name in ((4, "const"), (2, "volatile"), (1, "restrict")) if mask & bit)
     for mask in range(8)
 }
 
 # -- 5.1.3 Operator encodings -------------------------------------------------
-
-#: code -> (spelling after "operator", needs a separating space).
-OPERATORS = {
-    "nw": ("new", True),
-    "na": ("new[]", True),
-    "dl": ("delete", True),
-    "da": ("delete[]", True),
-    "aw": ("co_await", True),
-    "ps": ("+", False),
-    "ng": ("-", False),
-    "ad": ("&", False),
-    "de": ("*", False),
-    "co": ("~", False),
-    "pl": ("+", False),
-    "mi": ("-", False),
-    "ml": ("*", False),
-    "dv": ("/", False),
-    "rm": ("%", False),
-    "an": ("&", False),
-    "or": ("|", False),
-    "eo": ("^", False),
-    "aS": ("=", False),
-    "pL": ("+=", False),
-    "mI": ("-=", False),
-    "mL": ("*=", False),
-    "dV": ("/=", False),
-    "rM": ("%=", False),
-    "aN": ("&=", False),
-    "oR": ("|=", False),
-    "eO": ("^=", False),
-    "ls": ("<<", False),
-    "rs": (">>", False),
-    "lS": ("<<=", False),
-    "rS": (">>=", False),
-    "eq": ("==", False),
-    "ne": ("!=", False),
-    "lt": ("<", False),
-    "gt": (">", False),
-    "le": ("<=", False),
-    "ge": (">=", False),
-    "ss": ("<=>", False),
-    "nt": ("!", False),
-    "aa": ("&&", False),
-    "oo": ("||", False),
-    "pp": ("++", False),
-    "mm": ("--", False),
-    "cm": (",", False),
-    "pm": ("->*", False),
-    "pt": ("->", False),
-    "cl": ("()", False),
-    "ix": ("[]", False),
-    "qu": ("?", False),
-}
 
 # -- 5.1.6 Expressions --------------------------------------------------------
 
@@ -174,6 +115,21 @@ PREFIX_OPERATORS = {
 #: 5.1.6: bare `pp`/`mm` are postfix; the prefix forms are `pp_`/`mm_`.
 POSTFIX_OPERATORS = {"pp": "++", "mm": "--"}
 
+#: code -> (spelling after "operator", needs a separating space). `ds` is an expression
+#: form only, never an operator name.
+OPERATORS = {
+    "nw": ("new", True),
+    "na": ("new[]", True),
+    "dl": ("delete", True),
+    "da": ("delete[]", True),
+    "aw": ("co_await", True),
+    "pt": ("->", False),
+    "cl": ("()", False),
+    "ix": ("[]", False),
+    "qu": ("?", False),
+    **{code: (spelling, False) for code, spelling in (INFIX_OPERATORS | PREFIX_OPERATORS).items() if code != "ds"},
+}
+
 #: Infix operators the references print without surrounding spaces.
 TIGHT_INFIX = frozenset({"pm", "ds"})
 
@@ -181,48 +137,34 @@ TIGHT_INFIX = frozenset({"pm", "ds"})
 #: C++ precedence, higher binds tighter ([expr.compound]). An operand is bracketed only
 #: when it binds more loosely than its operator, as both reference demanglers do.
 PRECEDENCE = {
-    "cm": 1,
-    "aS": 2,
-    "pL": 2,
-    "mI": 2,
-    "mL": 2,
-    "dV": 2,
-    "rM": 2,
-    "aN": 2,
-    "oR": 2,
-    "eO": 2,
-    "lS": 2,
-    "rS": 2,
-    "qu": 3,
-    "oo": 4,
-    "aa": 5,
-    "or": 6,
-    "eo": 7,
-    "an": 8,
-    "eq": 9,
-    "ne": 9,
-    "lt": 10,
-    "gt": 10,
-    "le": 10,
-    "ge": 10,
-    "ss": 10,
-    "ls": 11,
-    "rs": 11,
-    "pl": 12,
-    "mi": 12,
-    "ml": 13,
-    "dv": 13,
-    "rm": 13,
-    "pm": 14,
-    "pt": 14,
-    "ds": 14,
+    code: level
+    for level, codes in enumerate(
+        (
+            "cm",
+            "aS pL mI mL dV rM aN oR eO lS rS",
+            "qu",
+            "oo",
+            "aa",
+            "or",
+            "eo",
+            "an",
+            "eq ne",
+            "lt gt le ge ss",
+            "ls rs",
+            "pl mi",
+            "ml dv rm",
+            "pm pt ds",
+        ),
+        start=1,
+    )
+    for code in codes.split()
 }
 
 #: Postfix and subscript expressions bind tighter than any prefix operator.
 POSTFIX_PRECEDENCE = 16
 
 #: Decides which side needs brackets at equal precedence.
-RIGHT_ASSOCIATIVE = frozenset({"aS", "pL", "mI", "mL", "dV", "rM", "aN", "oR", "eO", "lS", "rS", "qu"})
+RIGHT_ASSOCIATIVE = frozenset({code for code, level in PRECEDENCE.items() if level in (2, 3)})
 
 #: Precedence of a unary prefix operator, and of anything that needs no brackets at all.
 UNARY_PRECEDENCE = 15

@@ -71,25 +71,22 @@ class ItaniumOptions:
     """Count an undeduced `auto` -- `Da`, and `decltype(auto)`, `Dc` -- as a substitution
     candidate, the way Apple's clang does.
 
-    Not a spelling but a numbering, and the one place two compilers number the same
-    name differently. The ABI leaves builtin types out of the substitution table, and
-    GCC and upstream clang leave `auto` out with them; Clang through 6.0 counted an
-    undeduced `auto` by accident, `-fclang-abi-compat=6` still does, and Apple's clang
-    has kept that rule in every version since, so every `S<n>_` after a deduced return
-    type in a Mach-O symbol is one higher than GCC or upstream clang would write. Read
-    by the wrong rule, such a name resolves its back-references to the wrong entries:
-    of the 17,310 names carrying a `Da` in Homebrew's bottles of Boost, folly, protobuf,
-    ceres and the rest, 6,385 come back as a plausible-looking wrong declaration and
-    2,300 refuse, under llvm-cxxfilt and c++filt alike.
+    Not a spelling but a numbering. The ABI leaves builtin types out of the substitution
+    table, and GCC and upstream clang leave `auto` out with them; Clang through 6.0
+    counted an undeduced `auto` by accident, `-fclang-abi-compat=6` still does, and
+    Apple's clang has kept that rule since, so every `S<n>_` after a deduced return type
+    in a Mach-O symbol is one higher than elsewhere. Read by the wrong rule, a name
+    resolves its back-references to the wrong entries: of the 17,310 names carrying a
+    `Da` in Homebrew's bottles of Boost, folly, protobuf and ceres, 6,385 come back as
+    a plausible-looking wrong declaration and 2,300 refuse, under llvm-cxxfilt and
+    c++filt alike.
 
-    None, the default, decides by the symbol's form: a name with the extra leading
-    underscore a Mach-O symbol table carries, `__Z...`, is read by Apple's rule, and a
-    bare `_Z...` by everyone else's -- and either way a name whose back-references run
-    past the table under one rule is read again under the other, since that is the one
-    rule known to move them. True or False forces a rule and skips the retry. Nothing in
-    the name itself says which compiler wrote it, so a Mach-O name from upstream clang
-    with a back-reference in range under both rules is read by Apple's; set False for
-    those.
+    None, the default, decides by the symbol's form: `__Z...`, the extra leading
+    underscore of a Mach-O symbol table, is read by Apple's rule and a bare `_Z...` by
+    everyone else's. Either way a name whose back-references run past the table is read
+    again under the other rule. True or False forces a rule and skips the retry. A
+    Mach-O name from upstream clang with every back-reference in range under both rules
+    is read by Apple's; set False for those.
     """
 
     closure_prefix_substitution: bool | None = None
@@ -97,34 +94,26 @@ class ItaniumOptions:
     variable's or a member's initialiser, written `2ns2g1M...` -- as a substitution
     candidate, the way the ABI says and upstream clang and GCC 13 do.
 
-    The other numbering, and the other place two compilers number the same name
-    differently. GCC through 12 wrote the `M` but never entered the prefix before it in
-    the table (`-fabi-version=17` and below; 18, GCC 13's default, fixed it), and
+    The other numbering. GCC through 12 wrote the `M` but never entered the prefix before
+    it in the table (`-fabi-version=17` and below; 18, GCC 13's default, fixed it), and
     Apple's clang never has: Homebrew's macOS bottles of Apache Arrow, DuckDB and
     RocksDB carry 663 names that read only with the prefix left out and none that read
     only with it in, where upstream clang 13 through 18 -- targeting Darwin included --
     enter it. So every `S<n>_` after the lambda's opening in such a name is one *lower*
-    than the ABI says. Read by the ABI's rule, the back-references resolve one entry
-    early, and what comes out is a lie every demangler tells:
-    `_ZNK2ns2g3MUlNS_3BoxIiEES1_E_clES1_S1_` is `ns::g3::'lambda'(ns::Box<int>,
-    ns::Box<int>)::operator()(ns::Box<int>, ns::Box<int>) const` -- and llvm-cxxfilt 18,
-    LLVM's main branch and c++filt 2.42 all print `ns::Box` bare, a template with no
-    arguments, as the second parameter; RocksDB's `[](const Endpoint&, const Endpoint&)`
-    comes back `(rocksdb::Endpoint const&, rocksdb::Endpoint const)`. GCC 13 still
-    emits the old spelling as an alias beside the new, so a binary built today can
-    carry both.
+    than the ABI says, and read by the ABI's rule the back-references resolve one entry
+    early: `_ZNK2ns2g3MUlNS_3BoxIiEES1_E_clES1_S1_` is `ns::g3::'lambda'(ns::Box<int>,
+    ns::Box<int>)::operator()(ns::Box<int>, ns::Box<int>) const`, yet llvm-cxxfilt 18
+    and c++filt 2.42 print `ns::Box` bare, a template with no arguments, as the second
+    parameter. GCC 13 still emits the old spelling as an alias beside the new.
 
-    None, the default, decides by the symbol's form, as `undeduced_auto_substitution`
-    does: a name with the extra leading underscore a Mach-O symbol table carries,
-    `__Z...`, is read by Apple's rule, and a bare `_Z...` by the ABI's -- and either way
-    a name whose back-references then run past the table, or name something no type
-    can be (the closure prefix itself, or a template with no arguments after it), is
-    read again under the other rule. That catches every misnumbered name whose shifted
-    references land on one of those; a name that reads either way is one the retry
-    never touches. True or False forces a rule and skips the retry: False for an ELF
-    binary known to be GCC 12's or older, True for a Mach-O one known to be upstream
-    clang's, since either's shifted references may land on a type and read as a
-    different type without tripping anything.
+    None, the default, decides by the symbol's form as `undeduced_auto_substitution`
+    does: `__Z...` is read by Apple's rule, a bare `_Z...` by the ABI's. Either way a
+    name whose back-references run past the table, or name something no type can be (the
+    closure prefix itself, or a template with no arguments after it), is read again
+    under the other rule. True or False forces a rule and skips the retry: False for an
+    ELF binary known to be GCC 12's or older, True for a Mach-O one known to be upstream
+    clang's, since shifted references that land on a type read as a different type
+    without tripping anything.
     """
 
     inherited_constructor_substitution: bool | None = None
