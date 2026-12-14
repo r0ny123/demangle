@@ -299,6 +299,7 @@ class _Parser:
 
     def _copy_type(self, start, arglvl):
         is_const = is_volatile = is_signed = is_unsigned = False
+        closures = 0
         char = self.peek()
         while True:
             if char == "u":
@@ -313,14 +314,18 @@ class _Parser:
                 char = self.advance()
                 if char not in _CLOSURE_CODES:
                     raise DemangleFailure("bad closure")
-                self.buf += "__closure"
+                closures += 1
             else:
                 break
             char = self.advance()
+        # A run is appended at once: a marker at a time copies the buffer per marker.
+        self.buf += "__closure" * closures
 
         if char in DIGITS:
             length = 0
-            while char in DIGITS:
+            # Stopped at the first length the name cannot hold, so a long digit run is
+            # not summed into an integer as long as itself.
+            while char in DIGITS and length <= self.length:
                 length = length * 10 + (ord(char) - 48)
                 char = self.advance()
             if self.pos + length > self.length:

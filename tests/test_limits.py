@@ -465,6 +465,23 @@ class TestBoundsAreEnforcedWhileWorking:
         assert time.perf_counter() - started < 2.0
         assert spelled == "a" * 30000 + " virtual table"
 
+    def test_a_long_delphi_closure_run_reads_promptly(self):
+        """Each `__closure` was appended by copying the spelling so far, and a non-ASCII
+        name makes each copy four times the work."""
+        mangled = "@\U0001f600$q" + "yf" * 32700 + "i"
+        started = time.perf_counter()
+        with pytest.raises(demangle.LimitExceeded):
+            demangle.demangle_strict(mangled, language="delphi")
+        assert time.perf_counter() - started < 2.0
+
+    def test_a_long_delphi_length_prefix_reads_promptly(self):
+        """It was summed digit by digit into an integer as long as the run."""
+        mangled = "@f$q" + "1" * 1_000_000
+        started = time.perf_counter()
+        with pytest.raises(demangle.NotMangledError, match="truncated class name"):
+            demangle.demangle_strict(mangled, language="delphi", limits=demangle.RELAXED_LIMITS)
+        assert time.perf_counter() - started < 2.0
+
     def test_a_long_gnuv2_qualifier_run_reads_promptly(self):
         """Each qualifier was prepended to the declarator on its own."""
         mangled = "f__F" + "CV" * 64000 + "i"
