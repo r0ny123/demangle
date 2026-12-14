@@ -214,6 +214,10 @@ HOSTILE_NAMES = [
     ("gnuv2 remembered types", "f__Fi" + "".join(f"t1A2ZT{k}{'_' * (k > 9)}ZT{k}{'_' * (k > 9)}" for k in range(30))),
     # And `N` repeats an argument as long as the name allows.
     ("gnuv2 repeated long argument", "f__F30000" + "a" * 30000 + "N9999_0"),
+    # `n<count>_` repeats the argument before it, and that copy was not charged for.
+    ("gnuv2 squangled repeat", "f__F300" + "a" * 300 + "n16000_"),
+    # Sixteen characters can spell a hundred, and the repeat was charged for the sixteen.
+    ("gnuv2 repeated long spelling", "f__FCVPCVPCVPCVPCVJrN16380_0"),
     # Each dynamic initialiser probes the rest of the name to see whether it names data,
     # and is then read: unremembered, a hundred of them is 2**100 readings.
     ("msvc nested dynamic initialisers", "?" + "dtor$0@?0???__Eclog@nowide@" * 100),
@@ -468,6 +472,22 @@ class TestBoundsAreEnforcedWhileWorking:
         spelled = demangle.demangle_strict(mangled, language="gnuv2", limits=demangle.RELAXED_LIMITS)
         assert time.perf_counter() - started < 2.0
         assert spelled == "f(int " + "volatile const " * 63999 + "volatile const)"
+
+    def test_a_long_gnuv2_argument_list_reads_promptly(self):
+        """Each argument was appended to the declaration on its own."""
+        mangled = "f__F" + "CVUx" * 16000
+        started = time.perf_counter()
+        spelled = demangle.demangle_strict(mangled, language="gnuv2", limits=demangle.RELAXED_LIMITS)
+        assert time.perf_counter() - started < 2.0
+        assert spelled == "f(" + ", ".join(["unsigned long long volatile const"] * 16000) + ")"
+
+    def test_a_long_gnuv2_sign_run_reads_promptly(self):
+        """So was each `unsigned`, `signed` or `__complex` of a run."""
+        mangled = "f__F" + "JSU" * 20000 + "i"
+        started = time.perf_counter()
+        spelled = demangle.demangle_strict(mangled, language="gnuv2", limits=demangle.RELAXED_LIMITS)
+        assert time.perf_counter() - started < 2.0
+        assert spelled == "f(" + "__complex signed unsigned " * 20000 + "int)"
 
     @pytest.mark.skipif(sys.implementation.name != "cpython", reason="tracemalloc is CPython's")
     def test_a_long_gnuv2_qualified_name_reads_in_little_memory(self):

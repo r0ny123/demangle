@@ -10,6 +10,11 @@ the reference demanglers, and a **Performance** section.
 
 ### Fixed
 
+- **g++ 2.x argument lists and repeats are bounded while they are read.** An `n<count>`
+  repeat copied the argument before it without charging the copy, an `N` repeat was
+  charged for the type as written rather than as spelled, and each argument, and each
+  `unsigned`, `signed` or `__complex` of a run, was added by copying everything read so
+  far. A short name could take seconds.
 - **Swift reads `@once` on non-escaping functions and autoclosures, and value
   conversion thunks.** Upstream moved the `O`/`Oo` marker onto the function type, so
   `$syyXEO` is `@once () -> ()` now, and added `TTv` for value conversion thunks; both

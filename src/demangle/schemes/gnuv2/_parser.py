@@ -773,6 +773,9 @@ _FUND_TYPES = {
 }
 
 
+_SIGN_WORDS = {"U": "unsigned", "S": "signed", "J": "__complex"}
+
+
 def demangle_fund_type(work, cur, result, allow_empty=False):
     """A builtin type and the qualifiers in front of it: `CUs` is `const unsigned short`.
 
@@ -781,28 +784,25 @@ def demangle_fund_type(work, cur, result, allow_empty=False):
     """
     tk = _TK_INTEGRAL
 
+    # Gathered and joined once: touching `result` per code copies it per code.
+    front = []
+    back = []
+    spelled = len(result) > 0
     while True:
         code = cur.at()
-        if code in ("C", "V", "u"):
+        if code in _QUALIFIER_CODES:
             if work.ansi:
-                if len(result):
-                    result.prepend(" ")
-                result.prepend(_QUALIFIER_STRINGS[_QUALIFIER_CODES[code]])
-            cur.advance()
-        elif code == "U":
-            cur.advance()
-            result.blank()
-            result.append("unsigned")
-        elif code == "S":
-            cur.advance()
-            result.blank()
-            result.append("signed")
-        elif code == "J":
-            cur.advance()
-            result.blank()
-            result.append("__complex")
+                front.append(_QUALIFIER_STRINGS[_QUALIFIER_CODES[code]] + (" " if spelled else ""))
+                spelled = True
+        elif code in _SIGN_WORDS:
+            back.append((" " if spelled else "") + _SIGN_WORDS[code])
+            spelled = True
         else:
             break
+        cur.advance()
+    if front or back:
+        front.reverse()
+        result.s = "".join(front) + result.s + "".join(back)
 
     code = cur.at()
     if code in ("", "_"):
@@ -1534,7 +1534,7 @@ def do_arg(work, cur, result):
         work.nrepeats -= 1
         if work.previous_argument is None:
             return 0
-        result.append(work.previous_argument)
+        result.append(work.repeat(work.previous_argument))
         return 1
 
     if cur.at() == "n":
@@ -1560,22 +1560,15 @@ def do_arg(work, cur, result):
     return 1
 
 
-def demangle_args(work, cur, declp, capture=None):
-    """The argument list, after any class and the `F` that ARM styles write before it.
+def _arguments(work, cur, spelled, capture):
+    """The arguments themselves, each onto `spelled` with the comma before it.
 
     GNU numbers back-references from zero over every type seen so far; ARM and lucid
     number from one and only over the arguments, which is why `demangle_signature`
     forgets the remembered types when it sees the `F`. Both are handled here by the
     subtraction below.
     """
-    need_comma = False
     arg = _Buf()
-
-    if work.params:
-        declp.append("(")
-        if cur.done():
-            declp.append("void")
-
     budget = work.budget
 
     while (cur.at() not in ("_", "", "e")) or work.nrepeats > 0:
@@ -1617,28 +1610,44 @@ def demangle_args(work, cur, declp, capture=None):
                 if budget[0] < 0:
                     raise _Overflow("too many arguments")
                 inner = _Cur(work.repeat(work.typevec[index]))
-                if need_comma and work.params:
-                    declp.append(", ")
+                if spelled:
+                    spelled.append(", ")
                 work.proctypevec.append(index)
                 if not do_arg(work, inner, arg):
                     work.proctypevec.pop()
                     return 0
                 work.proctypevec.pop()
-                if work.params:
-                    declp.append(arg.s)
+                # What the type spells can be several times what it is written in.
+                spelled.append(work.repeat(arg.s))
                 if capture is not None:
                     capture.append(arg.s)
-                need_comma = True
         else:
-            if need_comma and work.params:
-                declp.append(", ")
+            if spelled:
+                spelled.append(", ")
             if not do_arg(work, cur, arg):
                 return 0
-            if work.params:
-                declp.append(arg.s)
+            spelled.append(arg.s)
             if capture is not None:
                 capture.append(arg.s)
-            need_comma = True
+    return 1
+
+
+def demangle_args(work, cur, declp, capture=None):
+    """The argument list, after any class and the `F` that ARM styles write before it."""
+    if work.params:
+        declp.append("(")
+        if cur.done():
+            declp.append("void")
+
+    # Joined once, on every way out: an append per argument copies the declaration each time.
+    spelled = []
+    try:
+        if not _arguments(work, cur, spelled, capture):
+            return 0
+    finally:
+        if work.params:
+            declp.append("".join(spelled))
+    need_comma = bool(spelled)
 
     if cur.at() == "e":
         cur.advance()
