@@ -11,34 +11,21 @@ produced by running `rustfilt` over symbols read out of shipped binaries. Invent
 v0 name by hand is a good way to write a test that passes against a malformed input.
 """
 
-import pathlib
-
 import pytest
 
 import demangle
 from demangle.core.errors import DemanglingError
 from demangle.schemes.rust.nodes import Symbol
 
+from .conftest import corpus_files, load_corpus
 from .test_parity import STYLE_SAMPLES
 
-CONFORMANCE = pathlib.Path(__file__).parent / "conformance"
+NAMES = [name for corpus in corpus_files() if corpus.startswith("rust-") for name, _ in load_corpus(corpus)]
 
 
-def corpus_names():
-    names = []
-    for path in sorted(CONFORMANCE.glob("rust-*.txt")):
-        for line in path.read_text(encoding="utf-8").splitlines():
-            if line and not line.startswith("#") and "\t" in line:
-                names.append(line.split("\t", 1)[0])
-    return names
-
-
-NAMES = corpus_names()
-
-
-class TestRendersWhatItSpells:
+class TestTheCorpusTrees:
     def test_the_corpus_is_not_empty(self):
-        # A silent zero here would make every check below vacuously true.
+        # A silent zero here would make the check below vacuously true.
         assert len(NAMES) > 5000
 
     def test_no_corpus_name_comes_back_as_a_bare_leaf(self):

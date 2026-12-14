@@ -3846,7 +3846,10 @@ class ItaniumParser:
             levels.append(self._unresolved_head())
             # `*`, not the ABI's `+`: Clang emits `srN <type> <template-args> E` with no
             # levels, and the reference accepts it.
-            levels.extend(self._until_end(self.simple_id, "unterminated qualifier levels"))
+            while not reader.eat("E"):
+                if reader.eof:
+                    raise ParseError(self._mangled, reader.pos, "unterminated qualifier levels")
+                levels.append(self.simple_id())
         elif reader.peek() in DIGITS:
             self._qualifier_levels(levels)
         elif reader.startswith("St") and reader.ahead(2) in DIGITS:
@@ -3887,11 +3890,15 @@ class ItaniumParser:
         itself and whatever its arguments record, which is where g++ counts `S1_`
         from.
         """
+        reader = self.reader
         if self._old_unresolved_names:
             levels.append(self.builder.spell(self.type_()))
             return
         self._ambiguous_unresolved_name = True
-        levels.extend(self._until_end(self.simple_id, "unterminated qualifier levels"))
+        while not reader.eat("E"):
+            if reader.eof:
+                raise ParseError(self._mangled, reader.pos, "unterminated qualifier levels")
+            levels.append(self.simple_id())
 
     def _unresolved_head(self):
         """`<unresolved-type> [<template-args>]`, which both `sr` forms open with.
@@ -4011,7 +4018,10 @@ class ItaniumParser:
             # read it: both refuse `nw_icvi_E`.
             raise ParseError(self._mangled, reader.pos, "a new-expression's initialiser must be `pi` or `il`")
         arguments = []
-        arguments.extend(self._until_end(self._element, "unterminated initialiser"))
+        while not reader.eat("E"):
+            if reader.eof:
+                raise ParseError(self._mangled, reader.pos, "unterminated initialiser")
+            arguments.append(self._element())
         return self.builder.expression("initialiser", ["(", *self._commas(arguments), ")"])
 
     def expression(self):
@@ -4267,16 +4277,6 @@ class ItaniumParser:
         ):
             items.pop()
 
-    def _until_end(self, read, message: str) -> list[Any]:
-        """Whatever `read` yields up to the closing `E`, which it consumes."""
-        reader = self.reader
-        items: list[Any] = []
-        while not reader.eat("E"):
-            if reader.eof:
-                raise ParseError(self._mangled, reader.pos, message)
-            items.append(read())
-        return items
-
     def _element(self):
         """One member of a comma-separated list, bracketed if it is a comma expression.
 
@@ -4325,7 +4325,10 @@ class ItaniumParser:
         builder = self.builder
         if reader.eat("_"):
             arguments = []
-            arguments.extend(self._until_end(self._element, "unterminated conversion"))
+            while not reader.eat("E"):
+                if reader.eof:
+                    raise ParseError(self._mangled, reader.pos, "unterminated conversion")
+                arguments.append(self._element())
             return builder.expression("cast", ["(", kind, ")(", *self._commas(arguments), ")"])
         if self.options.gnu_expression_spelling:
             # c++filt brackets the operand by kind: `(int)x`, `(int){parm#1}` and
@@ -4534,7 +4537,10 @@ class ItaniumParser:
             outer_bare = self._bare_angle
             self._bare_angle = False
             try:
-                arguments.extend(self._until_end(self._element, "unterminated call expression"))
+                while not reader.eat("E"):
+                    if reader.eof:
+                        raise ParseError(self._mangled, reader.pos, "unterminated call expression")
+                    arguments.append(self._element())
             finally:
                 self._bare_angle = outer_bare
             # A call closes with a bracket, so llvm-cxxfilt never brackets one again --
@@ -4571,14 +4577,20 @@ class ItaniumParser:
                     return builder.expression("string_literal", [builder.raw(literal)])
                 reader.pos = saved
             members = []
-            members.extend(self._until_end(self._element, "unterminated braced initialiser"))
+            while not reader.eat("E"):
+                if reader.eof:
+                    raise ParseError(self._mangled, reader.pos, "unterminated braced initialiser")
+                members.append(self._element())
             self._precedence = SIMPLE_PRECEDENCE
             return builder.expression("braced", [kind, "{", *self._commas(members), "}"])
 
         if pair == "il":
             reader.pos += 2
             members = []
-            members.extend(self._until_end(self._element, "unterminated initialiser list"))
+            while not reader.eat("E"):
+                if reader.eof:
+                    raise ParseError(self._mangled, reader.pos, "unterminated initialiser list")
+                members.append(self._element())
             self._precedence = SIMPLE_PRECEDENCE
             return builder.expression("initialiser_list", ["{", *self._commas(members), "}"])
 
@@ -4877,7 +4889,10 @@ class ItaniumParser:
             reader.pos += 2
             target = builder.raw(self.base_unresolved_name())
             arguments = []
-            arguments.extend(self._until_end(self._element, "unterminated call expression"))
+            while not reader.eat("E"):
+                if reader.eof:
+                    raise ParseError(self._mangled, reader.pos, "unterminated call expression")
+                arguments.append(self._element())
             self._precedence = POSTFIX_PRECEDENCE
             return builder.expression("call", ["(", target, ")(", *self._commas(arguments), ")"])
 

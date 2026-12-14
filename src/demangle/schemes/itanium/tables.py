@@ -137,34 +137,48 @@ TIGHT_INFIX = frozenset({"pm", "ds"})
 #: C++ precedence, higher binds tighter ([expr.compound]). An operand is bracketed only
 #: when it binds more loosely than its operator, as both reference demanglers do.
 PRECEDENCE = {
-    code: level
-    for level, codes in enumerate(
-        (
-            "cm",
-            "aS pL mI mL dV rM aN oR eO lS rS",
-            "qu",
-            "oo",
-            "aa",
-            "or",
-            "eo",
-            "an",
-            "eq ne",
-            "lt gt le ge ss",
-            "ls rs",
-            "pl mi",
-            "ml dv rm",
-            "pm pt ds",
-        ),
-        start=1,
-    )
-    for code in codes.split()
+    "cm": 1,
+    "aS": 2,
+    "pL": 2,
+    "mI": 2,
+    "mL": 2,
+    "dV": 2,
+    "rM": 2,
+    "aN": 2,
+    "oR": 2,
+    "eO": 2,
+    "lS": 2,
+    "rS": 2,
+    "qu": 3,
+    "oo": 4,
+    "aa": 5,
+    "or": 6,
+    "eo": 7,
+    "an": 8,
+    "eq": 9,
+    "ne": 9,
+    "lt": 10,
+    "gt": 10,
+    "le": 10,
+    "ge": 10,
+    "ss": 10,
+    "ls": 11,
+    "rs": 11,
+    "pl": 12,
+    "mi": 12,
+    "ml": 13,
+    "dv": 13,
+    "rm": 13,
+    "pm": 14,
+    "pt": 14,
+    "ds": 14,
 }
 
 #: Postfix and subscript expressions bind tighter than any prefix operator.
 POSTFIX_PRECEDENCE = 16
 
 #: Decides which side needs brackets at equal precedence.
-RIGHT_ASSOCIATIVE = frozenset({code for code, level in PRECEDENCE.items() if level in (2, 3)})
+RIGHT_ASSOCIATIVE = frozenset({"aS", "pL", "mI", "mL", "dV", "rM", "aN", "oR", "eO", "lS", "rS", "qu"})
 
 #: Precedence of a unary prefix operator, and of anything that needs no brackets at all.
 UNARY_PRECEDENCE = 15
