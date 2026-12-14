@@ -21,6 +21,13 @@ the reference demanglers, and a **Performance** section.
 - **Detecting a Free Pascal name no longer reads it past `max_input`.** Detection is
   the whole parse, and ran before the length was checked. Such a name is not claimed,
   and `parse_pascal_symbol` takes `limits` and refuses one with `LimitExceeded`.
+- **`swift.elf_image` reads a hostile file in time and memory proportional to it.**
+  Each relocation was looked up in every segment, each slot an import fills held its own
+  copy of the import's name, and so did each descriptor symbol, so a file under 1 MB
+  could take seconds or over a gigabyte. Slots are found by bisection, a name is read
+  once, and a file whose symbol tables or names add up to more than twice its size is
+  refused as `MalformedImage`, which is a `DemanglingError` now as well as a
+  `ValueError`.
 - **Swift reads `@once` on non-escaping functions and autoclosures, and value
   conversion thunks.** Upstream moved the `O`/`Oo` marker onto the function type, so
   `$syyXEO` is `@once () -> ()` now, and added `TTv` for value conversion thunks; both

@@ -663,6 +663,106 @@ def test_legacy_binary_str_fragments_preserve_prefixes_and_padding(prefix, suffi
     assert seen == [(0, 1), (-127, len(prefix) + 1)]
 
 
+def _elf(loads, dynamic=(), sections=()):
+    """A 64-bit x86-64 ELF: `(vaddr, bytes)` segments, dynamic tags, and section headers
+    as `(type, index of the segment holding it, link, entry size)`."""
+    import struct
+
+    count = len(loads) + 1
+    start = 0x40 + count * 0x38
+    header = bytearray(0x40)
+    header[:6] = b"\x7fELF\x02\x01"
+    struct.pack_into("<H", header, 0x12, 62)
+    struct.pack_into("<Q", header, 0x20, 0x40)
+    struct.pack_into("<HH", header, 0x36, 0x38, count)
+    programs, body, offsets = bytearray(), bytearray(), []
+    for vaddr, blob in loads:
+        offsets.append(start + len(body))
+        programs += struct.pack("<IIQQQQQQ", 1, 0, offsets[-1], vaddr, 0, len(blob), 0, 0)
+        body += blob
+    tags = b"".join(struct.pack("<QQ", tag, value) for tag, value in (*dynamic, (0, 0)))
+    programs += struct.pack("<IIQQQQQQ", 2, 0, start + len(body), 0, 0, len(tags), 0, 0)
+    body += tags
+    struct.pack_into("<Q", header, 0x28, start + len(body))
+    struct.pack_into("<HH", header, 0x3A, 0x40, len(sections))
+    for kind, held, link, entry in sections:
+        section = bytearray(0x40)
+        struct.pack_into("<I", section, 0x04, kind)
+        struct.pack_into("<QQI", section, 0x18, offsets[held], len(loads[held][1]), link)
+        struct.pack_into("<Q", section, 0x38, entry)
+        body += section
+    return bytes(header + programs + body)
+
+
+class TestAnElfThatAsksForMoreThanItHolds:
+    """A relocation table, the program headers and a symbol table can each be most of a
+    file, so anything done once per entry of one for each entry of another is the file
+    squared."""
+
+    TAGS = ((7, 0x1000000), (9, 24), (6, 0x2000000), (11, 24), (5, 0x3000000))
+
+    def test_relocations_are_not_looked_up_in_every_segment(self):
+        import struct
+        import time
+
+        relocations = struct.pack("<QQQ", 0x99999999, 8, 0) * 14000
+        loads = [(0, b"")] * 6000 + [(0x1000000, relocations)]
+        data = _elf(loads, [(7, 0x1000000), (8, len(relocations))])
+        started = time.perf_counter()
+        elf_image(data)
+        assert time.perf_counter() - started < 2.0
+
+    def test_overlapping_segments_are_still_answered_by_the_first(self):
+        import struct
+
+        relocations = struct.pack("<QQQ", 0x5008, 8, 0x1234)
+        loads = [(0x1000000, relocations), (0x5004, bytes(8)), (0x5000, bytes(24)), (0x5008, bytes(8))]
+        image = elf_image(_elf(loads, [(7, 0x1000000), (8, len(relocations))]))
+        assert image.read(0x5008, 8) == (0x1234).to_bytes(8, "little")
+        assert image._segments[3][1] == bytes(8)
+
+    def _imports(self, count, names):
+        import struct
+
+        relocations = b"".join(struct.pack("<QQQ", 0x5000 + 8 * at, (at << 32) | 6, 0) for at in range(count))
+        symbols = b"".join(struct.pack("<IBBHQQ", names(at), 0, 0, 0, 0, 0) for at in range(count))
+        strings = b"a" * 99999 + b"\0"
+        loads = [(0x1000000, relocations), (0x2000000, symbols), (0x3000000, strings)]
+        return _elf(loads, [*self.TAGS, (8, len(relocations))])
+
+    def test_slots_filled_from_one_import_share_its_name(self):
+        """Each was a copy: two thousand of a 100 KB name out of a 148 KB file."""
+        imports = elf_image(self._imports(2000, lambda at: 0)).imports
+        assert len(imports) == 2000
+        assert len({id(name) for name in imports.values()}) == 1
+
+    def test_import_names_that_are_tails_of_one_name_are_refused(self):
+        with pytest.raises(MalformedImage, match="import names cover more than twice the file"):
+            elf_image(self._imports(2000, lambda at: at))
+
+    def _symbols(self, count, tables=1):
+        import struct
+
+        strings = b"$s" * 49999 + b"Mn\0"
+        symbols = b"".join(struct.pack("<IBBHQQ", 2 * at, 0, 0, 1, 0x1000 + at, 0) for at in range(count))
+        return _elf([(0, strings), (0, symbols)], sections=[(3, 0, 0, 0)] + [(2, 1, 0, 24)] * tables)
+
+    def test_symbol_names_that_are_tails_of_one_name_are_refused(self):
+        with pytest.raises(MalformedImage, match="symbol names cover more than twice the file"):
+            elf_image(self._symbols(2000))
+
+    def test_section_headers_that_all_name_one_symbol_table_are_refused(self):
+        with pytest.raises(MalformedImage, match="symbol tables cover more than twice the file"):
+            elf_image(self._symbols(4, tables=2000))
+
+    def test_a_refusal_is_a_demangling_error_and_still_a_value_error(self):
+        """The loaders are exported, and their refusals are part of the same contract."""
+        import demangle
+
+        assert issubclass(MalformedImage, demangle.DemanglingError)
+        assert issubclass(MalformedImage, ValueError)
+
+
 class TestSegmentsThatCoverTheFileManyTimes:
     """Each segment is a copy of its bytes, so a header naming the whole file in every
     one asks for the file squared: 1.7 GB out of 218 KB."""
