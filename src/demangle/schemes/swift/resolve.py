@@ -24,9 +24,12 @@ whole of it. The check that it is right is that the fragment demangles to the sa
 the type carries in the symbol table.
 """
 
+import bisect
+import heapq
 import re
 import struct
 
+from ...core.errors import ReadError
 from .symbolic import CONTEXT, DIRECT, INDIRECT
 
 __all__ = ["ContextResolver", "Image", "MalformedImage", "elf_image", "macho_image"]
@@ -99,14 +102,15 @@ class Image:
         return None
 
 
-class MalformedImage(ValueError):
+class MalformedImage(ReadError, ValueError):
     """The file is not a well-formed image of the kind it claims to be.
 
     A `ValueError` rather than whatever the arithmetic happened to raise. These loaders
     read a file the calling tool did not produce -- the same threat model as a mangled
     name -- so a truncated or hostile header has to arrive as a refusal a caller can
     catch, not as an `IndexError` from a header field or a `struct.error` from an offset
-    that pointed past the end.
+    that pointed past the end. A `DemanglingError` too, as every refusal an exported
+    reader makes is.
     """
 
 
@@ -118,24 +122,26 @@ def _field(unpacker, data, at, what):
         raise MalformedImage(f"truncated before {what} at offset {at}") from None
 
 
-def _mapped(blob, total, data):
-    """`total` with `blob` added, refusing segments that hold the file many times over.
+def _within(size, total, data, what):
+    """`total` with `size` added, refusing a file whose parts hold it many times over.
 
     Each segment is a copy, and nothing stops a header naming the whole file in every
     one: four thousand of those in a 218 KB file were 1.7 GB. Real segments do not
-    overlap, so twice the file is room to spare.
+    overlap, so twice the file is room to spare. The same goes for the symbol tables
+    the section headers name, and for the names read out of a string table: every
+    symbol can point at one long name, or at a different tail of it.
     """
-    total += len(blob)
+    total += size
     if total > 2 * len(data):
-        raise MalformedImage("segments cover more than twice the file")
+        raise MalformedImage(f"{what} cover more than twice the file")
     return total
 
 
 def elf_image(data):
     """An `Image` over a 64-bit little-endian ELF file's PT_LOAD segments.
 
-    Raises `MalformedImage` -- a `ValueError` -- for anything that is not one, including
-    a file too short to hold the header it claims.
+    Raises `MalformedImage` -- a `ValueError` and a `DemanglingError` -- for anything
+    that is not one, including a file too short to hold the header it claims.
     """
     if len(data) < 0x40 or data[:4] != b"\x7fELF" or data[4] != 2 or data[5] != 1:
         raise MalformedImage("not a 64-bit little-endian ELF file")
@@ -162,7 +168,7 @@ def elf_image(data):
             continue
         vaddr = _U64.unpack_from(data, at + 0x10)[0]
         blob = bytearray(data[offset : offset + filesz])
-        mapped = _mapped(blob, mapped, data)
+        mapped = _within(len(blob), mapped, data, "segments")
         segments.append((vaddr, blob))
     imports = _apply_dynamic_relocations(data, segments, dynamic) if dynamic else {}
     return Image([(vaddr, bytes(blob)) for vaddr, blob in segments], imports, _defined_descriptors(data))
@@ -180,6 +186,40 @@ def _segment_slice(segments, address, length):
         if offset >= 0 and offset + length <= len(blob):
             return blob, offset
     return None
+
+
+def _slot_finder(segments):
+    """`_segment_slice(segments, address, 8)` for many addresses, without the scan.
+
+    A relocation table can be most of a file and so can the program headers, and asking
+    every segment about every relocation is the product of the two. Segments may
+    overlap, and the first in file order answers, so this sweeps their starts and ends
+    once and records which one answers between each pair.
+    """
+    spans = sorted(
+        (vaddr, vaddr + len(blob) - 8, order) for order, (vaddr, blob) in enumerate(segments) if len(blob) >= 8
+    )
+    edges = sorted({start for start, _, _ in spans} | {last + 1 for _, last, _ in spans})
+    answers = []
+    open_spans = []
+    pending = 0
+    for edge in edges:
+        while pending < len(spans) and spans[pending][0] == edge:
+            _, last, order = spans[pending]
+            heapq.heappush(open_spans, (order, last))
+            pending += 1
+        while open_spans and open_spans[0][1] < edge:
+            heapq.heappop(open_spans)
+        answers.append(open_spans[0][0] if open_spans else None)
+
+    def find(address):
+        at = bisect.bisect_right(edges, address) - 1
+        if at < 0 or answers[at] is None:
+            return None
+        vaddr, blob = segments[answers[at]]
+        return blob, address - vaddr
+
+    return find
 
 
 def _apply_dynamic_relocations(data, segments, dynamic):
@@ -221,6 +261,10 @@ def _apply_dynamic_relocations(data, segments, dynamic):
     if symbol_size < 24:
         raise MalformedImage(f"ELF symbol entry claims {symbol_size} bytes; at least 24 required")
     imports = {}
+    slot_at = _slot_finder(segments)
+    #: By where the name starts: one imported symbol fills many slots.
+    names = {}
+    named = 0
     blob, start = table
     for at in range(start, start + tags[8] - entry + 1, entry):
         r_offset = _U64.unpack_from(blob, at)[0]
@@ -241,13 +285,18 @@ def _apply_dynamic_relocations(data, segments, dynamic):
                 value = (st_value + addend) & 0xFFFFFFFFFFFFFFFF
             else:
                 if addend == 0:
-                    stop = strings[0].find(b"\0", strings[1] + st_name)
-                    if stop > 0:
-                        imports[r_offset] = strings[0][strings[1] + st_name : stop].decode("latin-1")
+                    first = strings[1] + st_name
+                    if first not in names:
+                        stop = strings[0].find(b"\0", first)
+                        scanned = (stop if stop >= 0 else len(strings[0])) - first
+                        named = _within(max(scanned, 0), named, data, "import names")
+                        names[first] = strings[0][first:stop].decode("latin-1") if stop > 0 else None
+                    if names[first] is not None:
+                        imports[r_offset] = names[first]
                 continue
         else:
             continue
-        slot = _segment_slice(segments, r_offset, 8)
+        slot = slot_at(r_offset)
         if slot is not None:
             slot[0][slot[1] : slot[1] + 8] = _U64.pack(value)
     return imports
@@ -282,6 +331,7 @@ def _defined_descriptors(data):
         symbol_size = _U64.unpack_from(data, at + 0x38)[0]
         headers.append((kind, offset, size, link, symbol_size))
     symbols = {}
+    tabled = named = 0
     for kind, offset, size, link, symbol_size in headers:
         if kind not in (11, 2) or link >= len(headers):  # SHT_DYNSYM, SHT_SYMTAB
             continue
@@ -290,18 +340,27 @@ def _defined_descriptors(data):
         _, strings_offset, strings_size, _, _ = headers[link]
         strings = data[strings_offset : strings_offset + strings_size]
         table = data[offset : offset + size]
+        tabled = _within(len(table) + len(strings), tabled, data, "symbol tables")
+        #: By where the name starts, the descriptor symbol there or None.
+        names = {}
         for at in range(0, len(table) - symbol_size + 1, symbol_size):
             st_shndx = _U16.unpack_from(table, at + 6)[0]
             st_value = _U64.unpack_from(table, at + 8)[0]
             if not st_shndx or not st_value or st_value in symbols:
                 continue
             st_name = _U32.unpack_from(table, at)[0]
-            stop = strings.find(b"\0", st_name)
-            if stop <= st_name or strings[st_name : st_name + 2] not in (b"$s", b"$S", b"_$"):
-                continue
-            name = strings[st_name:stop].decode("latin-1")
-            if _fragment_from_symbol(name) is not None:
-                symbols[st_value] = name
+            if st_name not in names:
+                names[st_name] = None
+                if strings[st_name : st_name + 2] in (b"$s", b"$S", b"_$"):
+                    stop = strings.find(b"\0", st_name)
+                    scanned = (stop if stop >= 0 else len(strings)) - st_name
+                    named = _within(scanned, named, data, "symbol names")
+                    if stop > st_name:
+                        name = strings[st_name:stop].decode("latin-1")
+                        if _fragment_from_symbol(name) is not None:
+                            names[st_name] = name
+            if names[st_name] is not None:
+                symbols[st_value] = names[st_name]
     return symbols
 
 
@@ -386,7 +445,7 @@ def macho_image(data):
             fileoff = _U64.unpack_from(data, at + 0x28)[0]
             filesize = _U64.unpack_from(data, at + 0x30)[0]
             blob = data[fileoff : fileoff + filesize]
-            mapped = _mapped(blob, mapped, data)
+            mapped = _within(len(blob), mapped, data, "segments")
             segments.append((vmaddr, blob))
         at += size
     return Image(segments)
