@@ -1,7 +1,7 @@
 """The Rust tree `parse()` returns.
 
 The invariant that matters most is not any individual shape: it is that a tree spells
-what `demangle()` spells, for every symbol, always. `TestRendersWhatItSpells` checks that
+what `demangle()` spells, for every symbol, always. `tests/test_conformance.py` checks that
 over every corpus name rather than over examples, because the whole design claim of
 `schemes/rust/nodes.py` is that the two cannot diverge -- a claim worth testing against
 the corpora rather than asserting in a docstring.
@@ -40,17 +40,6 @@ class TestRendersWhatItSpells:
     def test_the_corpus_is_not_empty(self):
         # A silent zero here would make every check below vacuously true.
         assert len(NAMES) > 5000
-
-    @pytest.mark.sweep
-    def test_every_corpus_name_spells_the_same_through_the_tree(self, subtests):
-        for name in NAMES:
-            expected = demangle.demangle(name)
-            try:
-                tree = demangle.parse(name)
-            except DemanglingError:
-                continue
-            with subtests.test(name=name):
-                assert tree.spell() == expected
 
     def test_no_corpus_name_comes_back_as_a_bare_leaf(self):
         """`walk()` reaches the nodes below the root; the tree is not a single leaf."""

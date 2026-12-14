@@ -1,6 +1,5 @@
 """The artifact check must pass a faithful build and flag anything the checkout does not hold."""
 
-import importlib.util
 import io
 import tarfile
 import zipfile
@@ -8,13 +7,10 @@ from pathlib import Path
 
 import pytest
 
+from .conftest import load_script
+
 SCRIPT = Path(__file__).resolve().parents[1] / "tools" / "check_artifacts.py"
-if not SCRIPT.is_file():
-    pytest.skip("release tooling is not part of this distribution", allow_module_level=True)
-spec = importlib.util.spec_from_file_location("check_artifacts", SCRIPT)
-assert spec is not None and spec.loader is not None
-module = importlib.util.module_from_spec(spec)
-spec.loader.exec_module(module)
+module = load_script(SCRIPT, "check_artifacts", skip="release tooling is not part of this distribution")
 
 FILES = {
     "LICENSE": b"MIT\n",

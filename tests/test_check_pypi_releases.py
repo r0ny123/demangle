@@ -1,17 +1,13 @@
 """The PyPI watch must flag an unattested upload or an extra owner, and pass a clean project."""
 
-import importlib.util
 from pathlib import Path
 
 import pytest
 
+from .conftest import load_script
+
 SCRIPT = Path(__file__).resolve().parents[1] / "tools" / "check_pypi_releases.py"
-if not SCRIPT.is_file():
-    pytest.skip("release tooling is not part of this distribution", allow_module_level=True)
-spec = importlib.util.spec_from_file_location("check_pypi_releases", SCRIPT)
-assert spec is not None and spec.loader is not None
-module = importlib.util.module_from_spec(spec)
-spec.loader.exec_module(module)
+module = load_script(SCRIPT, "check_pypi_releases", skip="release tooling is not part of this distribution")
 
 OWNER = {"role": "Owner", "user": "someone"}
 

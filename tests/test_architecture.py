@@ -355,15 +355,12 @@ class TestTheToolsAndTheSuiteAgree:
 
     @staticmethod
     def module(name):
-        import importlib.util
+        from .conftest import load_script
 
         root = Path(__file__).resolve().parent.parent
-        spec = importlib.util.spec_from_file_location(f"_{name}", root / "tools" / f"{name}.py")
-        if spec is None or spec.loader is None:  # pragma: no cover - wheel-only checkout
-            pytest.skip(f"tools/{name}.py is not part of this distribution")
-        loaded = importlib.util.module_from_spec(spec)
-        spec.loader.exec_module(loaded)
-        return loaded
+        return load_script(
+            root / "tools" / f"{name}.py", f"_{name}", skip=f"tools/{name}.py is not part of this distribution"
+        )
 
     def test_the_same_names_are_excused_on_both_sides(self):
         from . import test_conformance as pins

@@ -534,14 +534,9 @@ class TestAgainstLibcxxabisOwnCorpus:
             if (got := demangle.demangle(mangled)) != expected
         ]
 
-    def test_the_score_has_not_gone_backwards(self):
-        total = len(load_corpus("itanium-libcxxabi.txt"))
-        assert total > 29000, "corpus did not load; this test would prove nothing"
-        missed = self._missed()
-        assert total - len(missed) >= self.EXPECTED_EXACT, _describe("itanium-libcxxabi.txt", "llvm", None, missed)
-
     def test_the_pinned_number_is_still_accurate(self):
         total = len(load_corpus("itanium-libcxxabi.txt"))
+        assert total > 29000, "corpus did not load; this test would prove nothing"
         missed = self._missed()
         assert total - len(missed) == self.EXPECTED_EXACT, _describe("itanium-libcxxabi.txt", "llvm", None, missed)
 

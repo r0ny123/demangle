@@ -10,7 +10,6 @@ pinned below, each with the name that settles it.
 """
 
 import contextlib
-import pathlib
 
 import pytest
 
@@ -19,18 +18,7 @@ from demangle.schemes.d._parser import DemangleFailure, parse_d_symbol
 
 from .conftest import load_corpus
 
-CORPUS = pathlib.Path(__file__).parent / "conformance" / "d-real-world.txt"
-
-
-def corpus():
-    rows = []
-    for line in CORPUS.read_text(encoding="utf-8").splitlines():
-        if line and not line.startswith("#") and "\t" in line:
-            rows.append(tuple(line.split("\t", 1)))
-    return rows
-
-
-ROWS = corpus()
+ROWS = load_corpus("d-real-world.txt")
 
 
 class TestConformance:
@@ -700,11 +688,6 @@ class TestAgainstLibibertysOwnCorpus:
             if demangle.demangle(mangled, language="d") == expected:
                 exact += 1
         return exact
-
-    def test_the_score_has_not_gone_backwards(self):
-        exact = self._score()
-        total = len(load_corpus("d-libiberty.txt"))
-        assert exact >= self.EXPECTED_EXACT, f"{exact}/{total}, was {self.EXPECTED_EXACT}"
 
     def test_the_pinned_number_is_still_accurate(self):
         """So the pin is a fact rather than a floor nobody has looked at."""

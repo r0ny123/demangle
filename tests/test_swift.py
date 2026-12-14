@@ -29,18 +29,7 @@ from demangle.schemes.swift._printer import print_root
 from . import test_conformance as pins
 from .conftest import load_corpus
 
-CORPUS = pathlib.Path(__file__).parent / "conformance" / "swift-real-world.txt"
-
-
-def corpus():
-    rows = []
-    for line in CORPUS.read_text(encoding="utf-8").splitlines():
-        if line and not line.startswith("#") and "\t" in line:
-            rows.append(tuple(line.split("\t", 1)))
-    return rows
-
-
-ROWS = corpus()
+ROWS = load_corpus("swift-real-world.txt")
 
 #: Swift's own vectors.
 UPSTREAM = load_corpus("swift-upstream.txt")
@@ -346,9 +335,6 @@ class TestAgainstSwiftsOwnCorpus:
 
     def test_the_corpus_is_the_whole_upstream_file(self):
         assert len(UPSTREAM) == pins.SWIFT_UPSTREAM_TOTAL
-
-    def test_no_name_that_matched_has_stopped_matching(self):
-        assert self._score() >= self.EXPECTED_EXACT
 
     def test_and_the_pinned_number_is_still_accurate(self):
         assert self._score() == self.EXPECTED_EXACT

@@ -40,7 +40,26 @@ from .test_conformance import (
 ALL_MSVC_OPTIONS = tuple(field.name for field in fields(MsvcOptions))
 
 
-class TestPrintingLessOfADecoratedName:
+class _FlagCorpus:
+    """A corpus of `(mangled, flag, expected)` rows, each scored with its flag switched off."""
+
+    CORPUS: ClassVar[str]
+    FLAGS: ClassVar[dict[str, str]]
+
+    def _rows(self):
+        for mangled, rest in load_corpus(self.CORPUS):
+            flag, expected = rest.split("\t", 1)
+            yield mangled, flag, expected
+
+    def _score(self):
+        return sum(
+            1
+            for mangled, flag, expected in self._rows()
+            if demangle.demangle(mangled, style=demangle.style("llvm", msvc={self.FLAGS[flag]: False})) == expected
+        )
+
+
+class TestPrintingLessOfADecoratedName(_FlagCorpus):
     """`llvm-undname`'s five suppression flags, replayed as `MsvcOptions`.
 
     A decorated name expands to a great deal more than the name, and every peer tool lets
@@ -81,23 +100,10 @@ class TestPrintingLessOfADecoratedName:
         }
     )
 
-    def _rows(self):
-        for mangled, rest in load_corpus("msvc-suppressions.txt"):
-            flag, expected = rest.split("\t", 1)
-            yield mangled, flag, expected
-
-    def _score(self):
-        return sum(
-            1
-            for mangled, flag, expected in self._rows()
-            if demangle.demangle(mangled, style=demangle.style("llvm", msvc={self.FLAGS[flag]: False})) == expected
-        )
-
-    def test_the_score_has_not_gone_backwards(self):
-        assert len(list(self._rows())) == MSVC_SUPPRESSIONS_TOTAL, "corpus did not load"
-        assert self._score() >= MSVC_SUPPRESSIONS_EXACT
+    CORPUS = "msvc-suppressions.txt"
 
     def test_the_pinned_number_is_still_accurate(self):
+        assert len(list(self._rows())) == MSVC_SUPPRESSIONS_TOTAL, "corpus did not load"
         assert self._score() == MSVC_SUPPRESSIONS_EXACT
 
     def test_the_shortfall_is_the_references_own_truncation(self):
@@ -141,7 +147,7 @@ class TestPrintingLessOfADecoratedName:
             ), mangled
 
 
-class TestTheMaskBitsLlvmUndnameHasNoFlagFor:
+class TestTheMaskBitsLlvmUndnameHasNoFlagFor(_FlagCorpus):
     """`UnDecorateSymbolName`'s four other suppressions, replayed as `MsvcOptions`.
 
     Microsoft's mask has considerably more in it than `llvm-undname`'s five flags, and for
@@ -168,17 +174,7 @@ class TestTheMaskBitsLlvmUndnameHasNoFlagFor:
         "no-tag-kind": "tag_kind",
     }
 
-    def _rows(self):
-        for mangled, rest in load_corpus("msvc-dbghelp.txt"):
-            flag, expected = rest.split("\t", 1)
-            yield mangled, flag, expected
-
-    def _score(self):
-        return sum(
-            1
-            for mangled, flag, expected in self._rows()
-            if demangle.demangle(mangled, style=demangle.style("llvm", msvc={self.FLAGS[flag]: False})) == expected
-        )
+    CORPUS = "msvc-dbghelp.txt"
 
     def test_the_pinned_number_is_still_accurate(self):
         assert len(list(self._rows())) == MSVC_DBGHELP_TOTAL, "corpus did not load"

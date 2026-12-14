@@ -8,21 +8,18 @@ the fast path produces. A tree that spells something the fast path does not is w
 no tree at all, because the two answers are both presented as this library's.
 """
 
-from pathlib import Path
-
 import pytest
 
 import demangle
 from demangle.core.ast import Node
 from demangle.schemes.msvc.nodes import Declaration, FunctionType, Indirection
 
-CORPUS = Path(__file__).parent / "conformance" / "msvc-llvm-corpus.txt"
+from .conftest import load_corpus
 
 
 def corpus():
-    for line in CORPUS.read_text(encoding="utf-8").splitlines():
-        if line and not line.startswith("#") and "\t" in line:
-            yield line.split("\t", 1)[0]
+    for mangled, _ in load_corpus("msvc-llvm-corpus.txt"):
+        yield mangled
 
 
 def tree(mangled):

@@ -1,16 +1,17 @@
 """Release preparation operates on isolated metadata fixtures."""
 
-import importlib.util
 from pathlib import Path
 
 import pytest
 
+from .conftest import load_script
+
 ROOT = Path(__file__).resolve().parent.parent
-SPEC = importlib.util.spec_from_file_location("prepare_release", ROOT / "tools" / "prepare_release.py")
-if SPEC is None or SPEC.loader is None:
-    pytest.skip("tools/prepare_release.py is not part of this distribution", allow_module_level=True)
-prepare_release_module = importlib.util.module_from_spec(SPEC)
-SPEC.loader.exec_module(prepare_release_module)
+prepare_release_module = load_script(
+    ROOT / "tools" / "prepare_release.py",
+    "prepare_release",
+    skip="tools/prepare_release.py is not part of this distribution",
+)
 ReleaseError = prepare_release_module.ReleaseError
 prepare_release = prepare_release_module.prepare_release
 
