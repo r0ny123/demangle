@@ -69,8 +69,13 @@ def escape_path(path):
     symbol in a real binary, escaping what we decoded must give back the original bytes.
     A decoder checked only against examples passes while quietly mishandling whatever
     the examples missed.
+
+    Raises `ParseError` for a path holding a lone surrogate, which has no UTF-8 bytes.
     """
-    raw = path.encode("utf-8", "surrogateescape")
+    try:
+        raw = path.encode("utf-8", "surrogateescape")
+    except UnicodeEncodeError as error:
+        raise ParseError(path, None, "a lone surrogate is not part of any path") from error
     slash = raw.rfind(b"/")
     out = []
     for index, byte in enumerate(raw):
