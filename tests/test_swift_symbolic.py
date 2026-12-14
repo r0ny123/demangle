@@ -803,3 +803,77 @@ class TestSegmentsThatCoverTheFileManyTimes:
             struct.pack_into("<Q", data, at + 0x30, size)
         with pytest.raises(MalformedImage, match="twice the file"):
             macho_image(bytes(data))
+
+
+class TestAnImageWrittenToBeWalked:
+    """A reference is five bytes of a name and resolving it is whatever the image makes
+    of it, so a name's worth of them must not each buy a walk of the whole image."""
+
+    BASE = 0x1000
+    NAME = 0x100000
+
+    def chain(self, length):
+        """`length` structs, each the child of the next, under one module."""
+        import struct
+
+        blob = bytearray(12 * (length + 1) + 2)
+        name = len(blob) - 2
+        blob[name:] = b"a\0"
+        for index in range(length + 1):
+            at = 12 * index
+            last = index == length
+            struct.pack_into("<Iii", blob, at, 0 if last else 17, 0 if last else 8, name - (at + 8))
+        return ContextResolver(Image([(self.BASE, bytes(blob))]))
+
+    def references(self, count):
+        import struct
+
+        name = bytearray()
+        for index in range(count):
+            name += b"\x01" + struct.pack("<i", self.BASE - (self.NAME + len(name) + 1))
+            if not index:
+                name += b"_"
+        return bytes(name + b"t")
+
+    def test_a_parent_chain_within_max_depth_is_walked(self):
+        assert self.chain(200).fragment(self.BASE) == "1a" + "1aV" * 200
+
+    def test_a_parent_chain_as_long_as_the_image_is_not(self):
+        import time
+
+        resolver = self.chain(50000)
+        started = time.perf_counter()
+        assert demangle_symbolic(self.references(100), lambda ref, at: resolver(ref, self.NAME + at)) is None
+        assert time.perf_counter() - started < 2.0
+
+    def test_a_names_references_resolve_to_no_more_than_a_name_holds(self):
+        fragment = "4main4000" + "a" * 4000 + "V"
+        asked = []
+
+        def resolve(reference, at):
+            asked.append(at)
+            return fragment
+
+        assert demangle_symbolic(self.references(3), resolve).count("main.") == 3
+        del asked[:]
+        demangle_symbolic(self.references(13000), resolve)
+        assert len(asked) <= (1 << 16) // len(fragment) + 1, "declined by a bound, as a resolver declines"
+
+    def test_many_segments_answer_as_a_scan_of_them_would(self):
+        import random
+
+        from demangle.schemes.swift.resolve import _segment_slice
+
+        rng = random.Random(7)
+        segments = [
+            (rng.randrange(400), bytes(rng.randrange(1, 3) for _ in range(rng.randrange(40)))) for _ in range(60)
+        ]
+        image = Image(segments)
+        for address in range(-2, 450):
+            for length in (0, 1, 4, 12, 30):
+                found = _segment_slice(segments, address, length)
+                expected = None if found is None else found[0][found[1] : found[1] + length]
+                assert image.read(address, length) == expected, (address, length)
+            found = _segment_slice(segments, address, 1)
+            stop = -1 if found is None else found[0].find(b"\0", found[1])
+            assert image.cstring(address) == (None if stop < 0 else found[0][found[1] : stop])

@@ -30,6 +30,7 @@ import re
 import struct
 
 from ...core.errors import ReadError
+from ...core.limits import DEFAULT_LIMITS
 from .symbolic import CONTEXT, DIRECT, INDIRECT
 
 __all__ = ["ContextResolver", "Image", "MalformedImage", "elf_image", "macho_image"]
@@ -68,11 +69,13 @@ class Image:
     `read`, and everything else here works unchanged.
     """
 
-    __slots__ = ("_segments", "imports", "symbols")
+    __slots__ = ("_finders", "_segments", "imports", "symbols")
 
     def __init__(self, segments, imports=None, symbols=None):
         #: `(address, bytes)` pairs; the first that contains an address answers for it.
         self._segments = tuple(segments)
+        #: `_finder` by length, for an image with more segments than are worth scanning.
+        self._finders = {}
         #: Symbols the loader would fill slots from, by slot address: the file lacks the
         #: address, but a descriptor symbol's mangled name is all a resolver needs.
         self.imports = dict(imports or {})
@@ -84,22 +87,41 @@ class Image:
         """`length` bytes at virtual `address`, or None if they are not all mapped."""
         if length < 0:
             return None
-        for start, blob in self._segments:
-            offset = address - start
-            if offset >= 0 and offset + length <= len(blob):
-                return blob[offset : offset + length]
-        return None
+        found = self._holding(address, length)
+        if found is None:
+            return None
+        blob, offset = found
+        return blob[offset : offset + length]
 
     def cstring(self, address, limit=1024):
         """The NUL-terminated string at `address`, or None."""
-        for start, blob in self._segments:
-            offset = address - start
-            if 0 <= offset < len(blob):
-                stop = blob.find(b"\0", offset, offset + limit)
-                if stop < 0:
-                    return None
-                return blob[offset:stop]
-        return None
+        found = self._holding(address, 1)
+        if found is None:
+            return None
+        blob, offset = found
+        stop = blob.find(b"\0", offset, offset + limit)
+        return None if stop < 0 else blob[offset:stop]
+
+    def _holding(self, address, length):
+        """The first segment holding `length` bytes at `address`, and the offset into it.
+
+        A core dump has a segment per mapping and a hostile file as many as fit, and a
+        resolver reads a few fields per descriptor, so past a handful the segments are
+        indexed rather than scanned. A resolver asks for four lengths; a caller asking
+        for many more is scanned for.
+        """
+        segments = self._segments
+        if len(segments) > _WORTH_SCANNING:
+            finder = self._finders.get(length)
+            if finder is None and len(self._finders) < _WORTH_SCANNING:
+                finder = self._finders[length] = _finder(segments, length)
+            if finder is not None:
+                return finder(address)
+        return _segment_slice(segments, address, length)
+
+
+#: Segments it is quicker to ask one by one than to index: any real executable's.
+_WORTH_SCANNING = 16
 
 
 class MalformedImage(ReadError, ValueError):
@@ -188,8 +210,8 @@ def _segment_slice(segments, address, length):
     return None
 
 
-def _slot_finder(segments):
-    """`_segment_slice(segments, address, 8)` for many addresses, without the scan.
+def _finder(segments, length):
+    """`_segment_slice(segments, address, length)` for many addresses, without the scan.
 
     A relocation table can be most of a file and so can the program headers, and asking
     every segment about every relocation is the product of the two. Segments may
@@ -197,7 +219,9 @@ def _slot_finder(segments):
     once and records which one answers between each pair.
     """
     spans = sorted(
-        (vaddr, vaddr + len(blob) - 8, order) for order, (vaddr, blob) in enumerate(segments) if len(blob) >= 8
+        (vaddr, vaddr + len(blob) - length, order)
+        for order, (vaddr, blob) in enumerate(segments)
+        if len(blob) >= length
     )
     edges = sorted({start for start, _, _ in spans} | {last + 1 for _, last, _ in spans})
     answers = []
@@ -261,7 +285,7 @@ def _apply_dynamic_relocations(data, segments, dynamic):
     if symbol_size < 24:
         raise MalformedImage(f"ELF symbol entry claims {symbol_size} bytes; at least 24 required")
     imports = {}
-    slot_at = _slot_finder(segments)
+    slot_at = _finder(segments, 8)
     #: By where the name starts: one imported symbol fills many slots.
     names = {}
     named = 0
@@ -521,8 +545,9 @@ class ContextResolver:
         at = descriptor
         prefix = None
         while at:
-            if at in seen:
-                # A parent chain that loops is a corrupt image, not a name.
+            if at in seen or len(seen) >= DEFAULT_LIMITS.max_depth:
+                # A parent chain that loops is a corrupt image, not a name, and so is one
+                # as long as the image: every reference into it would walk all of it.
                 return None
             seen.add(at)
             header = self._image.read(at, 12)
