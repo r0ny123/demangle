@@ -15,6 +15,9 @@ the reference demanglers, and a **Performance** section.
   charged for the type as written rather than as spelled, and each argument, and each
   `unsigned`, `signed` or `__complex` of a run, was added by copying everything read so
   far. A short name could take seconds.
+- **A long run of Delphi closure markers or length digits reads in linear time.** Each
+  `__closure` was appended by copying the whole spelling so far, and a length prefix was
+  summed into an integer as long as its digits.
 - **Swift reads `@once` on non-escaping functions and autoclosures, and value
   conversion thunks.** Upstream moved the `O`/`Oo` marker onto the function type, so
   `$syyXEO` is `@once () -> ()` now, and added `TTv` for value conversion thunks; both
