@@ -25,11 +25,10 @@ libraries: see `tests/test_codewarrior.py`, which pins the count both ways.
 
 import re
 
-from ...core.ast import Node
 from ...core.cache import Handoff
-from ...core.errors import LimitExceeded, NotMangledError, ParseError
+from ...core.errors import LimitExceeded, ParseError
 from ...core.limits import DEFAULT_LIMITS
-from ...core.plugin import LanguagePlugin
+from ...core.plugin import LanguagePlugin, check_input, finish
 from ...core.registry import register
 from . import nodes
 from ._parser import CodeWarriorSymbol, DemangleFailure, demangle_codewarrior
@@ -157,24 +156,9 @@ def detect(name):
     return True
 
 
-#: What each builder class answered to `_wants_structure`, asked once per class.
-_STRUCTURED = {}
-
-
-def _wants_structure(builder):
-    cls = type(builder)
-    answer = _STRUCTURED.get(cls)
-    if answer is None:
-        answer = _STRUCTURED[cls] = isinstance(builder.raw(""), Node)
-    return answer
-
-
 def parse(mangled, builder, limits=DEFAULT_LIMITS, options=DEFAULT_OPTIONS):
     """Parse a CodeWarrior symbol into `builder`."""
-    if not mangled:
-        raise NotMangledError(mangled, "empty name")
-    if len(mangled) > limits.max_input:
-        raise LimitExceeded(mangled, "input length", limits.max_input)
+    check_input(mangled, limits)
     if options is None:
         options = DEFAULT_OPTIONS
 
@@ -196,12 +180,7 @@ def parse(mangled, builder, limits=DEFAULT_LIMITS, options=DEFAULT_OPTIONS):
 
     if symbol.text == mangled:
         raise ParseError(mangled, None, "the name decodes to itself")
-    if len(symbol.text) > limits.max_output:
-        raise LimitExceeded(mangled, "output length", limits.max_output)
-
-    if _wants_structure(builder):
-        return nodes.build(symbol)
-    return builder.raw(symbol.text)
+    return finish(mangled, symbol, builder, limits, nodes.build)
 
 
 PLUGIN = LanguagePlugin(

@@ -18,10 +18,9 @@ hands back text, exactly as they do for the other schemes -- the seam is which o
 this module produces, rather than which builder the parser wrote to.
 """
 
-from ...core.ast import Node
 from ...core.errors import LimitExceeded, NotMangledError, ParseError
 from ...core.limits import DEFAULT_LIMITS
-from ...core.plugin import LanguagePlugin
+from ...core.plugin import LanguagePlugin, wants_structure
 from ...core.registry import register
 from ._parser import (
     _BASIC_TYPES,
@@ -150,29 +149,6 @@ def _opens_a_type(name):
     return False
 
 
-#: What each builder class answered to `_wants_structure`, asked once per class.
-_STRUCTURED = {}
-
-
-def _wants_structure(builder):
-    """Whether `builder` is collecting a tree rather than text.
-
-    The protocol has no flag for this, and adding one would mean changing `core` for the
-    sake of one scheme. It does not need one: the two builders already answer the question
-    by what they hand back. `AstBuilder` returns `Node`s and `SpellingBuilder` returns
-    `Spelling`s, so asking either for the cheapest thing it makes says which it is.
-
-    A builder this module has never seen -- a third-party one emitting JSON, say -- gets
-    text unless its products are `Node`s, because text is the answer every builder can
-    use and a tree of this scheme's nodes is not.
-    """
-    cls = type(builder)
-    answer = _STRUCTURED.get(cls)
-    if answer is None:
-        answer = _STRUCTURED[cls] = isinstance(builder.raw(""), Node)
-    return answer
-
-
 def parse(mangled, builder, limits=DEFAULT_LIMITS, options=DEFAULT_OPTIONS):
     """Parse an MSVC decorated name into `builder`."""
     options = options or DEFAULT_OPTIONS
@@ -212,7 +188,7 @@ def parse(mangled, builder, limits=DEFAULT_LIMITS, options=DEFAULT_OPTIONS):
             # Asked before the read, as it was when each answer read the name itself:
             # it calls `raw` on a builder class not met before, and one whose `raw`
             # raises still does so whatever the name.
-            structured = _wants_structure(builder)
+            structured = wants_structure(builder)
             tree = read_msvc_symbol(mangled, limits, options)
             if tree is None:
                 raise ParseError(mangled, None, "not a decorated name this demangler can read")
@@ -257,7 +233,7 @@ def parse_type(mangled, builder, limits=DEFAULT_LIMITS, options=DEFAULT_OPTIONS)
         tree = parse_msvc_type(mangled, limits, options)
         if tree is None:
             raise ParseError(mangled, None, "not a type this demangler can read")
-        if _wants_structure(builder):
+        if wants_structure(builder):
             return tree
         expanded = _render(tree, options=options)
     except _LimitHit as hit:

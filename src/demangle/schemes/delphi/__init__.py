@@ -17,32 +17,17 @@ per-kind sample of the same dump. Independently, a reading must consume the whol
 -- a parse that cannot account for the bytes is refused.
 """
 
-from ...core.ast import Node
-from ...core.errors import LimitExceeded, NotMangledError
+from ...core.errors import NotMangledError
 from ...core.limits import DEFAULT_LIMITS
-from ...core.plugin import LanguagePlugin
+from ...core.plugin import LanguagePlugin, check_input, finish
 from ...core.registry import register
 from . import nodes
 from ._parser import _READING, DelphiSymbol, DemangleFailure, detect, parse_delphi_symbol
 
-#: What each builder class answered to `_wants_structure`, asked once per class.
-_STRUCTURED = {}
-
-
-def _wants_structure(builder):
-    cls = type(builder)
-    answer = _STRUCTURED.get(cls)
-    if answer is None:
-        answer = _STRUCTURED[cls] = isinstance(builder.raw(""), Node)
-    return answer
-
 
 def parse(mangled, builder, limits=DEFAULT_LIMITS, options=None):
     """Parse a Delphi/C++Builder symbol into `builder`."""
-    if not mangled:
-        raise NotMangledError(mangled, "empty name")
-    if len(mangled) > limits.max_input:
-        raise LimitExceeded(mangled, "input length", limits.max_input)
+    check_input(mangled, limits)
 
     # `detect` reads under the default limits, so only a parse under the same ones reuses it.
     symbol = _READING.take(mangled) if limits is DEFAULT_LIMITS else None
@@ -52,12 +37,7 @@ def parse(mangled, builder, limits=DEFAULT_LIMITS, options=None):
         except DemangleFailure as error:
             raise NotMangledError(mangled, str(error)) from error
 
-    if len(symbol.text) > limits.max_output:
-        raise LimitExceeded(mangled, "output length", limits.max_output)
-
-    if _wants_structure(builder):
-        return nodes.build(symbol)
-    return builder.raw(symbol.text)
+    return finish(mangled, symbol, builder, limits, nodes.build)
 
 
 PLUGIN = LanguagePlugin(

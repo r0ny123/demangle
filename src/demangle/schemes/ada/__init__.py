@@ -33,11 +33,10 @@ can drift quietly.
 
 import re
 
-from ...core.ast import Node
 from ...core.cache import Handoff
-from ...core.errors import LimitExceeded, NotMangledError
+from ...core.errors import NotMangledError
 from ...core.limits import DEFAULT_LIMITS
-from ...core.plugin import LanguagePlugin
+from ...core.plugin import LanguagePlugin, check_input, finish
 from ...core.registry import register
 from . import nodes
 from ._parser import _LIBRARY_PREFIX, AdaSymbol, DemangleFailure, demangle_ada
@@ -99,18 +98,6 @@ def detect(name):
     return True
 
 
-#: `_wants_structure`'s answer per builder class, asked once per class.
-_STRUCTURED = {}
-
-
-def _wants_structure(builder):
-    cls = type(builder)
-    answer = _STRUCTURED.get(cls)
-    if answer is None:
-        answer = _STRUCTURED[cls] = isinstance(builder.raw(""), Node)
-    return answer
-
-
 def parse(mangled, builder, limits=DEFAULT_LIMITS, options=None):
     """Parse a GNAT symbol into `builder`.
 
@@ -119,10 +106,7 @@ def parse(mangled, builder, limits=DEFAULT_LIMITS, options=None):
     said what it is -- which is how `yz__qrs`, correctly not auto-detected, is still
     readable on request.
     """
-    if not mangled:
-        raise NotMangledError(mangled, "empty name")
-    if len(mangled) > limits.max_input:
-        raise LimitExceeded(mangled, "input length", limits.max_input)
+    check_input(mangled, limits)
 
     symbol = _READING.take(mangled)
     if symbol is None:
@@ -131,12 +115,7 @@ def parse(mangled, builder, limits=DEFAULT_LIMITS, options=None):
         except DemangleFailure as error:
             raise NotMangledError(mangled, str(error)) from error
 
-    if len(symbol.text) > limits.max_output:
-        raise LimitExceeded(mangled, "output length", limits.max_output)
-
-    if _wants_structure(builder):
-        return nodes.build(symbol)
-    return builder.raw(symbol.text)
+    return finish(mangled, symbol, builder, limits, nodes.build)
 
 
 PLUGIN = LanguagePlugin(

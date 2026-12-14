@@ -16,10 +16,8 @@ See `_parser.py` for where the rules come from: Go's own `cmd/internal/objabi/pa
 not another demangler's reading of it.
 """
 
-from ...core.ast import Node
-from ...core.errors import LimitExceeded, NotMangledError
 from ...core.limits import DEFAULT_LIMITS
-from ...core.plugin import LanguagePlugin
+from ...core.plugin import LanguagePlugin, finish
 from ...core.registry import register
 from . import nodes
 from ._parser import GENERATED_PREFIXES, GoSymbol, escape_path, parse_go_symbol, unescape_path
@@ -79,36 +77,12 @@ def _is_absolute(name):
     return name[0] in "/\\" or (name[1:2] == ":" and name[2:3] in ("/", "\\"))
 
 
-#: `_wants_structure`'s answer per builder class, asked once per class.
-_STRUCTURED = {}
-
-
-def _wants_structure(builder):
-    cls = type(builder)
-    answer = _STRUCTURED.get(cls)
-    if answer is None:
-        answer = _STRUCTURED[cls] = isinstance(builder.raw(""), Node)
-    return answer
-
-
 def parse(mangled, builder, limits=DEFAULT_LIMITS, options=None):
     """Parse a Go symbol into `builder`."""
-    if not mangled:
-        raise NotMangledError(mangled, "empty name")
-    if len(mangled) > limits.max_input:
-        raise LimitExceeded(mangled, "input length", limits.max_input)
-
     # No second detection test: `detect` claimed the name or the caller named the
     # language. Re-asking would refuse Go symbols that need no decoding
     # (`bytes.Compare`).
-    symbol = parse_go_symbol(mangled, limits)
-    spelled = symbol.text
-    if len(spelled) > limits.max_output:
-        raise LimitExceeded(mangled, "output length", limits.max_output)
-
-    if _wants_structure(builder):
-        return nodes.build(symbol)
-    return builder.raw(spelled)
+    return finish(mangled, parse_go_symbol(mangled, limits), builder, limits, nodes.build)
 
 
 PLUGIN = LanguagePlugin(

@@ -12,10 +12,9 @@ See `_parser.py` for what it says and for the one thing it does not preserve.
 Reference: <https://docs.oracle.com/en/java/javase/17/docs/specs/jni/design.html>
 """
 
-from ...core.ast import Node
-from ...core.errors import LimitExceeded, NotMangledError, ParseError
+from ...core.errors import NotMangledError, ParseError
 from ...core.limits import DEFAULT_LIMITS
-from ...core.plugin import LanguagePlugin
+from ...core.plugin import LanguagePlugin, check_input, finish
 from ...core.registry import register
 from . import nodes
 from ._parser import PREFIX, DemangleFailure, JniSymbol, descriptor_types, parse_jni_symbol
@@ -50,35 +49,16 @@ def detect(name):
         return False
 
 
-#: `_wants_structure`'s answer per builder class, asked once per class.
-_STRUCTURED = {}
-
-
-def _wants_structure(builder):
-    cls = type(builder)
-    answer = _STRUCTURED.get(cls)
-    if answer is None:
-        answer = _STRUCTURED[cls] = isinstance(builder.raw(""), Node)
-    return answer
-
-
 def parse(mangled, builder, limits=DEFAULT_LIMITS, options=None):
     """Parse a JNI symbol into `builder`."""
-    if not mangled:
-        raise NotMangledError(mangled, "empty name")
-    if len(mangled) > limits.max_input:
-        raise LimitExceeded(mangled, "input length", limits.max_input)
+    check_input(mangled, limits)
     if not mangled.startswith(PREFIX):
         raise NotMangledError(mangled, "not a JNI native method name")
     try:
         symbol = parse_jni_symbol(mangled, limits)
     except DemangleFailure as failure:
         raise ParseError(mangled, 0, str(failure)) from None
-    if len(symbol.text) > limits.max_output:
-        raise LimitExceeded(mangled, "output length", limits.max_output)
-    if _wants_structure(builder):
-        return nodes.build(symbol)
-    return builder.raw(symbol.text)
+    return finish(mangled, symbol, builder, limits, nodes.build)
 
 
 PLUGIN = LanguagePlugin(

@@ -13,7 +13,11 @@ from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field
 from typing import Any
 
-__all__ = ["LanguagePlugin"]
+from .ast import Node
+from .errors import LimitExceeded, NotMangledError
+from .limits import Limits
+
+__all__ = ["LanguagePlugin", "check_input", "wants_structure"]
 
 
 @dataclass(frozen=True, slots=True)
@@ -115,3 +119,42 @@ class LanguagePlugin:
     mangling, so Rust must be offered the name first or every Rust symbol demangles as
     a C++ one.
     """
+
+
+def check_input(mangled: str, limits: Limits) -> None:
+    """Refuse an empty name, or one over `limits.max_input`, before anything reads it."""
+    if not mangled:
+        raise NotMangledError(mangled, "empty name")
+    if len(mangled) > limits.max_input:
+        raise LimitExceeded(mangled, "input length", limits.max_input)
+
+
+#: `wants_structure`'s answer per builder class.
+_STRUCTURED: dict[type, bool] = {}
+
+
+def wants_structure(builder: Any) -> bool:
+    """Whether `builder` collects a tree rather than text.
+
+    The `Builder` protocol has no flag for this and needs none: `AstBuilder` hands back
+    `Node`s and `SpellingBuilder` `Spelling`s, so asking for the cheapest product says
+    which it is. A third-party builder gets text unless its products are `Node`s, because
+    text is the answer every builder can use and a tree of a scheme's own nodes is not.
+    """
+    cls = type(builder)
+    answer = _STRUCTURED.get(cls)
+    if answer is None:
+        answer = _STRUCTURED[cls] = isinstance(builder.raw(""), Node)
+    return answer
+
+
+def finish(mangled: str, symbol: Any, builder: Any, limits: Limits, build: Callable[[Any], Any]) -> Any:
+    """Hand a read `symbol` to `builder`: `build(symbol)` for a tree, else its `text`.
+
+    Raises `LimitExceeded` when the text is longer than `limits.max_output`.
+    """
+    if len(symbol.text) > limits.max_output:
+        raise LimitExceeded(mangled, "output length", limits.max_output)
+    if wants_structure(builder):
+        return build(symbol)
+    return builder.raw(symbol.text)
