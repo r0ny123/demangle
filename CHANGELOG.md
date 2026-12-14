@@ -33,6 +33,12 @@ the reference demanglers, and a **Performance** section.
   `escape_path` a `UnicodeEncodeError` on a lone surrogate, and Swift's `scan` a
   `ValueError` on a blob cut off inside a symbolic reference. The first two raise a
   `DemanglingError` now, and `scan` stops there as `end_of_name` does.
+- **Resolving a Swift name's references costs no more than the name is long.**
+  `ContextResolver` walked a parent chain to its end however long the image made it, and
+  each reference's fragment was read whatever its size, so a 64 KB name could buy
+  thirteen thousand walks of a whole image. A chain deeper than `max_depth` is declined,
+  a name's fragments may add up to 64 KB, and an `Image` with more than a few segments
+  indexes them.
 - **Swift reads `@once` on non-escaping functions and autoclosures, and value
   conversion thunks.** Upstream moved the `O`/`Oo` marker onto the function type, so
   `$syyXEO` is `@once () -> ()` now, and added `TTv` for value conversion thunks; both

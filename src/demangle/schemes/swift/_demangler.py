@@ -60,6 +60,10 @@ _INT_MAX = 2**31 - 1
 #: How deep resolved fragments may nest; a resolver that keeps answering itself would
 #: otherwise recurse without end.
 _MAX_NESTING = 64
+#: Characters one name's references may resolve to, over every level of nesting. A
+#: reference is five bytes and its fragment as long as the resolver likes, so the
+#: thirteen thousand a 64 KB name holds were megabytes to read. `max_input`'s default.
+_MAX_RESOLVED = 1 << 16
 
 #: `getManglingPrefixLength`. `_T0` is Swift 4; `$e` is Embedded Swift, read as `$s`.
 MANGLING_PREFIXES = ("_T0", "$S", "_$S", "$s", "_$s", "$e", "_$e", "@__swiftmacro_")
@@ -283,6 +287,7 @@ class Demangler:
         "opaque_walked",
         "pos",
         "repeat_budget",
+        "resolved",
         "resolver",
         "stack",
         "substitutions",
@@ -325,6 +330,8 @@ class Demangler:
         self.opaque_walked = {}
         #: How many resolved fragments this demangler stands inside.
         self.nesting = 0
+        #: `_MAX_RESOLVED`, counted down. A list, so that fragments share their name's.
+        self.resolved = [_MAX_RESOLVED]
 
     def peek(self):
         return self.text[self.pos] if self.pos < self.end else ""
@@ -578,6 +585,9 @@ class Demangler:
             return None
         if self.nesting >= _MAX_NESTING:
             return None
+        self.resolved[0] -= len(fragment)
+        if self.resolved[0] < 0:
+            return None
         # Preserve legacy Latin1 fragments when the grammar reaches a binary token.
         # A control byte inside a counted identifier is ordinary Unicode text.
         if isinstance(fragment, bytes):
@@ -591,6 +601,7 @@ class Demangler:
                 byte_mode = probe.binary
         inner = Demangler(fragment, self.resolver, byte_mode=byte_mode)
         inner.nesting = self.nesting + 1
+        inner.resolved = self.resolved
         resolved = inner.demangle_fragment()
         if resolved is None:
             return None
