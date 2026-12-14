@@ -18,6 +18,9 @@ the reference demanglers, and a **Performance** section.
 - **A long run of Delphi closure markers or length digits reads in linear time.** Each
   `__closure` was appended by copying the whole spelling so far, and a length prefix was
   summed into an integer as long as its digits.
+- **Detecting a Free Pascal name no longer reads it past `max_input`.** Detection is
+  the whole parse, and ran before the length was checked. Such a name is not claimed,
+  and `parse_pascal_symbol` takes `limits` and refuses one with `LimitExceeded`.
 - **Swift reads `@once` on non-escaping functions and autoclosures, and value
   conversion thunks.** Upstream moved the `O`/`Oo` marker onto the function type, so
   `$syyXEO` is `@once () -> ()` now, and added `TTv` for value conversion thunks; both
