@@ -10,17 +10,12 @@ every symbol it can read in the shipped `libgphobos` and `libgdruntime` -- 16,33
 where the grammar comes from and which of its rules had to be settled by measurement.
 """
 
-from ...core.ast import Node
 from ...core.errors import LimitExceeded, NotMangledError, ParseError
 from ...core.limits import DEFAULT_LIMITS
-from ...core.plugin import LanguagePlugin
+from ...core.plugin import LanguagePlugin, check_input, finish
 from ...core.registry import register
 from . import nodes
 from ._parser import DemangleFailure, DSymbol, _Exhausted, _TooDeep, _TooLong, parse_d_symbol
-
-#: What each builder class answered to `_wants_structure`, asked once per class.
-_STRUCTURED = {}
-
 
 #: D's entry point, which the reference spells `D main`.
 _MAIN = "_Dmain"
@@ -55,31 +50,15 @@ def _without_the_mach_o_underscore(name):
     return name[1:] if name.startswith("__D") else name
 
 
-def _wants_structure(builder):
-    cls = type(builder)
-    answer = _STRUCTURED.get(cls)
-    if answer is None:
-        answer = _STRUCTURED[cls] = isinstance(builder.raw(""), Node)
-    return answer
-
-
 def parse(mangled, builder, limits=DEFAULT_LIMITS, options=None):
     """Parse a D mangled name into `builder`."""
-    if not mangled:
-        raise NotMangledError(mangled, "empty name")
-    if len(mangled) > limits.max_input:
-        raise LimitExceeded(mangled, "input length", limits.max_input)
+    check_input(mangled, limits)
     original, mangled = mangled, _without_the_mach_o_underscore(mangled)
     if not mangled.startswith("_D"):
         raise NotMangledError(original, "not a D mangled name")
     symbol = DSymbol(raw=mangled, path="D main", text="D main") if mangled == _MAIN else _read(mangled, limits)
 
-    if len(symbol.text) > limits.max_output:
-        raise LimitExceeded(mangled, "output length", limits.max_output)
-
-    if _wants_structure(builder):
-        return nodes.build(symbol)
-    return builder.raw(symbol.text)
+    return finish(mangled, symbol, builder, limits, nodes.build)
 
 
 def _read(mangled, limits):

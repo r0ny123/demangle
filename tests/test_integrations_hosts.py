@@ -11,13 +11,14 @@ none of this will find it. `docs/integrations.md` says the same to the reader.
 Each stand-in implements only what its script calls.
 """
 
-import importlib.util
 import sys
 import types
 from contextlib import contextmanager
 from pathlib import Path
 
 import pytest
+
+from .conftest import load_script
 
 INTEGRATIONS = Path(__file__).parent.parent / "integrations"
 
@@ -30,7 +31,6 @@ OVERLOAD_CHAR = "_ZN3Foo3barEc"
 #: A Mach-O table: each name with the underscore Mach-O puts in front of the compiler's.
 MACHO_NIM = "_area__mymod_u10"
 MACHO_JNI = "_Java_com_example_Foo_bar"
-MACHO_ITANIUM = "_" + ITANIUM
 MACHO_SWIFT = "_" + SWIFT
 
 
@@ -44,11 +44,7 @@ def load(script, monkeypatch, modules):
     """The script, run as a module with `modules` standing in for the host's."""
     for name, module in modules.items():
         monkeypatch.setitem(sys.modules, name, module)
-    spec = importlib.util.spec_from_file_location(f"{script}_under_test", INTEGRATIONS / f"{script}.py")
-    assert spec is not None and spec.loader is not None
-    module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
-    return module
+    return load_script(INTEGRATIONS / f"{script}.py", f"{script}_under_test")
 
 
 class FakeIda:

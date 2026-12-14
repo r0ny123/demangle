@@ -37,12 +37,11 @@ __all__ = [
 #: with MSVC's `?` or Swift's `$`. See each scheme's `FIRST_CHARACTERS`.
 _IDENTIFIER_START = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz_"
 
-#: Built-in schemes, imported on first use. A two-field entry, `(name, import path)`, is
-#: imported when the registry loads. The longer form also carries what detection needs --
-#: priority, first characters, symbol-table decorations and aliases, as the scheme's
-#: `PLUGIN` declares them, and the scheme's `DETECT_SCREEN` (see `_screened`) -- so the
-#: scheme stays unimported until a name reaches it. `tests/test_core.py` checks those
-#: fields against every scheme.
+#: Built-in schemes, imported on first use. Each entry carries its name and import path
+#: and what detection needs -- priority, first characters, symbol-table decorations and
+#: aliases, as the scheme's `PLUGIN` declares them, and its `DETECT_SCREEN` (see
+#: `_screened`) -- so the scheme stays unimported until a name reaches it.
+#: `tests/test_core.py` checks those fields against every scheme.
 _BUILTIN_MODULES = (
     ("rust", "demangle.schemes.rust", 50, "_Z", False, ("rs",), None),
     ("itanium", "demangle.schemes.itanium", 200, "_", True, ("gnu", "gcc", "clang", "cxx", "c++"), None),
@@ -239,9 +238,7 @@ def _load():
         try:
             installed = False
             for entry in _BUILTIN_MODULES:
-                if len(entry) == 2:
-                    import_module(entry[1])
-                elif entry[0] not in _plugins:
+                if entry[0] not in _plugins:
                     _install_stand_in(_stand_in(*entry[:6]))
                     installed = True
                 else:
@@ -529,7 +526,7 @@ def _screened(plugin):
     same name declares nothing, and is offered everything.
     """
     for entry in _BUILTIN_MODULES:
-        if entry[0] == plugin.name and len(entry) > 6:
+        if entry[0] == plugin.name:
             if plugin is _stand_ins.get(plugin.name):
                 return entry[6]
             module = sys.modules.get(entry[1])

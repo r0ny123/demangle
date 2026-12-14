@@ -32,17 +32,13 @@ from demangle.schemes.nim._parser import (
     unmangle_module,
 )
 
+from .conftest import load_corpus
+
 CONFORMANCE = pathlib.Path(__file__).parent / "conformance"
 
 
 def rows(name, columns):
-    found = []
-    for line in (CONFORMANCE / name).read_text(encoding="utf-8").splitlines():
-        if line and not line.startswith("#"):
-            parts = line.split("\t")
-            if len(parts) == columns:
-                found.append(tuple(parts))
-    return found
+    return [row for mangled, rest in load_corpus(name) if len(row := (mangled, *rest.split("\t"))) == columns]
 
 
 ROWS = rows("nim-real-world.txt", 2)

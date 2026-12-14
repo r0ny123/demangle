@@ -400,8 +400,7 @@ def demangle(
 
     for candidate in tried:
         try:
-            # `_claims` inlined for the hot path; a `detect` that throws is caught by this
-            # loop's own handler with the same effect.
+            # A `detect` that throws is caught by this loop's own handler.
             if detecting and not candidate.detect(mangled):
                 if not candidate.symbol_table_decorations:
                     continue
@@ -727,28 +726,6 @@ def _undecorated(mangled):
     return mangled[:version] if version > 0 else None
 
 
-def _claims(plugin, mangled, base):
-    """Whether `plugin` recognises `mangled`, ignoring any symbol-table decoration.
-
-    The raw name is tried first because this runs on every symbol a caller offers, and
-    in a real binary most of them are not mangled at all. A decoration is a *suffix*, so
-    a prefix test sees straight through it and `base` -- what `_undecorated` made of the
-    name, or None -- is only consulted when the cheap test has already failed.
-
-    Never raises. `detect` belongs to a plugin that may be a third party's, and the
-    registry already declines to let a broken one take the library down; this is the
-    other half of that, since a `detect` that throws would otherwise escape through
-    `demangle()`, which is documented never to raise.
-    """
-    try:
-        if plugin.detect(mangled):
-            return True
-        return base is not None and plugin.symbol_table_decorations and plugin.detect(base)
-    except Exception as exc:
-        reraise_if_operational(exc)
-        return False
-
-
 def detect(
     mangled: str,
     *,
@@ -801,7 +778,6 @@ def detect(
         return None
     base = _undecorated(mangled)
     for plugin in tried:
-        # `_claims` inlined, as in `demangle`.
         try:
             if plugin.detect(mangled) or (base is not None and plugin.symbol_table_decorations and plugin.detect(base)):
                 return plugin.name

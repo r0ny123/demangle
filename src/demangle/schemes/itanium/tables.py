@@ -54,73 +54,14 @@ EXTENDED_BUILTIN_TYPES = {
 
 QUALIFIER_LETTERS = {"r": "restrict", "V": "volatile", "K": "const"}
 
-#: Output order, whatever the mangled order.
-QUALIFIER_ORDER = ("const", "volatile", "restrict")
-
-#: Precomputed by `rVK` bitmask: `cv_qualifiers` runs once per type.
+#: Precomputed by `rVK` bitmask, output in `const volatile restrict` order whatever the
+#: mangled order: `cv_qualifiers` runs once per type.
 CV_COMBINATIONS = {
-    mask: tuple(
-        qualifier
-        for qualifier in QUALIFIER_ORDER
-        if qualifier in {letter for bit, letter in ((1, "restrict"), (2, "volatile"), (4, "const")) if mask & bit}
-    )
+    mask: tuple(name for bit, name in ((4, "const"), (2, "volatile"), (1, "restrict")) if mask & bit)
     for mask in range(8)
 }
 
 # -- 5.1.3 Operator encodings -------------------------------------------------
-
-#: code -> (spelling after "operator", needs a separating space).
-OPERATORS = {
-    "nw": ("new", True),
-    "na": ("new[]", True),
-    "dl": ("delete", True),
-    "da": ("delete[]", True),
-    "aw": ("co_await", True),
-    "ps": ("+", False),
-    "ng": ("-", False),
-    "ad": ("&", False),
-    "de": ("*", False),
-    "co": ("~", False),
-    "pl": ("+", False),
-    "mi": ("-", False),
-    "ml": ("*", False),
-    "dv": ("/", False),
-    "rm": ("%", False),
-    "an": ("&", False),
-    "or": ("|", False),
-    "eo": ("^", False),
-    "aS": ("=", False),
-    "pL": ("+=", False),
-    "mI": ("-=", False),
-    "mL": ("*=", False),
-    "dV": ("/=", False),
-    "rM": ("%=", False),
-    "aN": ("&=", False),
-    "oR": ("|=", False),
-    "eO": ("^=", False),
-    "ls": ("<<", False),
-    "rs": (">>", False),
-    "lS": ("<<=", False),
-    "rS": (">>=", False),
-    "eq": ("==", False),
-    "ne": ("!=", False),
-    "lt": ("<", False),
-    "gt": (">", False),
-    "le": ("<=", False),
-    "ge": (">=", False),
-    "ss": ("<=>", False),
-    "nt": ("!", False),
-    "aa": ("&&", False),
-    "oo": ("||", False),
-    "pp": ("++", False),
-    "mm": ("--", False),
-    "cm": (",", False),
-    "pm": ("->*", False),
-    "pt": ("->", False),
-    "cl": ("()", False),
-    "ix": ("[]", False),
-    "qu": ("?", False),
-}
 
 # -- 5.1.6 Expressions --------------------------------------------------------
 
@@ -173,6 +114,21 @@ PREFIX_OPERATORS = {
 
 #: 5.1.6: bare `pp`/`mm` are postfix; the prefix forms are `pp_`/`mm_`.
 POSTFIX_OPERATORS = {"pp": "++", "mm": "--"}
+
+#: code -> (spelling after "operator", needs a separating space). `ds` is an expression
+#: form only, never an operator name.
+OPERATORS = {
+    "nw": ("new", True),
+    "na": ("new[]", True),
+    "dl": ("delete", True),
+    "da": ("delete[]", True),
+    "aw": ("co_await", True),
+    "pt": ("->", False),
+    "cl": ("()", False),
+    "ix": ("[]", False),
+    "qu": ("?", False),
+    **{code: (spelling, False) for code, spelling in (INFIX_OPERATORS | PREFIX_OPERATORS).items() if code != "ds"},
+}
 
 #: Infix operators the references print without surrounding spaces.
 TIGHT_INFIX = frozenset({"pm", "ds"})

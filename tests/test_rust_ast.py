@@ -1,7 +1,7 @@
 """The Rust tree `parse()` returns.
 
 The invariant that matters most is not any individual shape: it is that a tree spells
-what `demangle()` spells, for every symbol, always. `TestRendersWhatItSpells` checks that
+what `demangle()` spells, for every symbol, always. `tests/test_conformance.py` checks that
 over every corpus name rather than over examples, because the whole design claim of
 `schemes/rust/nodes.py` is that the two cannot diverge -- a claim worth testing against
 the corpora rather than asserting in a docstring.
@@ -11,46 +11,22 @@ produced by running `rustfilt` over symbols read out of shipped binaries. Invent
 v0 name by hand is a good way to write a test that passes against a malformed input.
 """
 
-import pathlib
-
 import pytest
 
 import demangle
 from demangle.core.errors import DemanglingError
 from demangle.schemes.rust.nodes import Symbol
 
+from .conftest import corpus_files, load_corpus
 from .test_parity import STYLE_SAMPLES
 
-CONFORMANCE = pathlib.Path(__file__).parent / "conformance"
+NAMES = [name for corpus in corpus_files() if corpus.startswith("rust-") for name, _ in load_corpus(corpus)]
 
 
-def corpus_names():
-    names = []
-    for path in sorted(CONFORMANCE.glob("rust-*.txt")):
-        for line in path.read_text(encoding="utf-8").splitlines():
-            if line and not line.startswith("#") and "\t" in line:
-                names.append(line.split("\t", 1)[0])
-    return names
-
-
-NAMES = corpus_names()
-
-
-class TestRendersWhatItSpells:
+class TestTheCorpusTrees:
     def test_the_corpus_is_not_empty(self):
-        # A silent zero here would make every check below vacuously true.
+        # A silent zero here would make the check below vacuously true.
         assert len(NAMES) > 5000
-
-    @pytest.mark.sweep
-    def test_every_corpus_name_spells_the_same_through_the_tree(self, subtests):
-        for name in NAMES:
-            expected = demangle.demangle(name)
-            try:
-                tree = demangle.parse(name)
-            except DemanglingError:
-                continue
-            with subtests.test(name=name):
-                assert tree.spell() == expected
 
     def test_no_corpus_name_comes_back_as_a_bare_leaf(self):
         """`walk()` reaches the nodes below the root; the tree is not a single leaf."""

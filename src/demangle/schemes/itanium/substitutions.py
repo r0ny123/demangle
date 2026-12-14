@@ -54,10 +54,6 @@ CANDIDATE_PRODUCTIONS = frozenset(
     }
 )
 
-#: 5.1.10's exclusions: "<builtin-type> other than vendor extended types, and function
-#: and operator names other than extern "C" functions."
-EXCLUDED_PRODUCTIONS = frozenset({"builtin-type", "function-name", "operator-name"})
-
 
 class ParameterReference:
     """A recorded `<template-param>`, kept as the reference it is rather than resolved.

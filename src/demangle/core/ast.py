@@ -524,6 +524,43 @@ def _match_args(cls):
     return tuple(names)
 
 
+class PartsNode(Node):
+    """A node that is the text fragments and child nodes it was built from, in output order.
+
+    Rendering concatenates them, so a scheme whose spelling is strictly linear cannot
+    have a tree that disagrees with its text path. `build()` hands a foreign builder
+    finished text: re-emitting the shape through the shared builder would spell it as
+    C++. `declarator` and `style` are accepted to match `Node.spell` and ignored.
+    """
+
+    __slots__ = ("parts",)
+    __match_args__ = ("parts",)
+
+    def __init__(self, parts):
+        self.parts = tuple(parts)
+        total = 0
+        for part in self.parts:
+            total += len(part) if isinstance(part, str) else part.size
+        self.size = total
+
+    def children(self):
+        return tuple(part for part in self.parts if isinstance(part, Node))
+
+    def render(self):
+        return "".join(part if isinstance(part, str) else part.render() for part in self.parts)
+
+    def spell(self, declarator="", style=None):
+        return rendered(self.render)
+
+    def build(self, builder):
+        return builder.raw(self.render())
+
+    @property
+    def text(self):
+        """The rendered text, so a caller can read a node without spelling a whole tree."""
+        return self.render()
+
+
 class Builtin(Node):
     """A primitive type."""
 

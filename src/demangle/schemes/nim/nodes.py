@@ -9,54 +9,26 @@ name can be `.` itself -- `dot___ops_17` is the operator `.`, whose demangling i
 `ops..`. The tree hands the two halves over already separated.
 """
 
-from ...core.ast import Node, rendered
+from ...core.ast import PartsNode
 
 __all__ = ["NimName", "Path", "Symbol", "build"]
 
 
-class _Nim(Node):
-    __slots__ = ("parts",)
-
-    def __init__(self, parts):
-        self.parts = tuple(parts)
-        total = 0
-        for part in self.parts:
-            total += len(part) if isinstance(part, str) else part.size
-        self.size = total
-
-    def children(self):
-        return tuple(part for part in self.parts if isinstance(part, Node))
-
-    def render(self):
-        return "".join(part if isinstance(part, str) else part.render() for part in self.parts)
-
-    def spell(self, declarator="", style=None):
-        # Nim has no declarator position; accepted to match `Node.spell`.
-        return rendered(self.render)
-
-    def build(self, builder):
-        return builder.raw(self.render())
-
-    @property
-    def text(self):
-        return self.render()
-
-
-class NimName(_Nim):
+class NimName(PartsNode):
     """A routine or variable name, with its escapes undone."""
 
     __slots__ = ()
     kind = "name"
 
 
-class Path(_Nim):
+class Path(PartsNode):
     """The module the symbol belongs to, as a path with `/` separators."""
 
     __slots__ = ()
     kind = "path"
 
 
-class Symbol(_Nim):
+class Symbol(PartsNode):
     """A whole Nim symbol.
 
     `nim_kind` is what the mangling said this is -- `routine`, `type`, `type-info`,

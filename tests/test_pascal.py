@@ -28,18 +28,12 @@ from demangle.schemes.pascal._parser import (
     parse_pascal_symbol,
 )
 
+from .conftest import load_corpus
+
 CONFORMANCE = pathlib.Path(__file__).parent / "conformance"
 
 
-def rows(name):
-    return [
-        tuple(line.split("\t", 1))
-        for line in (CONFORMANCE / name).read_text(encoding="utf-8").splitlines()
-        if line and not line.startswith("#") and "\t" in line
-    ]
-
-
-ROWS = rows("pascal-real-world.txt")
+ROWS = load_corpus("pascal-real-world.txt")
 REFUSALS = [
     line
     for line in (CONFORMANCE / "pascal-refusals.txt").read_text(encoding="utf-8").splitlines()

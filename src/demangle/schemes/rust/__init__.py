@@ -16,11 +16,10 @@ the tree cannot spell a symbol differently from `demangle()`.
 
 import re
 
-from ...core.ast import Node
 from ...core.decorations import split_decorations
 from ...core.errors import LimitExceeded, NotMangledError, ParseError
 from ...core.limits import DEFAULT_LIMITS
-from ...core.plugin import LanguagePlugin
+from ...core.plugin import LanguagePlugin, check_input, wants_structure
 from ...core.registry import register
 from ._dispatch import ManglingType, RustDemangler, TypeNotFoundError
 from ._legacy import UnableToLegacyDemangle
@@ -133,32 +132,9 @@ def _is_hex(text):
     return not text.strip("0123456789abcdefABCDEF")
 
 
-#: `_wants_structure`'s answer per builder class, asked once per class.
-_STRUCTURED = {}
-
-
-def _wants_structure(builder):
-    """Whether `builder` is collecting a tree rather than text.
-
-    The same test the MSVC scheme makes, and for the same reason: the protocol has no
-    flag for this and the two builders already answer by what they hand back. A builder
-    this module has never seen gets text unless its products are `Node`s, because text
-    is the answer every builder can use.
-    """
-    cls = type(builder)
-    answer = _STRUCTURED.get(cls)
-    if answer is None:
-        answer = _STRUCTURED[cls] = isinstance(builder.raw(""), Node)
-    return answer
-
-
 def parse(mangled, builder, limits=DEFAULT_LIMITS, options=None):
     """Parse a Rust mangled name into `builder`."""
-    if not mangled:
-        raise NotMangledError(mangled, "empty name")
-    # Checked before anything else looks at the string.
-    if len(mangled) > limits.max_input:
-        raise LimitExceeded(mangled, "input length", limits.max_input)
+    check_input(mangled, limits)
     # rustc-demangle drops a `.llvm.<hash>` before anything else, and its hash alphabet
     # includes `@`: `_RC3foo.llvm.9D1C9369@@16` is `foo`. Splitting the ELF version off
     # first, as `core` does for other schemes, would strand the `@@16` after the name.
@@ -172,7 +148,7 @@ def parse(mangled, builder, limits=DEFAULT_LIMITS, options=None):
     name, decoration = split_decorations(name)
     # `keep_hash` is the one thing a style changes here; see `options.py`.
     keep_hash = bool(getattr(options, "keep_hash", False))
-    if _wants_structure(builder):
+    if wants_structure(builder):
         handle = _guard(name, limits, _DEMANGLER.structure, keep_hash)
         _check_length(name, handle.size, limits)
         _refuse_empty(name, handle.size)

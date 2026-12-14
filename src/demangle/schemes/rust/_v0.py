@@ -46,9 +46,6 @@ class RecursedTooDeep(UnableTov0Demangle):
 _DEFAULT_MAX_DEPTH = DEFAULT_LIMITS.max_depth
 
 
-#: Shared with `_legacy`: both schemes accept a vendor suffix on the same terms.
-_PUNCTUATION = frozenset(string.punctuation)
-
 _SYMBOL_LIKE = re.compile(r"[0-9A-Za-z" + re.escape(string.punctuation) + r"]*\Z")
 
 #: The reference's set verbatim: upper-case hex plus `@` (a versioned symbol keeps its
@@ -598,19 +595,6 @@ class Parser:
         if value >= _U64_MAX:
             raise UnableTov0Demangle(self.inn)
         return value + 1
-
-    def namespace(self) -> str | None:
-        at = self.next_val
-        if at >= self.end:
-            raise UnableTov0Demangle(self.inn)
-        n = self.inn[at]
-        self.next_val = at + 1
-        if n.isupper():
-            return n
-        elif n.islower():
-            return None
-        else:
-            raise UnableTov0Demangle(self.inn)
 
     def backref(self) -> int:
         # Skip passes and memo hits need only the validated offset, not a new parser.

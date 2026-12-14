@@ -10,9 +10,9 @@ contract, and `core/reader.py`, which is the input cursor.
 
 ```python
 # src/demangle/schemes/demo/__init__.py
-from ...core.errors import LimitExceeded, NotMangledError, ParseError
+from ...core.errors import NotMangledError, ParseError
 from ...core.limits import DEFAULT_LIMITS
-from ...core.plugin import LanguagePlugin
+from ...core.plugin import LanguagePlugin, check_input
 from ...core.reader import Reader
 from ...core.registry import register
 
@@ -23,10 +23,9 @@ def detect(name):
 
 
 def parse(mangled, builder, limits=DEFAULT_LIMITS, options=None):
+    check_input(mangled, limits)
     if not detect(mangled):
         raise NotMangledError(mangled)
-    if len(mangled) > limits.max_input:
-        raise LimitExceeded(mangled, "input length", limits.max_input)
     reader = Reader(mangled)
     reader.expect("$D$")
     if reader.eof:

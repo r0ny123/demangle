@@ -40,13 +40,9 @@ class TestTheItaniumTypeGrammar:
         )
 
     @pytest.mark.parametrize("style", ["llvm", "gnu"])
-    def test_the_score_has_not_gone_backwards(self, style):
+    def test_the_pinned_number_is_still_accurate(self, style):
         total = len(load_corpus(self.CORPUS[style]))
         assert total == TYPES_TOTAL, "corpus did not load; this test would prove nothing"
-        assert self._score(style) >= self.EXPECTED_EXACT[style]
-
-    @pytest.mark.parametrize("style", ["llvm", "gnu"])
-    def test_the_pinned_number_is_still_accurate(self, style):
         assert self._score(style) == self.EXPECTED_EXACT[style]
 
     def test_both_corpora_hold_the_same_encodings(self):

@@ -1,17 +1,13 @@
 """Release recovery must not restart an active or successful upload."""
 
-import importlib.util
 from pathlib import Path
 
 import pytest
 
+from .conftest import load_script
+
 SCRIPT = Path(__file__).resolve().parents[1] / "tools" / "ensure_release_publish.py"
-if not SCRIPT.is_file():
-    pytest.skip("release tooling is not part of this distribution", allow_module_level=True)
-spec = importlib.util.spec_from_file_location("ensure_release_publish", SCRIPT)
-assert spec is not None and spec.loader is not None
-module = importlib.util.module_from_spec(spec)
-spec.loader.exec_module(module)
+module = load_script(SCRIPT, "ensure_release_publish", skip="release tooling is not part of this distribution")
 
 SHA = "abc123"
 TAG = "v1.0.0"

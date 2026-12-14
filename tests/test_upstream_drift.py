@@ -5,20 +5,21 @@ The network part is not tested here; what is pinned is that each reference's vec
 format is read the way the reference's own test harness reads it.
 """
 
-import importlib.util
 import json
 import sys
 from pathlib import Path
 
 import pytest
 
+from .conftest import load_script
+
 ROOT = Path(__file__).resolve().parent.parent
-spec = importlib.util.spec_from_file_location("upstream_drift", ROOT / "tools" / "upstream_drift.py")
-if spec is None or spec.loader is None:  # pragma: no cover - wheel-only checkout
-    pytest.skip("tools/upstream_drift.py is not part of this distribution", allow_module_level=True)
-drift = importlib.util.module_from_spec(spec)
-sys.modules["upstream_drift"] = drift
-spec.loader.exec_module(drift)
+drift = load_script(
+    ROOT / "tools" / "upstream_drift.py",
+    "upstream_drift",
+    skip="tools/upstream_drift.py is not part of this distribution",
+    register=True,
+)
 
 
 class FakeFetch:

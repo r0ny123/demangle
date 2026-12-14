@@ -25,10 +25,9 @@ with no idea which mangling it came from, and the compiler's own Swift 3 test ca
 out exactly.
 """
 
-from ...core.ast import Node
 from ...core.errors import LimitExceeded, NotMangledError, ParseError
 from ...core.limits import DEFAULT_LIMITS, has_control_character
-from ...core.plugin import LanguagePlugin
+from ...core.plugin import LanguagePlugin, wants_structure
 from ...core.registry import register
 from . import nodes
 from ._demangler import MANGLING_PREFIXES, async_main_entry_point_length, demangle_symbol, demangle_type, read_symbol
@@ -37,10 +36,6 @@ from ._printer import OutputTooLong, print_root
 from .options import DEFAULT_OPTIONS, SIMPLIFIED_OPTIONS, SwiftOptions
 from .resolve import ContextResolver, Image, elf_image, macho_image
 from .symbolic import SymbolicReference, end_of_name, scan
-
-#: What each builder class answered to `_wants_structure`, asked once per class.
-_STRUCTURED = {}
-
 
 _ALL_SWIFT_PREFIXES = (*MANGLING_PREFIXES, "_T")
 
@@ -58,14 +53,6 @@ def detect(name):
     if name.startswith(_ALL_SWIFT_PREFIXES):
         return True
     return bool(async_main_entry_point_length(name))
-
-
-def _wants_structure(builder):
-    cls = type(builder)
-    answer = _STRUCTURED.get(cls)
-    if answer is None:
-        answer = _STRUCTURED[cls] = isinstance(builder.raw(""), Node)
-    return answer
 
 
 def parse(mangled, builder, limits=DEFAULT_LIMITS, options=DEFAULT_OPTIONS):
@@ -119,7 +106,7 @@ def _finish(mangled, root, builder, limits, options=DEFAULT_OPTIONS):
     options = options or DEFAULT_OPTIONS
 
     try:
-        if _wants_structure(builder):
+        if wants_structure(builder):
             tree = nodes.build(root, options, limits.max_output)
             if tree is None:
                 raise ParseError(mangled, None, "not a name this reads")

@@ -351,7 +351,6 @@ class _Parser:
         # see `scope_type`.
         self._in_type_name = False
         self._suffix_modifiers = True
-        self._trailing_had_attributes = True
         # Back references followed; each re-parses a position, so work is exponential in
         # nesting. `c++filt` also refuses libiberty's 441-`Q` `formattedWrite` vector.
         self._follows = max_substitutions
@@ -403,7 +402,6 @@ class _Parser:
             # `_D6__initZ`: the reference writes `initializer for`, no trailing space.
             return prefix + ".".join(path) if path else prefix.rstrip()
         anonymous_last = self._last_component_anonymous
-        self._trailing_had_attributes = True
         trailing = self.trailing_type()
         if anonymous_last:
             # The type belongs to the anonymous component, which is not spelled:
@@ -947,7 +945,7 @@ class _Parser:
                 modifiers = self.this_modifiers()
             if reader.peek() not in CALLING_CONVENTIONS:
                 raise DemangleFailure("not a scope")
-            _, attributes, parameters, _ = self.function_type(returns=False)
+            _, _, parameters, _ = self.function_type(returns=False)
             if self._in_type_name or self._in_symbol_argument:
                 # No trailing type here, so `dlang_parse_qualified` keeps the parameters
                 # as the component's scope whenever they parse.
@@ -971,7 +969,6 @@ class _Parser:
         # `dlang_parse_qualified` writes `this` modifiers only via `dlang_parse_mangle`:
         # `main.S.bar().x` for `S4main1S3barMxFZ1x`.
         trailing = " ".join(modifiers) if self._suffix_modifiers else ""
-        self._last_scope_had_attributes = bool(attributes)
         return self._cap(f"{spelled} {trailing}" if trailing else spelled)
 
     def type_modifiers(self):
@@ -1324,12 +1321,11 @@ class _Parser:
             # `M` is a member function's `this`: a function type must follow.
             raise DemangleFailure("a `this` parameter with no function type after it")
         if char in CALLING_CONVENTIONS:
-            _, attributes, parameters, _ = self.function_type(returns=False)
+            _, _, parameters, _ = self.function_type(returns=False)
             # A function's `Z` may be followed by the artificial symbol's: `_D4main3fooFZZ`
             # is `main.foo()`. The return type is consumed, not printed.
             if not reader.eat("Z"):
                 self.type_()
-            self._trailing_had_attributes = bool(attributes)
             spelled = f"({', '.join(parameters)})"
             trailing = " ".join(modifiers)
             return f"{spelled} {trailing}" if trailing else spelled

@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import hashlib
-import importlib.util
 import json
 import os
 import re
@@ -16,6 +15,8 @@ from pathlib import Path
 import pytest
 
 import demangle
+
+from .conftest import load_script
 
 ROOT = Path(__file__).parent.parent
 PLAYGROUND_HTML = ROOT / "playground" / "index.html"
@@ -33,13 +34,7 @@ PRESETS = (
 
 def _load_module(name: str, path: Path):
     """Load a docs-only module, or skip cleanly in a wheel-only checkout."""
-    if not path.is_file():
-        pytest.skip("the playground is not part of this distribution")
-    spec = importlib.util.spec_from_file_location(name, path)
-    assert spec is not None and spec.loader is not None
-    module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
-    return module
+    return load_script(path, name, skip="the playground is not part of this distribution")
 
 
 @pytest.fixture

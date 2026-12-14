@@ -25,18 +25,12 @@ from demangle.core.limits import Limits
 from demangle.schemes.delphi._parser import DemangleFailure, detect, parse_delphi_symbol
 from demangle.schemes.delphi.nodes import Symbol
 
+from .conftest import load_corpus
+
 CONFORMANCE = pathlib.Path(__file__).parent / "conformance"
 
 
-def rows(name):
-    return [
-        tuple(line.split("\t", 1))
-        for line in (CONFORMANCE / name).read_text(encoding="utf-8").splitlines()
-        if line and not line.startswith("#") and "\t" in line
-    ]
-
-
-ROWS = rows("delphi-real-world.txt")
+ROWS = load_corpus("delphi-real-world.txt")
 REFUSALS = [
     line
     for line in (CONFORMANCE / "delphi-refusals.txt").read_text(encoding="utf-8").splitlines()

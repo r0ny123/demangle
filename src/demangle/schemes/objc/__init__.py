@@ -41,10 +41,9 @@ ends. `.objc_selector_<name>_<types>` is split at the rightmost underscore whose
 half is a selector, which is right unless the type encoding names a struct.
 """
 
-from ...core.ast import Node
-from ...core.errors import LimitExceeded, NotMangledError
+from ...core.errors import NotMangledError
 from ...core.limits import DEFAULT_LIMITS
-from ...core.plugin import LanguagePlugin
+from ...core.plugin import LanguagePlugin, check_input, finish
 from ...core.registry import register
 from . import nodes
 from ._parser import (
@@ -67,24 +66,10 @@ DETECT_SCREEN = (
     ("-", "+", *(f"{strip}{prefix}" for strip in ("", ".", "_", "l_", "L_", "._") for prefix in _METHOD_PREFIXES)),
 )
 
-#: What each builder class answered to `_wants_structure`, asked once per class.
-_STRUCTURED = {}
-
-
-def _wants_structure(builder):
-    cls = type(builder)
-    answer = _STRUCTURED.get(cls)
-    if answer is None:
-        answer = _STRUCTURED[cls] = isinstance(builder.raw(""), Node)
-    return answer
-
 
 def parse(mangled, builder, limits=DEFAULT_LIMITS, options=None):
     """Parse an Objective-C symbol into `builder`."""
-    if not mangled:
-        raise NotMangledError(mangled, "empty name")
-    if len(mangled) > limits.max_input:
-        raise LimitExceeded(mangled, "input length", limits.max_input)
+    check_input(mangled, limits)
 
     symbol = _READING.take(mangled)
     if symbol is None:
@@ -93,12 +78,7 @@ def parse(mangled, builder, limits=DEFAULT_LIMITS, options=None):
         except DemangleFailure as error:
             raise NotMangledError(mangled, str(error)) from error
 
-    if len(symbol.text) > limits.max_output:
-        raise LimitExceeded(mangled, "output length", limits.max_output)
-
-    if _wants_structure(builder):
-        return nodes.build(symbol)
-    return builder.raw(symbol.text)
+    return finish(mangled, symbol, builder, limits, nodes.build)
 
 
 PLUGIN = LanguagePlugin(

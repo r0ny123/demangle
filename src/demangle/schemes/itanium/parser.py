@@ -445,7 +445,6 @@ class ItaniumParser:
         "_trailing_empty_pack",
         "_try_template_args",
         "builder",
-        "limits",
         "options",
         "reader",
         "subs",
@@ -459,14 +458,11 @@ class ItaniumParser:
         self._ascii_input = mangled.isascii()
         self.options = options
         #: Whether `Da` and `Dc` enter the substitution table; see
-        #: `ItaniumOptions.undeduced_auto_substitution`. Decided by the name's form when
-        #: the option leaves it open: the Mach-O underscore means Apple's clang.
+        #: `ItaniumOptions.undeduced_auto_substitution`.
         auto_rule = options.undeduced_auto_substitution
         self._auto_substitutes = mangled.startswith("__Z") if auto_rule is None else auto_rule
         #: Whether the prefix before a closure's `M` enters the table; see
-        #: `ItaniumOptions.closure_prefix_substitution`. Open means: Mach-O underscore
-        #: is Apple's clang, which leaves it out; else the ABI's rule, and `parse`
-        #: retries the other.
+        #: `ItaniumOptions.closure_prefix_substitution`.
         closure_rule = options.closure_prefix_substitution
         self._closure_prefix_substitutes = not mangled.startswith("__Z") if closure_rule is None else closure_rule
         #: Whether a closure prefix was read at all, which is what makes the retry worth
@@ -511,7 +507,6 @@ class ItaniumParser:
         self.builder = builder
         # Called on every type read; bound once.
         self._size = builder.size
-        self.limits = limits
         # Hot path: read once rather than through the frozen `limits` dataclass.
         self._max_depth = limits.max_depth
         self._max_output = limits.max_output
@@ -2531,10 +2526,6 @@ class ItaniumParser:
             return self.builder.raw(f"auto:{index + 1}")
         return self.builder.raw("auto")
 
-    def _symbolic_parameter(self, index):
-        """A template parameter spelled by name rather than by the argument bound to it."""
-        return self.builder.raw("T" + ("" if index == 0 else str(index - 1)))
-
     def decltype_(self):
         """`<decltype> ::= Dt <expression> E | DT <expression> E`"""
         reader = self.reader
@@ -2828,9 +2819,7 @@ class ItaniumParser:
             if pair == "Dn" and self.options.gnu_nullptr_spelling:
                 return builder.builtin("decltype(nullptr)")
             if self._auto_substitutes and pair in _UNDEDUCED_AUTO:
-                # Apple's clang counts an undeduced `auto` among the candidates, as
-                # Clang 6.0 did; nothing else does. See
-                # `ItaniumOptions.undeduced_auto_substitution`.
+                # See `ItaniumOptions.undeduced_auto_substitution`.
                 return self.subs.remember(builder.builtin(EXTENDED_BUILTIN_TYPES[pair]), "type")
             return builder.builtin(EXTENDED_BUILTIN_TYPES[pair])
 
@@ -4011,35 +4000,6 @@ class ItaniumParser:
             return self.simple_id()
         return self.unresolved_type()
 
-    def expression_name(self):
-        r"""A name appearing in an expression -- the callee of a call, most often.
-
-        Records nothing for the name itself. Section 5.1.10 excludes "function and
-        operator names other than extern "C" functions" from the candidate set, and
-        adds that "we do not substitute for expressions, though names appearing in them
-        might be substituted": a name in an expression may *refer* to an existing entry,
-        but it does not create one.
-
-        Template arguments applied to it still record their own types, which is how
-        `_ZSt12construct_atIcJRKcEE...cl7declvalIT0_EE...` reaches `S4_` -- that entry is
-        the `T0_` inside `declval`'s argument list, not `declval` itself.
-        """
-        reader = self.reader
-        builder = self.builder
-        if reader.peek() in DIGITS:
-            text = self.source_name()
-            if reader.peek() == "I":
-                arguments = self.template_arguments()
-                rendered = ", ".join([builder.spell(argument) for argument in arguments])
-                return text + self._angled(rendered)
-            return text
-        # `on <operator-name>` and `dn <destructor-name>`: a callee named by the
-        # operator it is, as in an unresolved `a + b` in `decltype`
-        # (`_Z1fI1AEDTclonplfp_fp_EET_`); not the builtin codes `o` and `n`.
-        if reader.peek2() in ("on", "dn"):
-            return self.base_unresolved_name()
-        return builder.spell(self.type_())
-
     def initialiser(self):
         """A parenthesised initialiser list.
 
@@ -4277,8 +4237,8 @@ class ItaniumParser:
             return builder.expression("paren", ["(", expanded, ")"])
         return builder.expression("paren", ["(", expanded, "...)"])
 
-    def _commas(self, items, separator=", "):
-        """`items` interleaved with `separator`, dropping any that spell nothing.
+    def _commas(self, items):
+        """`items` interleaved with `", "`, dropping any that spell nothing.
 
         An expansion over a pack with no members spells nothing, and the comma that
         would have preceded it must not print either: `f(a, xs...)` over an empty `xs`
@@ -4305,7 +4265,7 @@ class ItaniumParser:
                 if builder.members(item) is not None and not builder.spell(item):
                     continue
             if parts:
-                parts.append(separator)
+                parts.append(", ")
             parts.append(item)
         return parts
 
@@ -4989,17 +4949,10 @@ def parse(mangled, builder, limits=DEFAULT_LIMITS, options=DEFAULT_OPTIONS):
     reference reads it. A name that reads neither way reports the first reading's
     error, which is the one the modern grammar gives.
 
-    Read twice, too, when a back-reference ran past the substitution table and the name
-    carries an undeduced `auto`: the table was numbered by the other of the two rules
-    compilers apply to that type -- see `ItaniumOptions.undeduced_auto_substitution` --
-    and the second reading applies it. Only where the option left the rule to the name's
-    form; a caller who chose one is not second-guessed.
-
-    And read twice when a back-reference named a closure prefix, or a template with no
-    arguments, as a type, in a name that has a closure prefix: GCC 12 and earlier left
-    the prefix out of the table, so every reference after it is one entry early -- see
-    `ItaniumOptions.closure_prefix_substitution` -- and the second reading leaves it out
-    too. The same rule about a caller who chose applies.
+    Read again under the other numbering rule where a back-reference ran past the
+    substitution table or named something no type can be: see
+    `ItaniumOptions.undeduced_auto_substitution` and `closure_prefix_substitution`. A
+    caller who chose a rule is not second-guessed.
     """
     parser = ItaniumParser(mangled, builder, limits, options)
     try:
@@ -5011,14 +4964,11 @@ def parse(mangled, builder, limits=DEFAULT_LIMITS, options=DEFAULT_OPTIONS):
         rules = []
         if isinstance(error, (SubstitutionOverrun, SubstitutionMisuse)):
             if options.closure_prefix_substitution is None and parser._closure_prefix_seen:
-                # The other rule for a closure prefix: the ABI's, clang's and GCC 13's
-                # against GCC 12's and Apple clang's, which leave it out of the table.
                 # See `ItaniumOptions.closure_prefix_substitution`.
                 rules.append({"_closure_prefix_substitutes": not parser._closure_prefix_substitutes})
             if options.undeduced_auto_substitution is None and any(pair in mangled for pair in _UNDEDUCED_AUTO):
-                # The other rule for an undeduced `auto`; see
-                # `ItaniumOptions.undeduced_auto_substitution`. Reached by a misuse too:
-                # one entry short lands in range more often than past the end.
+                # See `ItaniumOptions.undeduced_auto_substitution`. Reached by a misuse
+                # too: one entry short lands in range more often than past the end.
                 rules.append({"_auto_substitutes": not parser._auto_substitutes})
             if len(rules) == 2:
                 # Both at once: upstream clang targeting Darwin counts the closure

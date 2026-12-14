@@ -22,19 +22,9 @@ from demangle.schemes.go import detect
 from demangle.schemes.go._parser import escape_path, parse_go_symbol, unescape_path
 from demangle.schemes.go.nodes import Symbol as GoTree
 
-CORPUS = pathlib.Path(__file__).parent / "conformance" / "go-real-world.txt"
+from .conftest import load_corpus
 
-
-def corpus():
-    rows = []
-    for line in CORPUS.read_text(encoding="utf-8").splitlines():
-        if line and not line.startswith("#") and "\t" in line:
-            mangled, expected = line.split("\t", 1)
-            rows.append((mangled, expected))
-    return rows
-
-
-ROWS = corpus()
+ROWS = load_corpus("go-real-world.txt")
 
 
 class TestRoundTrip:

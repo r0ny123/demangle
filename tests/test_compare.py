@@ -6,7 +6,6 @@ the reference's. A comparison that miscounted those would be worse than none, an
 nothing else exercises the script, so these check the arithmetic and the skipping.
 """
 
-import importlib.util
 import os
 import sysconfig
 import textwrap
@@ -14,12 +13,12 @@ from pathlib import Path
 
 import pytest
 
+from .conftest import load_script
+
 ROOT = Path(__file__).resolve().parent.parent
-spec = importlib.util.spec_from_file_location("compare", ROOT / "benchmarks" / "compare.py")
-if spec is None or spec.loader is None:
-    pytest.skip("benchmarks/compare.py is not part of this distribution", allow_module_level=True)
-compare = importlib.util.module_from_spec(spec)
-spec.loader.exec_module(compare)
+compare = load_script(
+    ROOT / "benchmarks" / "compare.py", "compare", skip="benchmarks/compare.py is not part of this distribution"
+)
 
 
 def corpus_file(tmp_path, text):

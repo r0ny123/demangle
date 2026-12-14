@@ -1,7 +1,9 @@
 """Shared fixtures and corpus loading."""
 
+import importlib.util
 import shutil
 import subprocess
+import sys
 from pathlib import Path
 
 import pytest
@@ -40,13 +42,25 @@ def corpus_files():
     return sorted(names)
 
 
+def load_script(path, name, *, skip=None, register=False):
+    """Import a script that is not on the package path, under `name`.
+
+    `skip` is the reason to skip when the file is absent (a wheel-only checkout);
+    `register` puts the module in `sys.modules` first, for code that looks itself up there.
+    """
+    if skip is not None and not Path(path).is_file():
+        pytest.skip(skip, allow_module_level=True)
+    spec = importlib.util.spec_from_file_location(name, path)
+    assert spec is not None and spec.loader is not None
+    module = importlib.util.module_from_spec(spec)
+    if register:
+        sys.modules[name] = module
+    spec.loader.exec_module(module)
+    return module
+
+
 def reference_available(tool):
     return shutil.which(tool) is not None
-
-
-def reference_demangle(tool, name):
-    result = subprocess.run([tool, name], capture_output=True, text=True)
-    return result.stdout.strip()
 
 
 def gnu_cxxfilt_available():
@@ -69,5 +83,3 @@ def gnu_cxxfilt_available():
 
 
 requires_gnu_cxxfilt = pytest.mark.skipif(not gnu_cxxfilt_available(), reason="GNU c++filt not installed")
-requires_llvm_cxxfilt = pytest.mark.skipif(not reference_available("llvm-cxxfilt"), reason="llvm-cxxfilt not installed")
-requires_llvm_undname = pytest.mark.skipif(not reference_available("llvm-undname"), reason="llvm-undname not installed")

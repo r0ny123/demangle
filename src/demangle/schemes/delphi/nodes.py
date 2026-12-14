@@ -8,53 +8,26 @@ survives splitting the spelling, because a length-prefixed type can itself hold 
 `%` template markup.
 """
 
-from ...core.ast import Node, rendered
+from ...core.ast import PartsNode
 
 __all__ = ["DelphiName", "Parameters", "Symbol", "build"]
 
 
-class _Delphi(Node):
-    __slots__ = ("parts",)
-
-    def __init__(self, parts):
-        self.parts = tuple(parts)
-        total = 0
-        for part in self.parts:
-            total += len(part) if isinstance(part, str) else part.size
-        self.size = total
-
-    def children(self):
-        return tuple(part for part in self.parts if isinstance(part, Node))
-
-    def render(self):
-        return "".join(part if isinstance(part, str) else part.render() for part in self.parts)
-
-    def spell(self, declarator="", style=None):
-        return rendered(self.render)
-
-    def build(self, builder):
-        return builder.raw(self.render())
-
-    @property
-    def text(self):
-        return self.render()
-
-
-class DelphiName(_Delphi):
+class DelphiName(PartsNode):
     """A unit, class, or routine name."""
 
     __slots__ = ()
     kind = "name"
 
 
-class Parameters(_Delphi):
+class Parameters(PartsNode):
     """The parameter list, as the mangling recorded it."""
 
     __slots__ = ()
     kind = "parameters"
 
 
-class Symbol(_Delphi):
+class Symbol(PartsNode):
     """A whole Delphi/C++Builder symbol.
 
     `delphi_kind` is what the mangling said this is -- `function`, `constructor`,

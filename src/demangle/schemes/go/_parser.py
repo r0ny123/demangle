@@ -39,6 +39,7 @@ So escapes decode everywhere outside double quotes, and nowhere inside them.
 
 from ...core.errors import LimitExceeded, NotMangledError, ParseError
 from ...core.limits import DEFAULT_LIMITS, has_control_character
+from ...core.plugin import check_input
 
 __all__ = [
     "GoSymbol",
@@ -237,10 +238,7 @@ def parse_go_symbol(symbol, limits=DEFAULT_LIMITS):
     `ParseError` for something Go-shaped this cannot read and `LimitExceeded` for a
     symbol past `limits.max_input`.
     """
-    if not symbol:
-        raise NotMangledError(symbol, "empty name")
-    if len(symbol) > limits.max_input:
-        raise LimitExceeded(symbol, "input length", limits.max_input)
+    check_input(symbol, limits)
 
     generated = ""
     body = symbol

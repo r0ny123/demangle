@@ -20,9 +20,10 @@ suite needs neither a Rust toolchain nor the reference binary to run.
 import argparse
 import os
 import shutil
-import subprocess
 import sys
 from pathlib import Path
+
+from generate_corpus import run, symbols_of
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parent
@@ -42,10 +43,6 @@ ARTEFACTS = ("obj", "bin")
 BOOTSTRAP = {**os.environ, "RUSTC_BOOTSTRAP": "1"}
 
 PREFIXES = ("_R", "__R", "_ZN", "__ZN")
-
-
-def run(command, **kwargs):
-    return subprocess.run(command, capture_output=True, text=True, **kwargs)
 
 
 def compile_source(source, scheme, optimisation, units, artefact, out_dir):
@@ -73,19 +70,6 @@ def compile_source(source, scheme, optimisation, units, artefact, out_dir):
         print(f"  {source.name} {scheme} -O{optimisation} cgu{units} {artefact}: {result.stderr.splitlines()[:1]}")
         return None
     return output
-
-
-def symbols_of(binary):
-    """Every symbol name in an object file or executable, mangled ones included."""
-    result = run(["nm", "--no-demangle", "-a", str(binary)])
-    if result.returncode != 0:
-        return set()
-    found = set()
-    for line in result.stdout.splitlines():
-        parts = line.split()
-        if parts:
-            found.add(parts[-1])
-    return found
 
 
 def reference_output(tool, names):

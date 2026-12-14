@@ -10,61 +10,33 @@ gets wrong -- a category name can hold a bracket in no runtime, but a selector h
 colons and spaces, and a block's parent is a whole method with brackets of its own.
 """
 
-from ...core.ast import Node, rendered
+from ...core.ast import PartsNode
 
 __all__ = ["Category", "ClassName", "Selector", "Symbol", "build"]
 
 
-class _Objc(Node):
-    __slots__ = ("parts",)
-
-    def __init__(self, parts):
-        self.parts = tuple(parts)
-        total = 0
-        for part in self.parts:
-            total += len(part) if isinstance(part, str) else part.size
-        self.size = total
-
-    def children(self):
-        return tuple(part for part in self.parts if isinstance(part, Node))
-
-    def render(self):
-        return "".join(part if isinstance(part, str) else part.render() for part in self.parts)
-
-    def spell(self, declarator="", style=None):
-        # `declarator` is a C++ notion; accepted to match `Node.spell`.
-        return rendered(self.render)
-
-    def build(self, builder):
-        return builder.raw(self.render())
-
-    @property
-    def text(self):
-        return self.render()
-
-
-class ClassName(_Objc):
+class ClassName(PartsNode):
     """The class, or the protocol, the symbol belongs to."""
 
     __slots__ = ()
     kind = "name"
 
 
-class Category(_Objc):
+class Category(PartsNode):
     """The category, when the symbol names one."""
 
     __slots__ = ()
     kind = "path"
 
 
-class Selector(_Objc):
+class Selector(PartsNode):
     """The selector, colons and all."""
 
     __slots__ = ()
     kind = "name"
 
 
-class Symbol(_Objc):
+class Symbol(PartsNode):
     """A whole Objective-C symbol.
 
     `objc_kind` is what the mangling said this is -- `instance method`, `class method`,

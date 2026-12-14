@@ -20,49 +20,33 @@ Two things are its own:
   encoding is the same one `_punycode.py` implements.
 """
 
+from ._demangler import (
+    _PARAM_BOX_TO_STACK,
+    _PARAM_BOX_TO_VALUE,
+    _PARAM_CLOSURE_PROP,
+    _PARAM_CONSTANT_PROP_FLOAT,
+    _PARAM_CONSTANT_PROP_FUNCTION,
+    _PARAM_CONSTANT_PROP_GLOBAL,
+    _PARAM_CONSTANT_PROP_INTEGER,
+    _PARAM_CONSTANT_PROP_STRING,
+    _PARAM_DEAD,
+    _PARAM_GUARANTEED_TO_OWNED,
+    _PARAM_IN_OUT_TO_OUT,
+    _PARAM_OWNED_TO_GUARANTEED,
+    _PARAM_SROA,
+    _VALUE_WITNESSES,
+    MANGLING_MODULE_CLANG_IMPORTER,
+    MANGLING_MODULE_OBJC,
+    STDLIB_NAME,
+    spell_operator,
+)
 from ._node import Node
 from ._punycode import PunycodeError
 from ._punycode import decode as punycode_decode
 
 __all__ = ["demangle_old_symbol", "read_old_symbol"]
 
-STDLIB_NAME = "Swift"
-MANGLING_MODULE_OBJC = "__C"
-
 MAX_DEPTH = 1024
-
-#: `demangleValueWitnessKind`, in the order `ValueWitnessMangling.def` declares them.
-_VALUE_WITNESSES = {
-    code: at
-    for at, code in enumerate(
-        [
-            "al",
-            "ca",
-            "ta",
-            "de",
-            "xx",
-            "XX",
-            "Xx",
-            "CP",
-            "Cp",
-            "cp",
-            "Tk",
-            "tk",
-            "pr",
-            "TK",
-            "Cc",
-            "Tt",
-            "tT",
-            "xs",
-            "xg",
-            "ug",
-            "up",
-            "ui",
-            "et",
-            "st",
-        ]
-    )
-}
 
 _TOP_LEVEL_ATTRIBUTES = {
     "To": "ObjCAttribute",
@@ -71,21 +55,6 @@ _TOP_LEVEL_ATTRIBUTES = {
     "Td": "DirectMethodReferenceAttribute",
     "TV": "VTableAttribute",
 }
-
-# Function-signature specialisation parameter kinds, as in the current mangling.
-_PARAM_CONSTANT_PROP_FUNCTION = 0
-_PARAM_CONSTANT_PROP_GLOBAL = 1
-_PARAM_CONSTANT_PROP_INTEGER = 2
-_PARAM_CONSTANT_PROP_FLOAT = 3
-_PARAM_CONSTANT_PROP_STRING = 4
-_PARAM_CLOSURE_PROP = 5
-_PARAM_BOX_TO_VALUE = 6
-_PARAM_BOX_TO_STACK = 7
-_PARAM_IN_OUT_TO_OUT = 8
-_PARAM_DEAD = 1 << 6
-_PARAM_OWNED_TO_GUARANTEED = 1 << 7
-_PARAM_SROA = 1 << 8
-_PARAM_GUARANTEED_TO_OWNED = 1 << 9
 
 
 class _Reader:
@@ -157,11 +126,6 @@ _STANDARD_SUBSTITUTIONS = {
     "S": ("Structure", "String"),
     "u": ("Structure", "UInt"),
 }
-
-MANGLING_MODULE_CLANG_IMPORTER = "__C_Synthesized"
-
-#: As in the current mangling's `_OPERATOR_CHARS`.
-_OPERATOR_CHARS = "& @/= >    <*!|+?%-~   ^ ."
 
 _NOMINAL_TYPES = {"V": "Structure", "O": "Enum", "C": "Class", "P": "Protocol"}
 
@@ -301,18 +265,10 @@ class OldDemangler:
                 return None
 
         if is_operator:
-            spelled = []
-            for char in identifier:
-                if ord(char) > 127:
-                    spelled.append(char)
-                    continue
-                if not ("a" <= char <= "z"):
-                    return None
-                mapped = _OPERATOR_CHARS[ord(char) - ord("a")]
-                if mapped == " ":
-                    return None
-                spelled.append(mapped)
-            identifier = "".join(spelled)
+            spelled = spell_operator(identifier)
+            if spelled is None:
+                return None
+            identifier = spelled
 
         return Node(kind, text=identifier)
 
