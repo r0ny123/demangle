@@ -11,61 +11,33 @@ does not add up, the whole spelling becomes one `name` part rather than a struct
 might not be true.
 """
 
-from ...core.ast import Node, rendered
+from ...core.ast import PartsNode
 
 __all__ = ["CodeWarriorName", "Parameters", "Symbol", "Type", "build"]
 
 
-class _CodeWarrior(Node):
-    __slots__ = ("parts",)
-
-    def __init__(self, parts):
-        self.parts = tuple(parts)
-        total = 0
-        for part in self.parts:
-            total += len(part) if isinstance(part, str) else part.size
-        self.size = total
-
-    def children(self):
-        return tuple(part for part in self.parts if isinstance(part, Node))
-
-    def render(self):
-        return "".join(part if isinstance(part, str) else part.render() for part in self.parts)
-
-    def spell(self, declarator="", style=None):
-        # Accepted to match `Node.spell` and ignored: the name is already a declaration.
-        return rendered(self.render)
-
-    def build(self, builder):
-        return builder.raw(self.render())
-
-    @property
-    def text(self):
-        return self.render()
-
-
-class CodeWarriorName(_CodeWarrior):
+class CodeWarriorName(PartsNode):
     """The entity's name with its scope: `rstl::basic_string<wchar_t>::mNull`."""
 
     __slots__ = ()
     kind = "name"
 
 
-class Type(_CodeWarrior):
+class Type(PartsNode):
     """One parameter type, spelled."""
 
     __slots__ = ()
     kind = "type"
 
 
-class Parameters(_CodeWarrior):
+class Parameters(PartsNode):
     """The argument list, with each type a `Type` inside it."""
 
     __slots__ = ()
     kind = "parameters"
 
 
-class Symbol(_CodeWarrior):
+class Symbol(PartsNode):
     """A whole CodeWarrior symbol."""
 
     __slots__ = ()

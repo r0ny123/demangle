@@ -10,7 +10,7 @@ none of which can be answered by splitting the raw name on `.`, because a packag
 may contain a dot of its own (written `%2e`) and a receiver may contain one too.
 """
 
-from ...core.ast import Node, rendered
+from ...core.ast import PartsNode
 
 __all__ = ["Generic", "GoName", "Package", "Receiver", "Symbol", "build", "render"]
 
@@ -20,50 +20,21 @@ def render(part):
     return part if isinstance(part, str) else part.render()
 
 
-class _Go(Node):
-    __slots__ = ("parts",)
-
-    def __init__(self, parts):
-        self.parts = tuple(parts)
-        total = 0
-        for part in self.parts:
-            total += len(part) if isinstance(part, str) else part.size
-        self.size = total
-
-    def children(self):
-        return tuple(part for part in self.parts if isinstance(part, Node))
-
-    def render(self):
-        return "".join(render(part) for part in self.parts)
-
-    def spell(self, declarator="", style=None):
-        # Go has no declarator position and styles only differ for C++; accepted to
-        # match `Node.spell`.
-        return rendered(self.render)
-
-    def build(self, builder):
-        return builder.raw(self.render())
-
-    @property
-    def text(self):
-        return self.render()
-
-
-class GoName(_Go):
+class GoName(PartsNode):
     """An identifier: a function, a method, a type."""
 
     __slots__ = ()
     kind = "name"
 
 
-class Package(_Go):
+class Package(PartsNode):
     """An import path, with its escapes already decoded."""
 
     __slots__ = ()
     kind = "path"
 
 
-class Receiver(_Go):
+class Receiver(PartsNode):
     """The type a method is defined on.
 
     `pointer` says whether it was written `(*T).M` or `T.M`, which is a real distinction:
@@ -78,7 +49,7 @@ class Receiver(_Go):
         self.pointer = pointer
 
 
-class Generic(_Go):
+class Generic(PartsNode):
     """A generic instantiation's arguments, `[go.shape.int]` or `[int]`.
 
     Kept as text rather than parsed further: the arguments are Go type syntax, which is a
@@ -94,7 +65,7 @@ class Generic(_Go):
         self.arguments = arguments
 
 
-class Symbol(_Go):
+class Symbol(PartsNode):
     """A whole Go symbol.
 
     `generated` is the linker's own prefix where there is one -- `go:` for an itab or a

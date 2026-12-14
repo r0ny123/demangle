@@ -15,40 +15,12 @@ the whole spelling is emitted as one `name` part rather than a structure that mi
 be true. `tests/test_gnuv2.py` pins how many of libiberty's own vectors take each path.
 """
 
-from ...core.ast import Node, rendered
+from ...core.ast import PartsNode
 
 __all__ = ["GnuV2Name", "Parameters", "Symbol", "Type", "build"]
 
 
-class _GnuV2(Node):
-    __slots__ = ("parts",)
-
-    def __init__(self, parts):
-        self.parts = tuple(parts)
-        total = 0
-        for part in self.parts:
-            total += len(part) if isinstance(part, str) else part.size
-        self.size = total
-
-    def children(self):
-        return tuple(part for part in self.parts if isinstance(part, Node))
-
-    def render(self):
-        return "".join(part if isinstance(part, str) else part.render() for part in self.parts)
-
-    def spell(self, declarator="", style=None):
-        # Accepted to match `Node.spell` and ignored: the name is already a declaration.
-        return rendered(self.render)
-
-    def build(self, builder):
-        return builder.raw(self.render())
-
-    @property
-    def text(self):
-        return self.render()
-
-
-class GnuV2Name(_GnuV2):
+class GnuV2Name(PartsNode):
     """The entity's name with its scope: `ivTSolver::AddAlignment`.
 
     Template arguments belong to the component they qualify, so they are inside this and
@@ -59,21 +31,21 @@ class GnuV2Name(_GnuV2):
     kind = "name"
 
 
-class Type(_GnuV2):
+class Type(PartsNode):
     """One parameter type, spelled."""
 
     __slots__ = ()
     kind = "type"
 
 
-class Parameters(_GnuV2):
+class Parameters(PartsNode):
     """The argument list, parentheses included, with each type a `Type` inside it."""
 
     __slots__ = ()
     kind = "parameters"
 
 
-class Symbol(_GnuV2):
+class Symbol(PartsNode):
     """A whole pre-Itanium C++ symbol."""
 
     __slots__ = ()

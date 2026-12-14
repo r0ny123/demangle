@@ -9,61 +9,33 @@ which survives splitting the spelling, because a parameter type can be a generic
 name holds a `$` and a `.`.
 """
 
-from ...core.ast import Node, rendered
+from ...core.ast import PartsNode
 
 __all__ = ["Parameters", "PascalName", "Symbol", "Unit", "build"]
 
 
-class _Pascal(Node):
-    __slots__ = ("parts",)
-
-    def __init__(self, parts):
-        self.parts = tuple(parts)
-        total = 0
-        for part in self.parts:
-            total += len(part) if isinstance(part, str) else part.size
-        self.size = total
-
-    def children(self):
-        return tuple(part for part in self.parts if isinstance(part, Node))
-
-    def render(self):
-        return "".join(part if isinstance(part, str) else part.render() for part in self.parts)
-
-    def spell(self, declarator="", style=None):
-        # `declarator` is a C++ notion; accepted to match `Node.spell`.
-        return rendered(self.render)
-
-    def build(self, builder):
-        return builder.raw(self.render())
-
-    @property
-    def text(self):
-        return self.render()
-
-
-class Unit(_Pascal):
+class Unit(PartsNode):
     """The unit, or the program, the symbol belongs to."""
 
     __slots__ = ()
     kind = "path"
 
 
-class PascalName(_Pascal):
+class PascalName(PartsNode):
     """A class, record or routine name."""
 
     __slots__ = ()
     kind = "name"
 
 
-class Parameters(_Pascal):
+class Parameters(PartsNode):
     """The parameter list, as the mangling recorded it."""
 
     __slots__ = ()
     kind = "parameters"
 
 
-class Symbol(_Pascal):
+class Symbol(PartsNode):
     """A whole Free Pascal symbol.
 
     `pascal_kind` is what the mangling said this is -- `routine`, or one of the nine

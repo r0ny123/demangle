@@ -19,7 +19,7 @@ ask any tree for its `name` or `template` nodes without knowing which language p
 it. `impl` and `namespace` are Rust's own: nothing in the C-family schemes means either.
 """
 
-from ...core.ast import Node, rendered
+from ...core.ast import PartsNode
 
 __all__ = [
     "Generics",
@@ -39,45 +39,7 @@ def render(part):
     return part if isinstance(part, str) else part.render()
 
 
-class _Rust(Node):
-    """A node whose spelling is the fragments it was built from, in order.
-
-    `build()` hands a foreign builder finished text. Re-emitting the shape through the
-    shared builder would spell Rust's `&mut T` as C++'s `T&`, and a demangler that
-    answers two different things for one symbol is worse than one that answers text.
-    Inspecting the tree is unaffected -- that is what the structure is for.
-    """
-
-    __slots__ = ("parts",)
-
-    def __init__(self, parts):
-        self.parts = tuple(parts)
-        total = 0
-        for part in self.parts:
-            total += len(part) if isinstance(part, str) else part.size
-        self.size = total
-
-    def children(self):
-        return tuple(p for p in self.parts if isinstance(p, Node))
-
-    def render(self):
-        return "".join(render(p) for p in self.parts)
-
-    def spell(self, declarator="", style=None):
-        # Rust has no declarator position and styles only differ for C++; accepted to
-        # match `Node.spell`.
-        return rendered(self.render)
-
-    def build(self, builder):
-        return builder.raw(self.render())
-
-    @property
-    def text(self):
-        """The rendered text, so a caller can read a node without spelling a whole tree."""
-        return self.render()
-
-
-class RustName(_Rust):
+class RustName(PartsNode):
     """A single identifier: a crate name, a module, a function, a field.
 
     Named `RustName` rather than `Name` because `core.ast.Name` already exists and means
@@ -89,14 +51,14 @@ class RustName(_Rust):
     kind = "name"
 
 
-class Path(_Rust):
+class Path(PartsNode):
     """A path: `std::collections::HashMap`, or a crate root on its own."""
 
     __slots__ = ()
     kind = "path"
 
 
-class Namespace(_Rust):
+class Namespace(PartsNode):
     """A compiler-generated path component: `{closure#0}`, `{shim:vtable#0}`.
 
     `tag` is the namespace letter from the mangling -- `C` for a closure, `S` for a
@@ -112,7 +74,7 @@ class Namespace(_Rust):
         self.disambiguator = disambiguator
 
 
-class Impl(_Rust):
+class Impl(PartsNode):
     """An inherent or trait impl: `<Foo>`, `<Foo as Bar>`.
 
     `trait` is the trait's subtree for a trait impl and None for an inherent one, so a
@@ -128,7 +90,7 @@ class Impl(_Rust):
         self.trait = trait
 
 
-class Generics(_Rust):
+class Generics(PartsNode):
     """A generic argument application, `Vec<u8>` or `Foo::<T>`.
 
     `base` is what is being applied to and `arguments` are the arguments themselves,
@@ -144,7 +106,7 @@ class Generics(_Rust):
         self.arguments = tuple(arguments)
 
 
-class Type(_Rust):
+class Type(PartsNode):
     """A type.
 
     `form` says which shape: `reference`, `pointer`, `array`, `slice`, `tuple`, `dyn`,
@@ -163,7 +125,7 @@ class Type(_Rust):
         self.form = form
 
 
-class Value(_Rust):
+class Value(PartsNode):
     """A const generic argument: an integer, a `bool`, a `char`, a structural const."""
 
     __slots__ = ("form",)
@@ -174,7 +136,7 @@ class Value(_Rust):
         self.form = form
 
 
-class Symbol(_Rust):
+class Symbol(PartsNode):
     """A whole Rust symbol.
 
     `hash` is the value of the legacy scheme's trailing `17h<16 hex>` component -- the

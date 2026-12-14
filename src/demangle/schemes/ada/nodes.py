@@ -11,47 +11,19 @@ entity carries a `.Finalize`. The `parts` here were separated while reading, so 
 the components the parser actually found.
 """
 
-from ...core.ast import Node, rendered
+from ...core.ast import PartsNode
 
 __all__ = ["Attribute", "Component", "Symbol", "build"]
 
 
-class _Ada(Node):
-    __slots__ = ("parts",)
-
-    def __init__(self, parts):
-        self.parts = tuple(parts)
-        total = 0
-        for part in self.parts:
-            total += len(part) if isinstance(part, str) else part.size
-        self.size = total
-
-    def children(self):
-        return tuple(part for part in self.parts if isinstance(part, Node))
-
-    def render(self):
-        return "".join(part if isinstance(part, str) else part.render() for part in self.parts)
-
-    def spell(self, declarator="", style=None):
-        # Ada symbols carry no signature; accepted to match `Node.spell`.
-        return rendered(self.render)
-
-    def build(self, builder):
-        return builder.raw(self.render())
-
-    @property
-    def text(self):
-        return self.render()
-
-
-class Component(_Ada):
+class Component(PartsNode):
     """One element of the path: a unit, a subprogram, or a quoted operator name."""
 
     __slots__ = ()
     kind = "component"
 
 
-class Attribute(_Ada):
+class Attribute(PartsNode):
     """What the entity is, where GNAT encoded that rather than leaving it implicit.
 
     `'Size`, `'Elab_Body`, `'Read`, `.Finalize`. Written by the compiler rather than the
@@ -63,7 +35,7 @@ class Attribute(_Ada):
     kind = "attribute"
 
 
-class Symbol(_Ada):
+class Symbol(PartsNode):
     """A whole GNAT symbol."""
 
     __slots__ = ()
