@@ -445,7 +445,6 @@ class ItaniumParser:
         "_trailing_empty_pack",
         "_try_template_args",
         "builder",
-        "limits",
         "options",
         "reader",
         "subs",
@@ -511,7 +510,6 @@ class ItaniumParser:
         self.builder = builder
         # Called on every type read; bound once.
         self._size = builder.size
-        self.limits = limits
         # Hot path: read once rather than through the frozen `limits` dataclass.
         self._max_depth = limits.max_depth
         self._max_output = limits.max_output
@@ -2531,10 +2529,6 @@ class ItaniumParser:
             return self.builder.raw(f"auto:{index + 1}")
         return self.builder.raw("auto")
 
-    def _symbolic_parameter(self, index):
-        """A template parameter spelled by name rather than by the argument bound to it."""
-        return self.builder.raw("T" + ("" if index == 0 else str(index - 1)))
-
     def decltype_(self):
         """`<decltype> ::= Dt <expression> E | DT <expression> E`"""
         reader = self.reader
@@ -4011,35 +4005,6 @@ class ItaniumParser:
             return self.simple_id()
         return self.unresolved_type()
 
-    def expression_name(self):
-        r"""A name appearing in an expression -- the callee of a call, most often.
-
-        Records nothing for the name itself. Section 5.1.10 excludes "function and
-        operator names other than extern "C" functions" from the candidate set, and
-        adds that "we do not substitute for expressions, though names appearing in them
-        might be substituted": a name in an expression may *refer* to an existing entry,
-        but it does not create one.
-
-        Template arguments applied to it still record their own types, which is how
-        `_ZSt12construct_atIcJRKcEE...cl7declvalIT0_EE...` reaches `S4_` -- that entry is
-        the `T0_` inside `declval`'s argument list, not `declval` itself.
-        """
-        reader = self.reader
-        builder = self.builder
-        if reader.peek() in DIGITS:
-            text = self.source_name()
-            if reader.peek() == "I":
-                arguments = self.template_arguments()
-                rendered = ", ".join([builder.spell(argument) for argument in arguments])
-                return text + self._angled(rendered)
-            return text
-        # `on <operator-name>` and `dn <destructor-name>`: a callee named by the
-        # operator it is, as in an unresolved `a + b` in `decltype`
-        # (`_Z1fI1AEDTclonplfp_fp_EET_`); not the builtin codes `o` and `n`.
-        if reader.peek2() in ("on", "dn"):
-            return self.base_unresolved_name()
-        return builder.spell(self.type_())
-
     def initialiser(self):
         """A parenthesised initialiser list.
 
@@ -4277,8 +4242,8 @@ class ItaniumParser:
             return builder.expression("paren", ["(", expanded, ")"])
         return builder.expression("paren", ["(", expanded, "...)"])
 
-    def _commas(self, items, separator=", "):
-        """`items` interleaved with `separator`, dropping any that spell nothing.
+    def _commas(self, items):
+        """`items` interleaved with `", "`, dropping any that spell nothing.
 
         An expansion over a pack with no members spells nothing, and the comma that
         would have preceded it must not print either: `f(a, xs...)` over an empty `xs`
@@ -4305,7 +4270,7 @@ class ItaniumParser:
                 if builder.members(item) is not None and not builder.spell(item):
                     continue
             if parts:
-                parts.append(separator)
+                parts.append(", ")
             parts.append(item)
         return parts
 

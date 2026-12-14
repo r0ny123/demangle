@@ -216,11 +216,6 @@ def notify_on_change(callback: Callable[[], object]) -> None:
     _on_change.append(callback)
 
 
-def _registered_table():
-    """The built table, for `is_registered` and for tests. Builds it if it is not yet."""
-    return _table()
-
-
 def _table():
     """The style table, built on first use."""
     global _STYLES

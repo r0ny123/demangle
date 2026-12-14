@@ -611,7 +611,7 @@ class TestLazyBuiltIns:
     def test_the_registry_describes_each_scheme_as_the_scheme_does(self):
         import importlib
 
-        for name, module, *declared in (entry for entry in registry._BUILTIN_MODULES if len(entry) > 2):
+        for name, module, *declared in registry._BUILTIN_MODULES:
             scheme = importlib.import_module(module)
             plugin = scheme.PLUGIN
             actual = [
