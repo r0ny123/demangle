@@ -28,6 +28,11 @@ the reference demanglers, and a **Performance** section.
   once, and a file whose symbol tables or names add up to more than twice its size is
   refused as `MalformedImage`, which is a `DemanglingError` now as well as a
   `ValueError`.
+- **Three exported readers no longer leak an exception that is not theirs.** D's
+  `parse_d_symbol` let a `RecursionError` out of deeply nested template instances, Go's
+  `escape_path` a `UnicodeEncodeError` on a lone surrogate, and Swift's `scan` a
+  `ValueError` on a blob cut off inside a symbolic reference. The first two raise a
+  `DemanglingError` now, and `scan` stops there as `end_of_name` does.
 - **Swift reads `@once` on non-escaping functions and autoclosures, and value
   conversion thunks.** Upstream moved the `O`/`Oo` marker onto the function type, so
   `$syyXEO` is `@once () -> ()` now, and added `TTv` for value conversion thunks; both

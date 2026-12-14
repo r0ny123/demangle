@@ -1342,7 +1342,12 @@ def parse_d_symbol(
 ):
     """Parse `symbol`, returning a `DSymbol`, or raise `DemangleFailure`."""
     parser = _Parser(symbol, max_substitutions, max_output, max_depth)
-    text = parser.parse()
+    try:
+        text = parser.parse()
+    except RecursionError as error:
+        # Template instances and value literals nest without going through `type_`, so
+        # a name can run out of stack before `max_depth` is looked at.
+        raise _TooDeep from error
     if parser.reader.pos != parser.reader.end:
         raise DemangleFailure("unconsumed input")
     components = parser.components

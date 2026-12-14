@@ -100,6 +100,12 @@ class TestTheEncoding:
         assert [(r.kind, r.offset) for r in padded] == [(r.kind, r.offset) for r in bare]
         assert padded[0].at == bare[0].at + 1
 
+    def test_a_scan_stops_at_a_reference_cut_short(self):
+        """As `end_of_name` does: the bytes are not a reference, and `scan` is exported,
+        so `read`'s `ValueError` is not its to raise."""
+        assert scan(b"\x01\x17\x02") == ()
+        assert [r.offset for r in scan(b"a\x01\x17\x02\x00\x00b\x02\x00")] == [0x217]
+
 
 class TestFindingWhereANameEnds:
     """The reason this module exists at all, for anyone reading a metadata section."""

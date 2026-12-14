@@ -1190,8 +1190,13 @@ class TestClassFieldCacheOwnership:
         ("d", "parse_d_symbol", "!"),
         # A digit run too long for `int()` once leaked a `ValueError`.
         ("d", "parse_d_symbol", "_D1a__T1fS" + "1" * 5000 + "3fooZv"),
+        # Template instances nest without counting towards `max_depth`, and this is deep
+        # enough to run PyPy out of stack too: it reads 600 levels.
+        ("d", "parse_d_symbol", "_D" + "__T" * 8000 + "1a" + "Z" * 8000 + "v"),
         ("delphi", "parse_delphi_symbol", "!"),
         ("gnuv2", "demangle_gnuv2", "!"),
+        # A lone surrogate has no UTF-8 bytes to escape.
+        ("go", "escape_path", "\ud800"),
         ("jni", "descriptor_types", "!"),
         ("jni", "parse_jni_symbol", "Java_C_m__Q"),
         ("nim", "parse_nim_symbol", "!"),

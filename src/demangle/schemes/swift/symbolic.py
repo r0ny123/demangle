@@ -147,6 +147,9 @@ def scan(data):
     while pos < length:
         byte = data[pos]
         if byte in INTRODUCERS:
+            if pos + 1 + OFFSET_WIDTH > length:
+                # Truncated, as in `end_of_name`: not a reference, and nothing follows it.
+                break
             reference, pos = read(data, pos)
             found.append(reference)
         else:
