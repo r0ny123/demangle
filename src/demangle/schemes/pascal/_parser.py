@@ -33,7 +33,8 @@ import contextlib
 import re
 
 from ...core.cache import Handoff
-from ...core.errors import ReadError
+from ...core.errors import LimitExceeded, ReadError
+from ...core.limits import DEFAULT_LIMITS
 
 __all__ = ["FIRST_CHARACTERS", "DemangleFailure", "PascalSymbol", "detect", "parse_pascal_symbol"]
 
@@ -290,7 +291,7 @@ def _parse_wrapper(raw, unit, suffix, indirect):
     # another would recurse once per level of a crafted name.
     if nested is None or nested.group(1) != "WRPR":
         with contextlib.suppress(DemangleFailure):
-            implementation = parse_pascal_symbol(rest).text
+            implementation = _read(rest).text
     tail = " (name truncated by the compiler)" if truncated else ""
     text = f"interface wrapper for {unit}.{owner}.{interface} #{index}: {implementation}{tail}"
     if indirect:
@@ -308,8 +309,17 @@ def _parse_wrapper(raw, unit, suffix, indirect):
     )
 
 
-def parse_pascal_symbol(name):
-    """Parse `name`, returning a `PascalSymbol`, or raise `DemangleFailure`."""
+def parse_pascal_symbol(name, limits=DEFAULT_LIMITS):
+    """Parse `name`, returning a `PascalSymbol`, or raise `DemangleFailure`.
+
+    Raises `LimitExceeded` for a name past `limits.max_input`.
+    """
+    if len(name) > limits.max_input:
+        raise LimitExceeded(name, "input length", limits.max_input)
+    return _read(name)
+
+
+def _read(name):
     found = _LABEL.match(name)
     if found is not None:
         unit, label = found.groups()
@@ -421,6 +431,10 @@ def detect(name):
     input.
     """
     if not name or name[0] not in FIRST_CHARACTERS or "$" not in name:
+        return False
+    if len(name) > DEFAULT_LIMITS.max_input:
+        # Not read: detection does not know the caller's bound, and a `$` is too little
+        # to claim a name on.
         return False
     try:
         symbol = parse_pascal_symbol(name)

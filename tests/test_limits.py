@@ -118,6 +118,8 @@ HOSTILE_NAMES = [
     ("objc method past max_input", "_c" + "_" * 1000000 + "a" + "1__" * 64 + "b_"),
     ("jni method past max_input", "Java_C_" + "a__" * 4000000),
     ("nim routine past max_input", "eq" + "\u00e9" * 2000000 + "eq___mod_1"),
+    # Free Pascal detection is the whole parse too.
+    ("pascal name past max_input", "U_$$_F" + "$a" * 2000000),
     ("objc apple method past max_input", "-[A " + ":" * 10000000 + "]"),
     # Rust v0 bound lifetimes: the count is a base-62 field, so each further
     # character multiplies the printer's work sixty-two-fold.
@@ -255,6 +257,7 @@ MEMORY_HUNGRY = {
     "gnuv2 squangled names",
     "msvc repeated vftable base",
     "objc apple method past max_input",
+    "pascal name past max_input",
     "swift repeated substitutions",
     "swift word table",
 }
@@ -344,6 +347,7 @@ def test_a_c1_byte_that_is_not_utf8_does_not_reach_the_output():
         ("go", "parse_go_symbol", "go:" + '"' * 70000),
         ("go", "unescape_path", "%41" * 30000),
         ("jni", "parse_jni_symbol", "Java_x" + "_" * 70000 + "a__I"),
+        ("pascal", "parse_pascal_symbol", "U_$$_F" + "$a" * 40000),
     ],
 )
 def test_a_schemes_own_reader_keeps_to_max_input(scheme, reader, mangled):
