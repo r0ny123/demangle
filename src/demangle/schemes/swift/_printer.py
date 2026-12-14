@@ -22,7 +22,26 @@ toolchain's is not useful, and every one of them changes the answer.
 """
 
 from ...core.limits import DEFAULT_LIMITS
-from ._demangler import _VALUE_WITNESS_NAMES, EXECUTION_SEMANTICS, STDLIB_NAME, read_symbol
+from ._demangler import (
+    _PARAM_BOX_TO_STACK,
+    _PARAM_BOX_TO_VALUE,
+    _PARAM_CLOSURE_PROP,
+    _PARAM_CLOSURE_PROP_PREVIOUS_ARG,
+    _PARAM_CONSTANT_PROP_FLOAT,
+    _PARAM_CONSTANT_PROP_FUNCTION,
+    _PARAM_CONSTANT_PROP_GLOBAL,
+    _PARAM_CONSTANT_PROP_INTEGER,
+    _PARAM_CONSTANT_PROP_KEY_PATH,
+    _PARAM_CONSTANT_PROP_STRING,
+    _PARAM_CONSTANT_PROP_STRUCT,
+    _PARAM_DIFFERENTIABLE_FUNCTION_PROP,
+    _PARAM_ESCAPING_CLOSURE_PROP,
+    _PARAM_IN_OUT_TO_OUT,
+    _VALUE_WITNESS_NAMES,
+    EXECUTION_SEMANTICS,
+    STDLIB_NAME,
+    read_symbol,
+)
 from ._old_demangler import read_old_symbol
 from .options import DEFAULT_OPTIONS, SwiftOptions
 
@@ -126,22 +145,6 @@ _AUTO_DIFF_KINDS = {
     ord("d"): "differential",
     ord("p"): "pullback",
 }
-
-# Function-signature specialisation parameter kinds, as in `_demangler`.
-_PARAM_CONSTANT_PROP_FUNCTION = 0
-_PARAM_CONSTANT_PROP_GLOBAL = 1
-_PARAM_CONSTANT_PROP_INTEGER = 2
-_PARAM_CONSTANT_PROP_FLOAT = 3
-_PARAM_CONSTANT_PROP_STRING = 4
-_PARAM_CLOSURE_PROP = 5
-_PARAM_BOX_TO_VALUE = 6
-_PARAM_BOX_TO_STACK = 7
-_PARAM_IN_OUT_TO_OUT = 8
-_PARAM_CONSTANT_PROP_KEY_PATH = 9
-_PARAM_CONSTANT_PROP_STRUCT = 10
-_PARAM_CLOSURE_PROP_PREVIOUS_ARG = 11
-_PARAM_ESCAPING_CLOSURE_PROP = 12
-_PARAM_DIFFERENTIABLE_FUNCTION_PROP = 13
 
 
 class OutputTooLong(Exception):
@@ -1334,7 +1337,6 @@ def _simple(kind, spell):
 
     def run(self, node, depth, as_prefix_context):
         spell(self, node, depth)
-        return None
 
     _HANDLERS[kind] = run
 
@@ -1386,13 +1388,11 @@ def _print_module(self, node, depth, as_prefix_context):
     # (not even "") turns `Monads.Either` into `Either`.
     if self.options.display_module_names:
         self.write(node.text)
-    return None
 
 
 @_handler("Identifier")
 def _print_identifier(self, node, depth, as_prefix_context):
     self.write(node.text)
-    return None
 
 
 _simple("ClangType", lambda self, node, depth: self.write(node.text))
@@ -1436,7 +1436,6 @@ _simple(
 def _print_suffix(self, node, depth, as_prefix_context):
     if self.options.display_unmangled_suffix:
         self.write(" with unmangled suffix " + _quoted(node.text))
-    return None
 
 
 @_handler("AnonymousContext")
@@ -1451,7 +1450,6 @@ def _print_anonymous_context(self, node, depth, as_prefix_context):
         self.write("<")
         self.print(node.children[2], depth + 1)
         self.write(">")
-    return None
 
 
 @_handler("Extension")
@@ -1463,7 +1461,6 @@ def _print_extension(self, node, depth, as_prefix_context):
     self.print(node.children[1], depth + 1)
     if len(node.children) == 3:
         self.print(node.children[2], depth + 1)
-    return None
 
 
 @_handler("Macro")
@@ -1546,14 +1543,12 @@ def _print_type_mangling(self, node, depth, as_prefix_context):
         self.print_function_type(node.children[0], node.children[1].children[0], depth)
     else:
         self.print(node.children[0], depth + 1)
-    return None
 
 
 @_handler("LocalDeclName")
 def _print_local_decl_name(self, node, depth, as_prefix_context):
     self.print(node.children[1], depth + 1)
     self.write(f" #{node.children[0].index + 1}")
-    return None
 
 
 @_handler("PrivateDeclName")
@@ -1567,14 +1562,12 @@ def _print_private_decl_name(self, node, depth, as_prefix_context):
             self.write(f" in {node.children[0].text})")
     elif show:
         self.write(f"(in {node.children[0].text})")
-    return None
 
 
 @_handler("RelatedEntityDeclName")
 def _print_related_entity(self, node, depth, as_prefix_context):
     self.write(f"related decl '{node.children[0].text}' for ")
     self.print(node.children[1], depth + 1)
-    return None
 
 
 for _kind in (
@@ -1623,7 +1616,6 @@ def _print_tuple(self, node, depth, as_prefix_context):
     self.write("(")
     self.print_children(node, depth, ", ")
     self.write(")")
-    return None
 
 
 @_handler("TupleElement")
@@ -1637,7 +1629,6 @@ def _print_tuple_element(self, node, depth, as_prefix_context):
     self.print(found, depth + 1)
     if _child_of_kind(node, "VariadicMarker") is not None:
         self.write("...")
-    return None
 
 
 @_handler("Pack")
@@ -1645,7 +1636,6 @@ def _print_pack(self, node, depth, as_prefix_context):
     self.write("Pack{")
     self.print_children(node, depth, ", ")
     self.write("}")
-    return None
 
 
 for _kind, _mark in (("SILPackDirect", "@direct"), ("SILPackIndirect", "@indirect")):
@@ -1654,7 +1644,6 @@ for _kind, _mark in (("SILPackDirect", "@direct"), ("SILPackIndirect", "@indirec
         self.write(f"{_m} Pack{{")
         self.print_children(node, depth, ", ")
         self.write("}")
-        return None
 
     _HANDLERS[_kind] = _print_sil_pack
 
@@ -1663,14 +1652,12 @@ for _kind, _mark in (("SILPackDirect", "@direct"), ("SILPackIndirect", "@indirec
 def _print_pack_expansion(self, node, depth, as_prefix_context):
     self.write("repeat ")
     self.print(node.children[0], depth + 1)
-    return None
 
 
 @_handler("PackElement")
 def _print_pack_element(self, node, depth, as_prefix_context):
     self.write(f"/* level: {node.children[1].index} */ each ")
     self.print(node.children[0], depth + 1)
-    return None
 
 
 @_handler("ReturnType")
@@ -1680,7 +1667,6 @@ def _print_return_type(self, node, depth, as_prefix_context):
         self.write(node.text)
     else:
         self.print_children(node, depth)
-    return None
 
 
 @_handler("RetroactiveConformance")
@@ -1690,7 +1676,6 @@ def _print_retroactive_conformance(self, node, depth, as_prefix_context):
     self.write("retroactive @ ")
     self.print(node.children[0], depth + 1)
     self.print(node.children[1], depth + 1)
-    return None
 
 
 @_handler("GenericSpecializationParam")
@@ -1699,7 +1684,6 @@ def _print_generic_specialization_param(self, node, depth, as_prefix_context):
     for at in range(1, len(node.children)):
         self.write(" with " if at == 1 else " and ")
         self.print(node.children[at], depth + 1)
-    return None
 
 
 @_handler("FunctionSignatureSpecializationParamPayload")
@@ -1713,7 +1697,6 @@ def _print_param_payload(self, node, depth, as_prefix_context):
         self.write(str(node.index))
         return None
     self.write(_spell_payload(self, node.text))
-    return None
 
 
 @_handler("FunctionSignatureSpecializationParamKind")
@@ -1739,7 +1722,6 @@ def _print_param_kind(self, node, depth, as_prefix_context):
     if printed:
         return None
     self.write(_PARAM_KIND_NAMES[raw])
-    return None
 
 
 _PARAM_KIND_NAMES = {
@@ -1770,7 +1752,6 @@ for _kind, _lead in (
         self.print(node.children[0], depth + 1)
         self.write(" and conformance ")
         self.print(node.children[1], depth + 1)
-        return None
 
     _HANDLERS[_kind] = _print_lazy_witness_table
 
@@ -1788,7 +1769,6 @@ def _print_conformance_list(self, node, depth):
 def _print_pack_protocol_conformance(self, node, depth, as_prefix_context):
     self.write("pack protocol conformance ")
     self.print_children(node, depth)
-    return None
 
 
 @_handler("DependentProtocolConformanceOpaque")
@@ -1797,7 +1777,6 @@ def _print_dependent_protocol_conformance_opaque(self, node, depth, as_prefix_co
     self.print(node.children[0], depth + 1)
     self.write(" of ")
     self.print(node.children[1], depth + 1)
-    return None
 
 
 @_handler("MacroExpansionLoc")
@@ -1808,7 +1787,6 @@ def _print_macro_expansion_loc(self, node, depth, as_prefix_context):
             break
         self.write(lead)
         self.print(node.children[at], depth + 1)
-    return None
 
 
 @_handler("VTableThunk")
@@ -1817,7 +1795,6 @@ def _print_vtable_thunk(self, node, depth, as_prefix_context):
     self.print(node.children[1], depth + 1)
     self.write(" dispatching to ")
     self.print(node.children[0], depth + 1)
-    return None
 
 
 @_handler("ProtocolWitness")
@@ -1826,7 +1803,6 @@ def _print_protocol_witness(self, node, depth, as_prefix_context):
     self.print(node.children[1], depth + 1)
     self.write(" in conformance ")
     self.print(node.children[0], depth + 1)
-    return None
 
 
 for _kind, _lead in (
@@ -1839,7 +1815,6 @@ for _kind, _lead in (
         if node.children:
             self.write(" for ")
             self.print_children(node, depth)
-        return None
 
     _HANDLERS[_kind] = _print_partial_apply
 
@@ -1861,7 +1836,6 @@ for _kind, _lead in (
             if child.kind == "IsSerialized":
                 self.write(", ")
             self.print(child, depth + 1)
-        return None
 
     _HANDLERS[_kind] = _print_key_path_accessor
 
@@ -1882,7 +1856,6 @@ for _kind, _word in (("KeyPathEqualsThunkHelper", "equality"), ("KeyPathHashThun
                 self.write(", ")
             self.print(node.children[at], depth + 1)
         self.write(")")
-        return None
 
     _HANDLERS[_kind] = _print_key_path_index
 
@@ -1892,14 +1865,12 @@ def _print_field_offset(self, node, depth, as_prefix_context):
     self.print(node.children[0], depth + 1)
     self.write("field offset for ")
     self.print(node.children[1], depth + 1, False)
-    return None
 
 
 @_handler("EnumCase")
 def _print_enum_case(self, node, depth, as_prefix_context):
     self.write("enum case for ")
     self.print(node.children[0], depth + 1, False)
-    return None
 
 
 for _kind, _lead in (
@@ -1923,7 +1894,6 @@ for _kind, _lead in (
         self.print(node.children[at + 1], depth + 1)
         self.write(" to ")
         self.print(node.children[at], depth + 1)
-        return None
 
     _HANDLERS[_kind] = _print_reabstraction_thunk
 
@@ -1933,7 +1903,6 @@ def _print_thunk_with_global_actor(self, node, depth, as_prefix_context):
     self.print(node.children[0], depth + 1)
     self.write(" with global actor constraint ")
     self.print(node.children[1], depth + 1)
-    return None
 
 
 @_handler("ReabstractionThunkHelperWithSelf")
@@ -1950,7 +1919,6 @@ def _print_thunk_with_self(self, node, depth, as_prefix_context):
     self.print(node.children[at + 1], depth + 1)
     self.write(" self ")
     self.print(node.children[at], depth + 1)
-    return None
 
 
 for _kind, _lead in (("AutoDiffFunction", ""), ("AutoDiffDerivativeVTableThunk", "vtable thunk for ")):
@@ -1980,7 +1948,6 @@ for _kind, _lead in (("AutoDiffFunction", ""), ("AutoDiffDerivativeVTableThunk",
         if signature is not None and self.options.display_where_clauses:
             self.write(" with ")
             self.print(signature, depth + 1)
-        return None
 
     _HANDLERS[_kind] = _print_auto_diff_function
 
@@ -2010,7 +1977,6 @@ def _print_auto_diff_self_reordering(self, node, depth, as_prefix_context):
     self.print(from_type, depth + 1)
     self.write(" to ")
     self.print(to_type, depth + 1)
-    return None
 
 
 @_handler("AutoDiffSubsetParametersThunk")
@@ -2056,7 +2022,6 @@ def _print_auto_diff_subset(self, node, depth, as_prefix_context):
     if at > 0:
         self.write(" of type ")
         self.print(node.children[at], depth + 1)
-    return None
 
 
 _simple("AutoDiffFunctionKind", lambda self, node, depth: self.write(_AUTO_DIFF_KINDS[node.index]))
@@ -2082,7 +2047,6 @@ def _print_differentiability_witness(self, node, depth, as_prefix_context):
     if at < len(node.children):
         self.write(" with ")
         self.print(node.children[at], depth + 1)
-    return None
 
 
 _DIFFERENTIABILITY_WITNESS_KINDS = {
@@ -2105,7 +2069,6 @@ def _print_index_subset(self, node, depth, as_prefix_context):
         self.write(str(at))
         printed = True
     self.write("}")
-    return None
 
 
 @_handler("AssociatedConformanceDescriptor")
@@ -2125,7 +2088,6 @@ def _associated_conformance(self, node, depth, lead):
     self.print(node.children[1], depth + 1)
     self.write(": ")
     self.print(node.children[2], depth + 1)
-    return None
 
 
 @_handler("AssociatedTypeMetadataAccessor")
@@ -2134,7 +2096,6 @@ def _print_associated_type_metadata_accessor(self, node, depth, as_prefix_contex
     self.print(node.children[1], depth + 1)
     self.write(" in ")
     self.print(node.children[0], depth + 1)
-    return None
 
 
 @_handler("BaseConformanceDescriptor")
@@ -2143,7 +2104,6 @@ def _print_base_conformance_descriptor(self, node, depth, as_prefix_context):
     self.print(node.children[0], depth + 1)
     self.write(": ")
     self.print(node.children[1], depth + 1)
-    return None
 
 
 @_handler("AssociatedTypeWitnessTableAccessor")
@@ -2154,7 +2114,6 @@ def _print_associated_type_witness_table(self, node, depth, as_prefix_context):
     self.print(node.children[2], depth + 1)
     self.write(" in ")
     self.print(node.children[0], depth + 1)
-    return None
 
 
 @_handler("BaseWitnessTableAccessor")
@@ -2163,7 +2122,6 @@ def _print_base_witness_table_accessor(self, node, depth, as_prefix_context):
     self.print(node.children[1], depth + 1)
     self.write(" in ")
     self.print(node.children[0], depth + 1)
-    return None
 
 
 @_handler("ValueWitness")
@@ -2171,7 +2129,6 @@ def _print_value_witness(self, node, depth, as_prefix_context):
     self.write(_VALUE_WITNESS_SPELLINGS[node.children[0].index])
     self.write(" value witness for " if self.options.shorten_value_witness else " for ")
     self.print(node.children[1], depth + 1)
-    return None
 
 
 @_handler("Metatype")
@@ -2184,7 +2141,6 @@ def _print_metatype(self, node, depth, as_prefix_context):
     found = node.children[at].children[0]
     self.print_with_parens(found, depth)
     self.write(".Protocol" if found.kind in _EXISTENTIAL_TYPES else ".Type")
-    return None
 
 
 @_handler("ExistentialMetatype")
@@ -2196,7 +2152,6 @@ def _print_existential_metatype(self, node, depth, as_prefix_context):
         at = 1
     self.print(node.children[at], depth + 1)
     self.write(".Type")
-    return None
 
 
 @_handler("ConstrainedExistential")
@@ -2206,14 +2161,12 @@ def _print_constrained_existential(self, node, depth, as_prefix_context):
     self.write("<")
     self.print(node.children[1], depth + 1)
     self.write(">")
-    return None
 
 
 @_handler("AssociatedTypeRef")
 def _print_associated_type_ref(self, node, depth, as_prefix_context):
     self.print(node.children[0], depth + 1)
     self.write("." + node.children[1].text)
-    return None
 
 
 @_handler("ProtocolList")
@@ -2225,7 +2178,6 @@ def _print_protocol_list(self, node, depth, as_prefix_context):
         self.write("Any")
     else:
         self.print_children(types, depth, " & ")
-    return None
 
 
 @_handler("ProtocolListWithClass")
@@ -2238,7 +2190,6 @@ def _print_protocol_list_with_class(self, node, depth, as_prefix_context):
     if not protocols.children:
         return None
     self.print_children(protocols.children[0], depth, " & ")
-    return None
 
 
 @_handler("ProtocolListWithAnyObject")
@@ -2253,7 +2204,6 @@ def _print_protocol_list_with_any_object(self, node, depth, as_prefix_context):
         self.print_children(types, depth, " & ")
         self.write(" & ")
     self.write(f"{STDLIB_NAME}.AnyObject")
-    return None
 
 
 @_handler("ProtocolConformance")
@@ -2272,14 +2222,12 @@ def _print_protocol_conformance(self, node, depth, as_prefix_context):
             self.print(node.children[1], depth + 1)
             self.write(" in ")
             self.print(node.children[2], depth + 1)
-    return None
 
 
 @_handler("ImplDifferentiabilityKind")
 def _print_impl_differentiability(self, node, depth, as_prefix_context):
     self.write("@differentiable")
     self.write(_IMPL_DIFFERENTIABILITY.get(node.index, ""))
-    return None
 
 
 _IMPL_DIFFERENTIABILITY = {ord("l"): "(_linear)", ord("f"): "(_forward)", ord("r"): "(reverse)"}
@@ -2293,14 +2241,12 @@ def _print_impl_parameter_differentiability(self, node, depth, as_prefix_context
     """A marker on one lowered parameter. Empty text is the default and prints nothing."""
     if node.text:
         self.write(node.text + " ")
-    return None
 
 
 @_handler("ImplCoroutineKind")
 def _print_impl_coroutine_kind(self, node, depth, as_prefix_context):
     if node.text:
         self.write("@" + node.text)
-    return None
 
 
 @_handler("ImplFunctionConvention")
@@ -2312,7 +2258,6 @@ def _print_impl_function_convention(self, node, depth, as_prefix_context):
         self.print(node.children[1], depth + 1)
         self.write('"')
     self.write(")")
-    return None
 
 
 for _kind, _lead in (("ImplErrorResult", "@error "), ("ImplYield", "@yields ")):
@@ -2320,7 +2265,6 @@ for _kind, _lead in (("ImplErrorResult", "@error "), ("ImplYield", "@yields ")):
     def _print_impl_result(self, node, depth, as_prefix_context, _l=_lead):
         self.write(_l)
         self.print_children(node, depth, " ")
-        return None
 
     _HANDLERS[_kind] = _print_impl_result
 
@@ -2337,7 +2281,6 @@ for _kind in ("ImplParameter", "ImplResult"):
             for child in node.children[1:-1]:
                 self.print(child, depth + 1)
         self.print(node.children[-1], depth + 1)
-        return None
 
     _HANDLERS[_kind] = _print_impl_parameter
 
@@ -2347,7 +2290,6 @@ def _print_impl_invocation_substitutions(self, node, depth, as_prefix_context):
     self.write("for <")
     self.print_children(node.children[0], depth, ", ")
     self.write(">")
-    return None
 
 
 @_handler("ImplPatternSubstitutions")
@@ -2357,7 +2299,6 @@ def _print_impl_pattern_substitutions(self, node, depth, as_prefix_context):
     self.write(" for <")
     self.print_children(node.children[1], depth, ", ")
     self.write(">")
-    return None
 
 
 @_handler("DependentGenericConformanceRequirement")
@@ -2365,7 +2306,6 @@ def _print_conformance_requirement(self, node, depth, as_prefix_context):
     self.print(node.children[0], depth + 1)
     self.write(": ")
     self.print(node.children[1], depth + 1)
-    return None
 
 
 @_handler("DependentGenericLayoutRequirement")
@@ -2380,7 +2320,6 @@ def _print_layout_requirement(self, node, depth, as_prefix_context):
             self.write(", ")
             self.print(node.children[3], depth + 1)
         self.write(")")
-    return None
 
 
 @_handler("DependentGenericSameTypeRequirement")
@@ -2388,7 +2327,6 @@ def _print_same_type_requirement(self, node, depth, as_prefix_context):
     self.print(node.children[0], depth + 1)
     self.write(" == ")
     self.print(node.children[1], depth + 1)
-    return None
 
 
 @_handler("DependentGenericSameShapeRequirement")
@@ -2397,13 +2335,11 @@ def _print_same_shape_requirement(self, node, depth, as_prefix_context):
     self.write(".shape == ")
     self.print(node.children[1], depth + 1)
     self.write(".shape")
-    return None
 
 
 @_handler("DependentGenericParamType")
 def _print_generic_param_type(self, node, depth, as_prefix_context):
     self.write(generic_parameter_name(node.children[0].index, node.children[1].index))
-    return None
 
 
 @_handler("DependentGenericType")
@@ -2412,7 +2348,6 @@ def _print_dependent_generic_type(self, node, depth, as_prefix_context):
     if _needs_space_before_type(node.children[1]):
         self.write(" ")
     self.print(node.children[1], depth + 1)
-    return None
 
 
 @_handler("DependentMemberType")
@@ -2420,7 +2355,6 @@ def _print_dependent_member_type(self, node, depth, as_prefix_context):
     self.print(node.children[0], depth + 1)
     self.write(".")
     self.print(node.children[1], depth + 1)
-    return None
 
 
 @_handler("DependentAssociatedTypeRef")
@@ -2429,7 +2363,6 @@ def _print_dependent_associated_type_ref(self, node, depth, as_prefix_context):
         self.print(node.children[1], depth + 1)
         self.write(".")
     self.print(node.children[0], depth + 1)
-    return None
 
 
 @_handler("DifferentiableFunctionType")
@@ -2437,7 +2370,6 @@ def _print_differentiable_function_type(self, node, depth, as_prefix_context):
     self.write("@differentiable")
     self.write(_IMPL_DIFFERENTIABILITY.get(node.index, ""))
     self.write(" ")
-    return None
 
 
 #: `InvertibleProtocols.def`: the bit each suppressible conformance is written as.
@@ -2458,7 +2390,6 @@ def _print_inverse_conformance(self, node, depth, as_prefix_context):
     if not self.options.display_module_names and name.startswith("Swift."):
         name = name[len("Swift.") :]
     self.write(name)
-    return None
 
 
 @_handler("BuiltinFixedArray")
@@ -2468,7 +2399,6 @@ def _print_builtin_fixed_array(self, node, depth, as_prefix_context):
     self.write(", ")
     self.print(node.children[1], depth + 1)
     self.write(">")
-    return None
 
 
 @_handler("BuiltinBorrow")
@@ -2476,7 +2406,6 @@ def _print_builtin_borrow(self, node, depth, as_prefix_context):
     self.write("Builtin.Borrow<")
     self.print(node.children[0], depth + 1)
     self.write(">")
-    return None
 
 
 @_handler("TypedThrowsAnnotation")
@@ -2486,7 +2415,6 @@ def _print_typed_throws_annotation(self, node, depth, as_prefix_context):
     if len(node.children) == 1:
         self.print(node.children[0], depth + 1)
     self.write(")")
-    return None
 
 
 @_handler("GlobalActorFunctionType")
@@ -2495,7 +2423,6 @@ def _print_global_actor_function_type(self, node, depth, as_prefix_context):
         self.write("@")
         self.print(node.children[0], depth + 1)
         self.write(" ")
-    return None
 
 
 @_handler("SILBoxTypeWithLayout")
@@ -2513,7 +2440,6 @@ def _print_sil_box_with_layout(self, node, depth, as_prefix_context):
                 self.write(", ")
             self.print(child, depth + 1)
         self.write(">")
-    return None
 
 
 @_handler("SILBoxLayout")
@@ -2525,7 +2451,6 @@ def _print_sil_box_layout(self, node, depth, as_prefix_context):
         self.write(" ")
         self.print(child, depth + 1)
     self.write(" }")
-    return None
 
 
 for _kind, _word in (("SILBoxImmutableField", "let "), ("SILBoxMutableField", "var ")):
@@ -2533,7 +2458,6 @@ for _kind, _word in (("SILBoxImmutableField", "let "), ("SILBoxMutableField", "v
     def _print_sil_box_field(self, node, depth, as_prefix_context, _w=_word):
         self.write(_w)
         self.print(node.children[0], depth + 1)
-        return None
 
     _HANDLERS[_kind] = _print_sil_box_field
 
@@ -2542,7 +2466,6 @@ for _kind, _word in (("SILBoxImmutableField", "let "), ("SILBoxMutableField", "v
 def _print_associated_type_generic_param_ref(self, node, depth, as_prefix_context):
     self.write("generic parameter reference for associated type ")
     self.print_children(node, depth)
-    return None
 
 
 @_handler("ConcreteProtocolConformance")
@@ -2557,14 +2480,12 @@ def _print_concrete_protocol_conformance(self, node, depth, as_prefix_context):
     if conditional is not None and conditional.children:
         self.write(" with conditional requirements: ")
         self.print(conditional, depth + 1)
-    return None
 
 
 @_handler("DependentAssociatedConformance")
 def _print_dependent_associated_conformance(self, node, depth, as_prefix_context):
     self.write("dependent associated conformance ")
     self.print_children(node, depth)
-    return None
 
 
 for _kind, _lead in (
@@ -2580,7 +2501,6 @@ for _kind, _lead in (
         # The reference writes " to " between conforming type and protocol.
         self.write(" to ")
         self.print(node.children[1], depth + 1)
-        return None
 
     _HANDLERS[_kind] = _print_dependent_conformance
 
@@ -2594,7 +2514,6 @@ for _kind, _lead in (
     def _print_conformance_ref(self, node, depth, as_prefix_context, _l=_lead):
         self.write(_l)
         self.print_children(node, depth)
-        return None
 
     _HANDLERS[_kind] = _print_conformance_ref
 
@@ -2603,7 +2522,6 @@ for _kind, _lead in (
 def _print_sugared_optional(self, node, depth, as_prefix_context):
     self.print_with_parens(node.children[0], depth)
     self.write("?")
-    return None
 
 
 @_handler("SugaredArray")
@@ -2611,7 +2529,6 @@ def _print_sugared_array(self, node, depth, as_prefix_context):
     self.write("[")
     self.print(node.children[0], depth + 1)
     self.write("]")
-    return None
 
 
 @_handler("SugaredInlineArray")
@@ -2622,7 +2539,6 @@ def _print_sugared_inline_array(self, node, depth, as_prefix_context):
     self.write(" of ")
     self.print(node.children[1], depth + 1)
     self.write("]")
-    return None
 
 
 @_handler("SugaredDictionary")
@@ -2632,7 +2548,6 @@ def _print_sugared_dictionary(self, node, depth, as_prefix_context):
     self.write(" : ")
     self.print(node.children[1], depth + 1)
     self.write("]")
-    return None
 
 
 @_handler("SugaredParen")
@@ -2640,7 +2555,6 @@ def _print_sugared_paren(self, node, depth, as_prefix_context):
     self.write("(")
     self.print(node.children[0], depth + 1)
     self.write(")")
-    return None
 
 
 @_handler("OpaqueReturnTypeOf")
@@ -2648,7 +2562,6 @@ def _print_opaque_return_type_of(self, node, depth, as_prefix_context):
     self.write("<<opaque return type of ")
     self.print_children(node, depth)
     self.write(">>")
-    return None
 
 
 @_handler("OpaqueType")
@@ -2656,7 +2569,6 @@ def _print_opaque_type(self, node, depth, as_prefix_context):
     self.print(node.children[0], depth + 1)
     self.write(".")
     self.print(node.children[1], depth + 1)
-    return None
 
 
 for _kind, _lead in (
@@ -2667,7 +2579,6 @@ for _kind, _lead in (
     def _print_global_variable_once(self, node, depth, as_prefix_context, _l=_lead):
         self.write(_l)
         self.print(node.children[1], depth + 1)
-        return None
 
     _HANDLERS[_kind] = _print_global_variable_once
 
@@ -2683,7 +2594,6 @@ def _print_once_decl_list(self, node, depth, as_prefix_context):
                 self.write(", ")
             self.print(child, depth + 1)
         self.write(")")
-    return None
 
 
 for _kind, _lead in (
@@ -2700,7 +2610,6 @@ for _kind, _lead in (
         self.write(" with result type ")
         self.print(node.children[1], depth + 1)
         self.write(_ERROR_FLAG_SPELLINGS.get(node.children[2].index, " <invalid error flag>"))
-        return None
 
     _HANDLERS[_kind] = _print_objc_completion_handler
 
@@ -2720,7 +2629,6 @@ for _kind, _lead in (
         self.print(node.children[0], depth + 1)
         self.write(")")
         self.write(_l)
-        return None
 
     _HANDLERS[_kind] = _print_async_resume
 
@@ -2735,7 +2643,6 @@ def _print_extended_existential_shape(self, node, depth, as_prefix_context):
         self.write(" ")
     self.write("any ")
     self.print(found, depth + 1)
-    return None
 
 
 @_handler("SymbolicExtendedExistentialType")
@@ -2748,7 +2655,6 @@ def _print_symbolic_existential(self, node, depth, as_prefix_context):
         self.write(", ")
         self.print(node.children[2], depth + 1)
     self.write(">")
-    return None
 
 
 def print_root(root, options=DEFAULT_OPTIONS, max_output=DEFAULT_LIMITS.max_output, payloads=None):
@@ -2776,7 +2682,6 @@ for _kind, _lead in (("OutlinedCopy", "outlined copy of "), ("OutlinedConsume", 
         self.print(node.children[0], depth + 1)
         if len(node.children) > 1:
             self.print(node.children[1], depth + 1)
-        return None
 
     _HANDLERS[_kind] = _print_outlined_copy
 
@@ -2795,7 +2700,6 @@ for _kind, _lead in (
         """
         self.write(_l)
         self.print(node.children[0], depth + 1)
-        return None
 
     _HANDLERS[_kind] = _print_outlined_enum_operation
 
@@ -2804,7 +2708,6 @@ def _print_prefix_then_first_child(prefix):
     def run(self, node, depth, as_prefix_context):
         self.write(prefix)
         self.print(node.children[0], depth + 1)
-        return None
 
     return run
 
@@ -2816,13 +2719,11 @@ def _print_just_text(kind, literal):
             # The short form of a wrapper is nothing: what it leads is the symbol it wraps.
             if self.options.shorten_thunk:
                 self.write(literal)
-            return None
 
         return run
 
     def run(self, node, depth, as_prefix_context):
         self.write(literal)
-        return None
 
     return run
 

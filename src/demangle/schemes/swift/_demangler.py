@@ -183,8 +183,24 @@ def _is_upper(char):
     return "A" <= char <= "Z"
 
 
-def _is_letter(char):
-    return _is_lower(char) or _is_upper(char)
+#: `a`-`z` to the operator characters an identifier may encode; a space refuses.
+_OPERATOR_CHARS = "& @/= >    <*!|+?%-~   ^ ."
+
+
+def spell_operator(text):
+    """`text` with each `a`-`z` mapped to its operator character, or None if one has none."""
+    spelled = []
+    for char in text:
+        if ord(char) > 127:
+            spelled.append(char)  # Unicode operators pass through.
+            continue
+        if not _is_lower(char):
+            return None
+        mapped = _OPERATOR_CHARS[ord(char) - ord("a")]
+        if mapped == " ":
+            return None
+        spelled.append(mapped)
+    return "".join(spelled)
 
 
 #: Where `_is_word_end` ends a word: at a `_`, which belongs to neither side, and before
@@ -200,11 +216,6 @@ def _is_word_end(char, previous):
     if char in ("_", ""):
         return True
     return not _is_upper(previous) and _is_upper(char)
-
-
-def is_mangled_name(name):
-    """Whether `name` carries one of the prefixes the reference accepts."""
-    return _prefix_length(name) > 0
 
 
 def _prefix_length(name):
@@ -709,7 +720,7 @@ class Demangler:
         has_word_substitutions = False
         punycoded = False
         char = self.peek()
-        # `_is_digit`, `_is_letter` and `_is_lower` inlined: this runs for every identifier.
+        # `_is_digit` and `_is_lower` inlined: this runs for every identifier.
         if not ("0" <= char <= "9"):
             return None
         if char != "0":
@@ -826,27 +837,16 @@ class Demangler:
                     return
                 words.append(piece)
 
-    #: `a`-`z` to the operator characters an identifier may encode; a space refuses.
-    _OPERATOR_CHARS = "& @/= >    <*!|+?%-~   ^ ."
-
     def demangle_operator_identifier(self):
         """`o` -- an identifier that spells an operator, one letter per character."""
         identifier = self.pop("Identifier")
         if identifier is None:
             return None
-        spelled = []
-        for char in identifier.text:
-            if ord(char) > 127:
-                spelled.append(char)  # Unicode operators pass through.
-                continue
-            if not _is_lower(char):
-                return None
-            mapped = self._OPERATOR_CHARS[ord(char) - ord("a")]
-            if mapped == " ":
-                return None
-            spelled.append(mapped)
+        spelled = spell_operator(identifier.text)
+        if spelled is None:
+            return None
         kind = {"i": "InfixOperator", "p": "PrefixOperator", "P": "PostfixOperator"}.get(self.next_char())
-        return None if kind is None else Node(kind, text="".join(spelled))
+        return None if kind is None else Node(kind, text=spelled)
 
     def demangle_local_identifier(self):
         """`L` -- a declaration not visible outside its file or function."""
@@ -2805,7 +2805,6 @@ class _BinaryFragmentProbe(Demangler):
 
     def demangle_symbolic_reference(self, raw_kind):
         self.binary = True
-        return None
 
     def demangle_operator(self):
         if self.peek() == "\xff":
