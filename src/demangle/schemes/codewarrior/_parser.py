@@ -30,15 +30,13 @@ default rather than guessing.
 """
 
 from ...core.errors import ReadError
+from ...core.limits import DEFAULT_LIMITS
 
 __all__ = [
     "CodeWarriorSymbol",
     "DemangleFailure",
     "demangle_codewarrior",
 ]
-
-#: The reference has no depth bound; untrusted symbol tables need one.
-MAX_DEPTH = 200
 
 #: `e` is the ellipsis, read as a type as the reference does.
 FUNDAMENTAL = {
@@ -110,14 +108,19 @@ class DemangleFailure(ReadError):
     """The name is not a CodeWarrior symbol."""
 
 
+class _TooDeep(DemangleFailure):
+    """A name nested past the caller's `max_depth`. The reference has no bound."""
+
+
 class _Options:
     """The reference's `DemangleOptions`, plus the depth counter the port needs."""
 
-    __slots__ = ("depth", "mw_extensions", "omit_empty_parameters")
+    __slots__ = ("depth", "max_depth", "mw_extensions", "omit_empty_parameters")
 
-    def __init__(self, omit_empty_parameters=True, mw_extensions=False):
+    def __init__(self, omit_empty_parameters=True, mw_extensions=False, max_depth=DEFAULT_LIMITS.max_depth):
         self.omit_empty_parameters = omit_empty_parameters
         self.mw_extensions = mw_extensions
+        self.max_depth = max_depth
         self.depth = 0
 
 
@@ -131,8 +134,8 @@ class _Depth:
 
     def __enter__(self):
         self.options.depth += 1
-        if self.options.depth > MAX_DEPTH:
-            raise DemangleFailure("nested too deeply")
+        if self.options.depth > self.options.max_depth:
+            raise _TooDeep("nested too deeply")
         return self
 
     def __exit__(self, *exc):
@@ -421,13 +424,13 @@ class CodeWarriorSymbol:
         return f"CodeWarriorSymbol({self.text!r})"
 
 
-def demangle_codewarrior(mangled, omit_empty_parameters=True, mw_extensions=False):
+def demangle_codewarrior(mangled, omit_empty_parameters=True, mw_extensions=False, max_depth=DEFAULT_LIMITS.max_depth):
     """Read one CodeWarrior symbol. Raises `DemangleFailure` where it is not one."""
-    options = _Options(omit_empty_parameters, mw_extensions)
+    options = _Options(omit_empty_parameters, mw_extensions, max_depth)
     try:
         return _demangle(mangled, options)
     except RecursionError as error:
-        raise DemangleFailure("nested too deeply") from error
+        raise _TooDeep("nested too deeply") from error
     except (IndexError, ValueError) as error:
         # The reference returns None where a slice runs off the end; this says so.
         raise DemangleFailure(str(error) or "malformed name") from error

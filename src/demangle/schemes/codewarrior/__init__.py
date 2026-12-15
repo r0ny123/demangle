@@ -31,7 +31,7 @@ from ...core.limits import DEFAULT_LIMITS
 from ...core.plugin import LanguagePlugin, check_input, finish
 from ...core.registry import register
 from . import nodes
-from ._parser import CodeWarriorSymbol, DemangleFailure, demangle_codewarrior
+from ._parser import CodeWarriorSymbol, DemangleFailure, _TooDeep, demangle_codewarrior
 from .options import DEFAULT_OPTIONS, CodeWarriorOptions
 
 __all__ = [
@@ -148,8 +148,6 @@ def detect(name):
         symbol = demangle_codewarrior(name)
     except DemangleFailure:
         return False
-    except RecursionError:
-        return False
     if symbol.text == name or not _plausible(symbol):
         return False
     _READING.keep(name, symbol)
@@ -163,7 +161,11 @@ def parse(mangled, builder, limits=DEFAULT_LIMITS, options=DEFAULT_OPTIONS):
         options = DEFAULT_OPTIONS
 
     symbol = None
-    if options.omit_empty_parameters is True and options.mw_extensions is False:
+    if (
+        options.omit_empty_parameters is True
+        and options.mw_extensions is False
+        and limits.max_depth >= DEFAULT_LIMITS.max_depth
+    ):
         # What `detect` read with its own defaults, if this is the name it just claimed.
         symbol = _READING.take(mangled)
     if symbol is None:
@@ -172,11 +174,12 @@ def parse(mangled, builder, limits=DEFAULT_LIMITS, options=DEFAULT_OPTIONS):
                 mangled,
                 omit_empty_parameters=options.omit_empty_parameters,
                 mw_extensions=options.mw_extensions,
+                max_depth=limits.max_depth,
             )
+        except _TooDeep as error:
+            raise LimitExceeded(mangled, "recursion depth", limits.max_depth) from error
         except DemangleFailure as error:
             raise ParseError(mangled, None, str(error)) from error
-        except RecursionError as error:
-            raise LimitExceeded(mangled, "recursion depth", limits.max_depth) from error
 
     if symbol.text == mangled:
         raise ParseError(mangled, None, "the name decodes to itself")

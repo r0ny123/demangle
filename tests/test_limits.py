@@ -398,6 +398,24 @@ def test_d_types_nest_as_deep_as_max_depth_allows():
         demangle.demangle_strict(deep, limits=Limits(max_depth=200))
 
 
+@pytest.mark.parametrize("language", ["gnuv2", "codewarrior"])
+def test_unmarked_schemes_keep_the_callers_max_depth(language):
+    """Both had a private ceiling of 200 instead, refused as unreadable."""
+    deep = "f__F" + "PF" * 20 + "i" + "_v" * 20
+    assert demangle.demangle_strict(deep, language=language).startswith("f(void (*)(")
+    assert demangle.detect(deep) == "gnuv2"
+    with pytest.raises(demangle.LimitExceeded, match="recursion depth limit of 8"):
+        demangle.demangle_strict(deep, language=language, limits=Limits(max_depth=8))
+
+
+def test_a_name_detection_read_is_held_to_a_tighter_max_depth():
+    """`detect` reads under the defaults and hands its reading on; a caller with a lower
+    bound gets the name read again under it."""
+    deep = "f__F" + "PF" * 20 + "i" + "_v" * 20
+    with pytest.raises(demangle.LimitExceeded, match="recursion depth limit of 8"):
+        demangle.demangle_strict(deep, limits=Limits(max_depth=8))
+
+
 class TestBoundsAreEnforcedWhileWorking:
     """A bound stops the work rather than describing it afterwards.
 
