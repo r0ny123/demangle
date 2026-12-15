@@ -2671,12 +2671,20 @@ def print_root(root, options=DEFAULT_OPTIONS, max_output=DEFAULT_LIMITS.max_outp
     Raises:
         OutputTooLong: the spelling is longer than `max_output`.
     """
+    try:
+        return spell_root(root, options, max_output, payloads)
+    except RecursionError:
+        return ""
+
+
+def spell_root(root, options=DEFAULT_OPTIONS, max_output=DEFAULT_LIMITS.max_output, payloads=None):
+    """As `print_root`, but raising `RecursionError` for a tree too deep for the stack."""
     if root is None:
         return ""
     printer = Printer(options, max_output, payloads)
     try:
         printer.print(root, 0)
-    except (_Invalid, IndexError, AttributeError, KeyError, RecursionError):
+    except (_Invalid, IndexError, AttributeError, KeyError):
         # The reference asserts on a malformed tree.
         return ""
     return printer.result()

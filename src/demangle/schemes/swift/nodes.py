@@ -139,9 +139,17 @@ def build(root, options=DEFAULT_OPTIONS, max_output=DEFAULT_LIMITS.max_output):
     Raises:
         OutputTooLong: the spelling is longer than `max_output`.
     """
+    try:
+        return build_tree(root, options, max_output)
+    except RecursionError:
+        return None
+
+
+def build_tree(root, options=DEFAULT_OPTIONS, max_output=DEFAULT_LIMITS.max_output):
+    """As `build`, but a tree nested past the interpreter's stack raises `RecursionError`."""
     printer = _TreePrinter(options, max_output)
     try:
         printer.print(root, 0)
-    except (_Invalid, IndexError, AttributeError, KeyError, RecursionError):
+    except (_Invalid, IndexError, AttributeError, KeyError):
         return None
     return printer.tree()

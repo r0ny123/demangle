@@ -416,6 +416,17 @@ def test_a_name_detection_read_is_held_to_a_tighter_max_depth():
         demangle.demangle_strict(deep, limits=Limits(max_depth=8))
 
 
+def test_a_swift_name_too_deep_to_spell_reports_the_depth():
+    """The printer recurses where the demangler does not, and running out of stack
+    there came back as "not a name this reads"."""
+    deep = "$s1a1fyySi" + "Sg" * 8000 + "F"
+    with pytest.raises(demangle.LimitExceeded, match="recursion depth"):
+        demangle.demangle_strict(deep)
+    with pytest.raises(demangle.LimitExceeded, match="recursion depth"):
+        demangle.parse(deep)
+    assert demangle.demangle(deep) == deep
+
+
 class TestBoundsAreEnforcedWhileWorking:
     """A bound stops the work rather than describing it afterwards.
 
