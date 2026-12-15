@@ -357,7 +357,8 @@ def _type_name(name):
         return None
     if not _HASH_CHARACTERS.issuperset(name[boundary + 2 :]):
         return None
-    return NimSymbol(name, kind[0].lower() + kind[1:], "type", name=kind)
+    spelled = kind[0].lower() + kind[1:]
+    return NimSymbol(name, spelled, "type", name=spelled)
 
 
 def _type_info(name):

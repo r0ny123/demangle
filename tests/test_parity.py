@@ -139,6 +139,21 @@ def test_the_bytes_path_answers_what_the_text_path_answers():
     assert not mismatched, f"{len(mismatched)} name(s) read differently as bytes, e.g. {mismatched[:3]}"
 
 
+@pytest.mark.sweep
+def test_a_tree_spells_what_the_text_path_spells():
+    """Over every name in every corpus: `parse()` builds a tree and `demangle()` may take
+    a shorter road to the text, and the two must land on the same words."""
+    mismatched = []
+    for name in corpus_names():
+        try:
+            spelled = demangle.demangle_strict(name)
+        except DemanglingError:
+            continue
+        if demangle.parse(name).spell() != spelled:
+            mismatched.append(name)
+    assert not mismatched, f"{len(mismatched)} name(s) spelled differently as a tree, e.g. {mismatched[:3]}"
+
+
 def test_the_documented_divergence_is_still_the_only_one():
     """`IDENTITY_IS_A_READING` is an exception list, and an exception list rots.
 

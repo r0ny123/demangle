@@ -187,6 +187,7 @@ class TestOtherShapes:
     def test_reading(self, mangled, expected, kind):
         symbol = parse_nim_symbol(mangled)
         assert (symbol.text, symbol.kind) == (expected, kind)
+        assert demangle.parse(mangled, language="nim").spell() == expected
 
 
 class TestClaimsNothingItShouldNot:
