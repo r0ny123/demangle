@@ -206,6 +206,20 @@ class TestTheCharactersAMangledNameMayHold:
         line = "  4011a6:\tcall   1050 <_ZN3foo3barEv>"
         assert demangle.demangle_text(line) == "  4011a6:\tcall   1050 <foo::bar()>"
 
+    @pytest.mark.parametrize(
+        ("line", "expected"),
+        [
+            ("  4011b6:\tjmp    4011a0 <_ZN3foo3barEv+0x10>", "  4011b6:\tjmp    4011a0 <foo::bar()+0x10>"),
+            ("#3  in _ZN3foo3barEv+16 ()", "#3  in foo::bar()+16 ()"),
+            ("  _RNvCs1234_3foo3bar+0x1c/0x40", "  foo::bar+0x1c/0x40"),
+        ],
+    )
+    def test_a_code_offset_after_a_symbol_is_kept_off_it(self, line, expected):
+        assert demangle.demangle_text(line) == expected
+        (found,) = demangle.find_symbols(line)
+        assert line[found.start : found.end] == found.mangled
+        assert "+" not in found.mangled
+
 
 class TestTokenisingANameWithASpaceInIt:
     """An Objective-C method is one name, not two words.

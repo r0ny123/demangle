@@ -39,6 +39,10 @@ the reference demanglers, and a **Performance** section.
   most reported a plain `ParseError` such as `unterminated nested name`, so a caller
   could not tell a name cut by a fixed-width field from a malformed one. The messages
   are unchanged, and the docs now say other schemes raise a plain `ParseError`.
+- **`demangle_text` reads a symbol with a code offset after it.** objdump's
+  `<_ZN3foo3barEv+0x10>`, a backtrace's `_ZN3foo3barEv+16` and a kernel's
+  `f+0x1c/0x40` were one word no scheme reads, so they came through unchanged; only a
+  call to a function's first byte was demangled. The `demangle` command too.
 
 ## [0.9.8] - 2026-12-15
 
