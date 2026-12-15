@@ -58,10 +58,14 @@ class TruncatedError(ParseError):
 
     Common enough in real symbol tables -- names get cut by fixed-width fields and by
     tools that assume a length limit -- to be worth telling apart from other malformations.
+    Only the Itanium reader can tell where a name was cut; other schemes raise a plain
+    `ParseError` for one.
     """
 
-    def __init__(self, mangled: str, position: int | None = None) -> None:
-        super().__init__(mangled, position, "mangled name ends mid-production")
+    def __init__(
+        self, mangled: str, position: int | None = None, message: str = "mangled name ends mid-production"
+    ) -> None:
+        super().__init__(mangled, position, message)
 
 
 class ReadError(DemanglingError):

@@ -14,7 +14,7 @@ import pytest
 
 import demangle
 from demangle.core.ast import rendered
-from demangle.core.errors import DemanglingError, LimitExceeded, ParseError, recursion_error_lost
+from demangle.core.errors import DemanglingError, LimitExceeded, ParseError, TruncatedError, recursion_error_lost
 from demangle.core.limits import Limits
 
 from .conftest import corpus_files, load_corpus
@@ -264,6 +264,27 @@ class TestErrorContract:
             # plugin and `candidates()` disagrees with `available()` in a later test.
             registry._by_first = None
             demangle.cache_clear()
+
+
+class TestTruncation:
+    @pytest.mark.parametrize(
+        "name",
+        [
+            name
+            for corpus in ("itanium-real-world.txt", "itanium-libstdcxx.txt")
+            for name, _ in load_corpus(corpus)[::40]
+        ],
+    )
+    def test_every_prefix_of_an_itanium_name_reads_or_is_truncated(self, name):
+        for cut in range(2, len(name)):
+            with contextlib.suppress(TruncatedError, LimitExceeded):
+                demangle.demangle_strict(name[:cut], language="itanium")
+
+    @pytest.mark.parametrize("name", ["_Z1fIiEvT0_", "_Z1fv ", "_Z1fPQi"])
+    def test_a_whole_name_that_breaks_the_grammar_is_not_truncated(self, name):
+        with pytest.raises(ParseError) as raised:
+            demangle.demangle_strict(name, language="itanium")
+        assert type(raised.value) is not TruncatedError
 
 
 class TestDeterminism:

@@ -35,6 +35,10 @@ the reference demanglers, and a **Performance** section.
 - **An Itanium error names the substitution as the name spells it.** A bad `S0_` was
   reported as `S1_` and `S_` as `S0_`, and the index was printed in decimal rather than
   base 36.
+- **An Itanium name cut short raises `TruncatedError`.** Only a few productions did;
+  most reported a plain `ParseError` such as `unterminated nested name`, so a caller
+  could not tell a name cut by a fixed-width field from a malformed one. The messages
+  are unchanged, and the docs now say other schemes raise a plain `ParseError`.
 
 ## [0.9.8] - 2026-12-15
 

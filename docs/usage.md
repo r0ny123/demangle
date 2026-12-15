@@ -133,7 +133,7 @@ demangle.core.errors.NotMangledError: not a mangled name: 'main'
 | --- | --- |
 | `NotMangledError` | No scheme claims the name. |
 | `ParseError` | The name breaks its scheme's grammar; `position` is where. |
-| `TruncatedError` | A `ParseError` for a name that stops partway. |
+| `TruncatedError` | A `ParseError` for an Itanium name that stops partway; other schemes raise a plain `ParseError`. |
 | `LimitExceeded` | The name may be fine, but it's bigger than this call was allowed to read. |
 
 That last one exists because a mangled name is untrusted input: a few dozen bytes can
