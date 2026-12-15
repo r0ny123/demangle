@@ -175,12 +175,13 @@ class TestScoring:
         assert result["pending"] == pending
         assert [row[0] for row in result["new_fail"]] == [*failed, "_Rbad"]
 
-    def test_a_suffix_only_main_drops_is_pending(self, monkeypatch):
-        """0.1.28 refuses a name with a `$` or non-symbol-like `.` suffix that `main` now
-        drops. It is pending only where the name without the suffix reads as `main` says."""
+    def test_a_suffix_only_main_accepts_is_pending(self, monkeypatch):
+        """0.1.28 refuses a name with a `$` or non-symbol-like `.` suffix; `main` keeps the
+        first and drops the second. It is pending only where the name without the suffix
+        reads as `main` says, less or plus the suffix."""
 
         def read(fetch):
-            return [("_RC3foo$tlv$init", "foo"), ("_RC3foo. x", "foo"), ("_RC3bar$x", "foo")]
+            return [("_RC3foo$tlv$init", "foo$tlv$init"), ("_RC3foo. x", "foo"), ("_RC3bar$x", "foo")]
 
         def spell(mangled, mode):
             return {"_RC3foo": "foo", "_RC3bar": "bar"}.get(mangled, mangled)
