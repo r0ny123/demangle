@@ -19,6 +19,10 @@ the reference demanglers, and a **Performance** section.
   template instances and array or struct literals nested in a name read as deep as the
   stack allowed, and types stopped at a fixed 200 levels as a `ParseError` whatever
   bound the caller set.
+- **`parse()` reads nested Itanium argument packs in linear time.** Each level of g++'s
+  older `I...E` pack spelled everything inside it to see whether it was empty, and
+  added up its spliced members' widths again, so a 60 KB name of nested packs took
+  seconds as a tree and milliseconds as text.
 
 ## [0.9.8] - 2026-12-15
 

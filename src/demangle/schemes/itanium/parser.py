@@ -3544,6 +3544,7 @@ class ItaniumParser:
         if char in ("J", "I"):
             reader.take()
             members = []
+            empty = True
             while True:
                 # `peek` answers `""` past the end, so one call decides between the
                 # closing `E`, another member, and a truncated name.
@@ -3555,9 +3556,10 @@ class ItaniumParser:
                     raise ParseError(self._mangled, reader.pos, "unterminated argument pack")
                 if next_char == "I":
                     self._legacy_pack_nested = True
-                member, _ = self.template_arg()
+                member, member_empty = self.template_arg()
                 if member is not None:
                     members.append(member)
+                    empty = empty and member_empty
             self._scope_has_pack = True
             if char == "I":
                 self._legacy_pack_used = True
@@ -3569,9 +3571,9 @@ class ItaniumParser:
                 pack_ids = self._pack_ids = {}
             packs.append(handle)
             # An empty pack takes a `T_` slot but spells nothing
-            # (`AnalysisManager<Module, JE>`). The builder decides, as it flattened any
-            # nested empty packs.
-            empty = pack_ids[id(handle)] = not builder.spell(handle)
+            # (`AnalysisManager<Module, JE>`). Decided from the members, not by spelling
+            # the pack: nested packs would each spell everything inside them.
+            pack_ids[id(handle)] = empty
             return handle, empty
 
         # A template template argument is the template's bare name, and a back-reference
