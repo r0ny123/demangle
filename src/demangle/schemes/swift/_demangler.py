@@ -2010,6 +2010,14 @@ class Demangler:
         result = self.add_child(result, self.demangle_index_subset())
         if not self.next_if("P"):
             return None
+        # Compilers before swiftlang/swift@f8dad60f end the thunk here, without the results
+        # it thunks to; `main` refuses those names, and binaries still hold them.
+        at = self.pos
+        to_results = self.demangle_index_subset()
+        if to_results is not None and self.next_if("R"):
+            result = self.add_child(result, to_results)
+        else:
+            self.pos = at
         return result
 
     def demangle_auto_diff_self_reordering_reabstraction_thunk(self):
