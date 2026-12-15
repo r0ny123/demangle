@@ -361,6 +361,14 @@ class TestSubstitutionTable:
         with pytest.raises(ParseError, match="refers past"):
             table.lookup(3)
 
+    @pytest.mark.parametrize(
+        ("mangled", "named"),
+        [("_Z1fS_", "S_"), ("_Z1fS0_", "S0_"), ("_Z1fSA_", "SA_"), ("_Z1fS10_", "S10_"), ("_Z1fN1a1bIiEES0_", "S0_")],
+    )
+    def test_names_a_bad_substitution_as_the_name_spells_it(self, mangled, named):
+        with pytest.raises(ParseError, match=f"substitution {named} "):
+            demangle.demangle_strict(mangled)
+
 
 class TestFirstCharacterScreen:
     """`LanguagePlugin.first_characters` lets the registry skip a scheme without calling

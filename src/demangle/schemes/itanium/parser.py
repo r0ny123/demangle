@@ -30,6 +30,7 @@ from .substitutions import (
     SubstitutionOverrun,
     SubstitutionTable,
     TemplateArgumentTable,
+    spell_substitution,
 )
 from .tables import (
     BUILTIN_TYPES,
@@ -2694,7 +2695,7 @@ class ItaniumParser:
                 # stand here. Reaching one means GCC 12's numbering, which `parse`
                 # retries, or not a name.
                 raise SubstitutionMisuse(
-                    self._mangled, reader.pos, f"substitution S{index}_ names nothing a type can be"
+                    self._mangled, reader.pos, f"substitution {spell_substitution(index)} names nothing a type can be"
                 )
             named = self._module_names.get(id(component)) if self._module_names else None
             if named is not None:
