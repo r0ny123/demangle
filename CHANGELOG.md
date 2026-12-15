@@ -26,6 +26,12 @@ the reference demanglers, and a **Performance** section.
 - **g++ 2.x and CodeWarrior names are held to the caller's `max_depth`.** Both stopped
   at a fixed 200 levels instead, as a `ParseError`, whatever bound was set; a name past
   `max_depth` is a `LimitExceeded` now, as in the other schemes.
+- **A Swift name nested too deeply to spell is refused as `LimitExceeded`.** The
+  printer ran out of stack and said `ParseError` ("not a name this reads"), as if the
+  name were malformed. `print_root` and `nodes.build` still answer `""` and `None`.
+- **Swift names are held to `max_depth`.** The demangler reads without recursing, so
+  nothing short of the stack bounded how deep a name could nest; a caller's lower bound
+  was ignored. `print_root` keeps the reference's own 768-level cut-off.
 
 ## [0.9.8] - 2026-12-15
 
