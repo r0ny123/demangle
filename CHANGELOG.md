@@ -23,6 +23,9 @@ the reference demanglers, and a **Performance** section.
   older `I...E` pack spelled everything inside it to see whether it was empty, and
   added up its spliced members' widths again, so a 60 KB name of nested packs took
   seconds as a tree and milliseconds as text.
+- **g++ 2.x and CodeWarrior names are held to the caller's `max_depth`.** Both stopped
+  at a fixed 200 levels instead, as a `ParseError`, whatever bound was set; a name past
+  `max_depth` is a `LimitExceeded` now, as in the other schemes.
 
 ## [0.9.8] - 2026-12-15
 

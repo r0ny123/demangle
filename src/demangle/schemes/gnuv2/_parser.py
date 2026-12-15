@@ -41,6 +41,7 @@ the same tree, every case marked `--format=gnu`, `--format=lucid`, `--format=arm
 """
 
 from ...core.errors import ReadError
+from ...core.limits import DEFAULT_LIMITS
 
 __all__ = [
     "STYLES",
@@ -182,9 +183,6 @@ def _hex_prefix(digits):
     return int(digits[:end], 16) if end else 0
 
 
-#: The reference has no depth bound and segfaults on a deep enough name.
-MAX_DEPTH = 200
-
 #: Whole nested demanglings (HP template literal, EDG qualifier, `__thunk_` target).
 MAX_NESTED = 16
 
@@ -205,7 +203,11 @@ class DemangleFailure(ReadError):
 
 
 class _Overflow(DemangleFailure):
-    """A name past `MAX_DEPTH`, `MAX_NESTED` or `MAX_ARGUMENTS`."""
+    """A name past `MAX_NESTED`, `MAX_ARGUMENTS` or `MAX_REPEATED`."""
+
+
+class _TooDeep(_Overflow):
+    """A name nested past the caller's `max_depth`; the reference segfaults on one."""
 
 
 def _isdigit(character):
@@ -321,6 +323,7 @@ class _Work:
         "evidence",
         "forgetting_types",
         "ktypevec",
+        "max_depth",
         "nested",
         "nrepeats",
         "params",
@@ -338,8 +341,9 @@ class _Work:
         "typevec",
     )
 
-    def __init__(self, style, params=True, ansi=True):
+    def __init__(self, style, params=True, ansi=True, max_depth=DEFAULT_LIMITS.max_depth):
         self.style = style
+        self.max_depth = max_depth
         self.params = params
         self.ansi = ansi
         self.typevec = []
@@ -496,8 +500,8 @@ class _Depth:
 
     def __enter__(self):
         self.work.depth += 1
-        if self.work.depth > MAX_DEPTH:
-            raise _Overflow("nested too deeply")
+        if self.work.depth > self.work.max_depth:
+            raise _TooDeep("nested too deeply")
         return self
 
     def __exit__(self, *exc):
@@ -2405,7 +2409,7 @@ def _demangle_fresh(work, name):
     """
     if work.nested >= MAX_NESTED:
         raise _Overflow("nested demangling too deep")
-    inner = _Work(work.style, params=work.params, ansi=work.ansi)
+    inner = _Work(work.style, params=work.params, ansi=work.ansi, max_depth=work.max_depth)
     inner.nested = work.nested + 1
     inner.budget = work.budget
     inner.depth = work.depth
@@ -2423,7 +2427,7 @@ def _demangle_nested(work, name):
         work.nested -= 1
 
 
-def demangle_gnuv2(mangled, style="gnu", params=True, ansi=True):
+def demangle_gnuv2(mangled, style="gnu", params=True, ansi=True, max_depth=DEFAULT_LIMITS.max_depth):
     """Read one pre-Itanium C++ name. Raises `DemangleFailure` where it is not one.
 
     An unknown `style` is the caller's mistake rather than the name's, and raises
@@ -2431,11 +2435,11 @@ def demangle_gnuv2(mangled, style="gnu", params=True, ansi=True):
     """
     if style not in STYLES:
         raise ValueError(f"unknown style {style!r}; expected one of {', '.join(STYLES)}")
-    work = _Work(style, params=params, ansi=ansi)
+    work = _Work(style, params=params, ansi=ansi, max_depth=max_depth)
     try:
         text = _internal_demangle(work, mangled)
     except RecursionError as error:
-        raise _Overflow("nested too deeply") from error
+        raise _TooDeep("nested too deeply") from error
     if text is None:
         raise DemangleFailure(f"not a {style} C++ name")
     capture = work.capture

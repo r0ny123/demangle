@@ -34,7 +34,7 @@ from ...core.limits import DEFAULT_LIMITS
 from ...core.plugin import LanguagePlugin, check_input, finish
 from ...core.registry import register
 from . import nodes
-from ._parser import STYLES, DemangleFailure, GnuV2Symbol, demangle_gnuv2
+from ._parser import STYLES, DemangleFailure, GnuV2Symbol, _TooDeep, demangle_gnuv2
 from .options import DEFAULT_OPTIONS, GnuV2Options
 
 __all__ = [
@@ -196,8 +196,6 @@ def _reads(name, style):
         return demangle_gnuv2(name, style=style)
     except DemangleFailure:
         return None
-    except RecursionError:
-        return None
 
 
 def _decoded(name, symbol):
@@ -258,16 +256,18 @@ def parse(mangled, builder, limits=DEFAULT_LIMITS, options=DEFAULT_OPTIONS):
         options = DEFAULT_OPTIONS
 
     symbol = None
-    if options.params is True and options.ansi is True:
+    if options.params is True and options.ansi is True and limits.max_depth >= DEFAULT_LIMITS.max_depth:
         # What `detect` read with its own defaults, if this is the name it just claimed.
         symbol = _READING.take((mangled, options.style))
     if symbol is None:
         try:
-            symbol = demangle_gnuv2(mangled, style=options.style, params=options.params, ansi=options.ansi)
+            symbol = demangle_gnuv2(
+                mangled, style=options.style, params=options.params, ansi=options.ansi, max_depth=limits.max_depth
+            )
+        except _TooDeep as error:
+            raise LimitExceeded(mangled, "recursion depth", limits.max_depth) from error
         except DemangleFailure as error:
             raise ParseError(mangled, None, str(error)) from error
-        except RecursionError as error:
-            raise LimitExceeded(mangled, "recursion depth", limits.max_depth) from error
 
     if not _decoded(mangled, symbol):
         # The same bar `detect` holds a name to.
