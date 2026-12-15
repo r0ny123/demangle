@@ -161,12 +161,21 @@ class TestVectorsTranscribedFromTheReference:
         assert demangle.demangle(name, language="swift").startswith("generic specialization <Swift.UInt, Swift.Int>")
 
     def test_a_subset_parameters_thunk_with_nothing_to_thunk_is_refused(self):
-        """The four trailing children are the kind and three index subsets; at least one
-        ahead of them names the thing being thunked. Without it the walk back through the
+        """The trailing children are the kind and three or four index subsets; at least
+        one ahead of them names the thing being thunked. Without it the walk back through the
         children would run off the front and leave the "from" clause empty -- a thunk for
         nothing, which is a reading no name has. The reference guards the same count, and
         5.10.1, which did not, takes its printer down with `std::bad_alloc` on this."""
         assert demangle.demangle("$sTJSdSSSpSrSUSP", language="swift") == "$sTJSdSSSpSrSUSP"
+        assert demangle.demangle("$sTJSdSSSpSrSUSPSR", language="swift") == "$sTJSdSSSpSrSUSPSR"
+
+    def test_a_subset_parameters_thunk_may_leave_out_the_results_it_thunks_to(self):
+        """Upstream added the fourth index subset, `SR`, and refuses a thunk without it;
+        every released compiler writes the thunk that way."""
+        name = "$s13TangentVector16_Differentiation14DifferentiablePQzAaDQy_SdAFIegnnnr_TJSdSSSpSrSUSP"
+        assert demangle.demangle(name, language="swift").endswith(
+            " with respect to parameters {0, 1, 2} and results {0} to parameters {0, 2}"
+        )
 
     def test_a_dependent_root_conformance_says_what_conforms_to_what(self):
         """The two children are the conforming type and the protocol, with " to " between

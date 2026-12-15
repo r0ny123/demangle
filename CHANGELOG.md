@@ -8,6 +8,14 @@ the reference demanglers, and a **Performance** section.
 
 ## [Unreleased]
 
+### Fixed
+
+- **Swift reads an autodiff subset parameters thunk that names the results it thunks
+  to.** Upstream added a fourth index subset (`...SUSPSR`), which read as a stray
+  `Swift.UnsafeBufferPointer` after the thunk; it prints as ` and results {0}` now, and
+  the three-subset form older compilers write still reads. The Swift reference build
+  moves to swiftlang/swift `main` @ `6fa144d8`.
+
 ## [0.9.8] - 2026-12-15
 
 ### Fixed

@@ -1981,12 +1981,17 @@ def _print_auto_diff_self_reordering(self, node, depth, as_prefix_context):
 
 @_handler("AutoDiffSubsetParametersThunk")
 def _print_auto_diff_subset(self, node, depth, as_prefix_context):
-    # The four trailing children are the kind and three index subsets; at least one more
-    # must name what is thunked, or the "from" clause comes out empty.
-    if len(node.children) < 5:
+    # The trailing children are the kind and three index subsets, or four from a compiler
+    # that also mangles the results thunked to; at least one more must name what is
+    # thunked, or the "from" clause comes out empty.
+    at = len(node.children) - 1
+    to_results = None
+    if at >= 4 and node.children[at - 4].kind == "AutoDiffFunctionKind":
+        to_results = node.children[at]
+        at -= 1
+    if at < 4:
         raise _Invalid
     self.write("autodiff subset parameters thunk for ")
-    at = len(node.children) - 1
     to_parameters = node.children[at]
     at -= 1
     results = node.children[at]
@@ -2016,6 +2021,9 @@ def _print_auto_diff_subset(self, node, depth, as_prefix_context):
     self.print(results, depth + 1)
     self.write(" to parameters ")
     self.print(to_parameters, depth + 1)
+    if to_results is not None:
+        self.write(" and results ")
+        self.print(to_results, depth + 1)
     if signature is not None and self.options.display_where_clauses:
         self.write(" with ")
         self.print(signature, depth + 1)

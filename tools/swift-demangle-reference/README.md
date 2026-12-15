@@ -23,17 +23,17 @@ against a full clone of swiftlang/swift.
 
 ## Why a commit and not a release tag
 
-The pinned revision is `f8330a5a13bc01315c5db242e23703216b3003b2`, swiftlang/swift
-`main` as of 2026-12-09 (it was `8305a502`, then `4f010677`, then `251fbaad`, and moved as
-upstream changed spellings, below). That is deliberate, and the alternative was measured rather
-than guessed. `tests/conformance/swift-upstream.txt` is a transcription of
+The pinned revision is `6fa144d8dd0dd6c39fd3ef8b37bd591bd7aceb2c`, swiftlang/swift
+`main` as of 2026-12-14 (it was `8305a502`, then `4f010677`, then `251fbaad`, then
+`f8330a5a`, and moved as upstream changed spellings, below). That is deliberate, and the
+alternative was measured rather than guessed. `tests/conformance/swift-upstream.txt` is a transcription of
 `test/Demangle/Inputs/manglings.txt`, and every shipped release refuses part of it:
 
 | revision built | swift-upstream | swift-simplified | swift-refusals | swift-real-world |
 |---|---|---|---|---|
 | `swift-5.10.1-RELEASE` | 456 / 538 | 215 / 217 | 70 / 71 | 8493 / 8494 |
 | `swift-6.4.0-RELEASE` | 511 / 538 | 217 / 217 | 70 / 71 | 8493 / 8494 |
-| `main` @ `f8330a5a` | **548 / 548** | **217 / 217** | **71 / 71** | 8493 / 8494 |
+| `main` @ `6fa144d8` | **548 / 548** | **217 / 217** | **71 / 71** | 8493 / 8494 |
 
 One miss in each release is not a miss but an abort: `$sTJSdSSSpSrSUSP` takes the
 printer of both 5.10.1 and 6.4.0 down with `std::bad_alloc`, so scoring them needs one
@@ -66,6 +66,12 @@ After `251fbaad` the `@once`/`@callable(once)` marker became a child of the func
 rather than a kind of its own, so it can follow `XE`, `XA` and `XK` as well (`yyXEO` is a
 non-escaping `@once () -> ()`), and `TTv` names a value conversion thunk. Ten rows were
 added for them, and the build at `f8330a5a` reproduces all 548.
+
+After `f8330a5a` an autodiff subset parameters thunk also mangles the results it thunks
+to, as a fourth index subset ending `R`, and `main` refuses the three-subset form. The
+three rows that carry one were rewritten as upstream rewrote them, and the build at
+`6fa144d8` reproduces all 548. This library still reads the old form, which every
+released compiler writes.
 
 The corpora were recorded with a `main` build, not with `swift-demangle` 5.10.1, which
 spells `$s4main3fooyySiFyyXEfU_TA.1` as
