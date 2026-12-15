@@ -484,6 +484,14 @@ class TestBoundsAreEnforcedWhileWorking:
         with pytest.raises(demangle.LimitExceeded):
             demangle.demangle_strict("?arr@@3QAYDOI@" + "1" * 1000 + "HB", language="msvc")
 
+    def test_nested_itanium_packs_parse_promptly(self):
+        """Each level of g++'s `I` argument pack was spelled to see whether it was empty,
+        and summed its spliced members again, so a tree cost the depth times the width."""
+        started = time.perf_counter()
+        with pytest.raises(demangle.LimitExceeded):
+            demangle.parse("_Z1fI" + "I" * 250 + "i" * 60000 + "E" * 251 + "vv")
+        assert time.perf_counter() - started < 2.0
+
     def test_a_long_gnuv2_virtual_table_reads_promptly(self):
         """Only asked for by name: nothing detects `_vt$` as g++ 2.x."""
         started = time.perf_counter()

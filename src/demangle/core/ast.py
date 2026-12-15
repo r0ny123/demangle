@@ -1146,15 +1146,20 @@ class AstBuilder(Builder):
         # Nested packs are spliced, as `SpellingBuilder.pack_of` does: otherwise a pack
         # of one empty pack prints a stray separator (`f(int, , nn::Up)`) and `Dp`
         # expands to a different arity than the spelling path.
+        # A nested pack's arity and size already cover its members, so nesting costs one
+        # copy of them per level rather than a walk.
         flattened = []
+        arity = size = 0
         for member in members:
             if type(member) is ParameterPack:
                 flattened.extend(member.members)
+                size += member.size
             else:
                 flattened.append(member)
-        arity = sum(getattr(member, "_arity", 1) for member in flattened)
+                size += member.size + 2
+            arity += getattr(member, "_arity", 1)
         node = ParameterPack(flattened)
-        node.size = _sizes(flattened) + 2 * len(flattened)
+        node.size = size
         if arity != 1:
             node._arity = arity
         return node
