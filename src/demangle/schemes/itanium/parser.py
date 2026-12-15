@@ -675,6 +675,15 @@ class ItaniumParser:
     # and a call is two frames. The restore is absolute, `self._depth = depth - 1`,
     # because when the guard itself raises no `finally` has undone its increment.
 
+    def _refusal(self, needed, message, pos=None):
+        """The error for a name that breaks off where the character at `needed` was due.
+
+        A `TruncatedError` if the name ends before it, so a symbol cut short by a
+        fixed-width field is told apart from a malformed one.
+        """
+        error = TruncatedError if needed >= self.reader.length else ParseError
+        return error(self._mangled, needed if pos is None else pos, message)
+
     def parse(self):
         """`<mangled-name> ::= _Z <encoding> [. <vendor-specific suffix>]`"""
         reader = self.reader
@@ -818,7 +827,7 @@ class ItaniumParser:
             conditions = []
             while not reader.eat("E"):
                 if reader.eof:
-                    raise ParseError(self._mangled, reader.pos, "unterminated enable_if attribute")
+                    raise TruncatedError(self._mangled, reader.pos, "unterminated enable_if attribute")
                 condition, _ = self.template_arg()
                 if condition is not None:
                     conditions.append(builder.spell(condition))
@@ -877,7 +886,7 @@ class ItaniumParser:
                 # return, so `_Z1fIiEi` has no parameters, and both references refuse
                 # it. Counted, because `v` and empty expansions legitimately leave
                 # `parameters` empty.
-                raise ParseError(self._mangled, reader.pos, "a function signature has no parameter types")
+                raise self._refusal(reader.pos, "a function signature has no parameter types")
         finally:
             self._naming = was_naming
 
@@ -1276,7 +1285,7 @@ class ItaniumParser:
             while True:
                 pos = reader.pos
                 if pos >= end:
-                    raise ParseError(self._mangled, pos, "unterminated nested name")
+                    raise TruncatedError(self._mangled, pos, "unterminated nested name")
                 char = text[pos]
                 if char == "E":
                     reader.pos = pos + 1
@@ -1809,7 +1818,7 @@ class ItaniumParser:
                 names = []
                 while not reader.eat("E"):
                     if reader.eof:
-                        raise ParseError(self._mangled, reader.pos, "unterminated structured binding")
+                        raise TruncatedError(self._mangled, reader.pos, "unterminated structured binding")
                     names.append(self.source_name())
                 if not names:
                     # `<source-name>+`: both references refuse `DCE`.
@@ -2152,7 +2161,7 @@ class ItaniumParser:
                 parameters: list[Any] = []
                 while not reader.eat("E"):
                     if reader.eof:
-                        raise ParseError(self._mangled, reader.pos, "unterminated lambda signature")
+                        raise TruncatedError(self._mangled, reader.pos, "unterminated lambda signature")
                     if reader.eat("Q"):
                         # A trailing requires-clause, after the parameters.
                         if not parameters:
@@ -2181,7 +2190,7 @@ class ItaniumParser:
             reader.expect("_")
             return self.builder.raw("'block-literal'")
 
-        raise ParseError(self._mangled, reader.pos, "unknown unnamed-type-name")
+        raise self._refusal(reader.pos, "unknown unnamed-type-name")
 
     def _closure(self, declarations, constraint, parameters, trailing, lambda_expression=False):
         """Spell a closure type, once its signature has been read."""
@@ -2247,7 +2256,7 @@ class ItaniumParser:
             spelling, needs_space = OPERATORS[code]
             return "operator" + (" " if needs_space else "") + spelling
 
-        raise ParseError(self._mangled, reader.pos, f"unknown operator code {code!r}")
+        raise self._refusal(reader.pos + 1, f"unknown operator code {code!r}", reader.pos)
 
     # -- 5.1.10 substitutions --------------------------------------------------
 
@@ -2290,7 +2299,7 @@ class ItaniumParser:
         text, end = reader.text, reader.length
         pos = reader.pos
         if pos >= end or text[pos] != "S":
-            raise ParseError(text, pos, "expected 'S'")
+            raise self._refusal(pos, "expected 'S'")
         pos += 1
         reader.pos = pos
         code = "S" + text[pos] if pos < end else "S"
@@ -2799,7 +2808,7 @@ class ItaniumParser:
             # `signed char _Imaginary _Imaginary` for `_Z1fGGa`.
             return subs.remember(builder.qualify(self._over_a_pack(self.type_()), (qualifier,), cv=False), "type")
 
-        raise ParseError(self._mangled, reader.pos, f"unknown type code {char!r}")
+        raise self._refusal(reader.pos + (char == "D"), f"unknown type code {char!r}", reader.pos)
 
     def extended_type(self):
         """The `D`-introduced types: extended builtins, decltype, packs, vectors."""
@@ -3112,7 +3121,7 @@ class ItaniumParser:
             thrown = []
             while not reader.eat("E"):
                 if reader.eof:
-                    raise ParseError(self._mangled, reader.pos, "unterminated throw specification")
+                    raise TruncatedError(self._mangled, reader.pos, "unterminated throw specification")
                 spelled = builder.spell(self.type_())
                 # An empty pack expansion contributes no type.
                 if spelled:
@@ -3147,7 +3156,7 @@ class ItaniumParser:
         suffix = ""
         while not reader.eat("E"):
             if reader.eof:
-                raise ParseError(self._mangled, reader.pos, "unterminated function type")
+                raise TruncatedError(self._mangled, reader.pos, "unterminated function type")
             if reader.peek() == "R" and reader.ahead(1) == "E":
                 reader.take()
                 suffix = " &"
@@ -3312,7 +3321,7 @@ class ItaniumParser:
             try:
                 while not reader.eat("E"):
                     if reader.eof:
-                        raise ParseError(self._mangled, reader.pos, "unterminated template parameter list")
+                        raise TruncatedError(self._mangled, reader.pos, "unterminated template parameter list")
                     if reader.eat("Q"):
                         # A constraint on the template template parameter. The reference
                         # keeps it out of the spelling; it is read for the substitution
@@ -3416,7 +3425,7 @@ class ItaniumParser:
             while True:
                 pos = reader.pos
                 if pos >= reader.length:
-                    raise ParseError(self._mangled, pos, "unterminated template argument list")
+                    raise TruncatedError(self._mangled, pos, "unterminated template argument list")
                 char = text[pos]
                 if char == "E":
                     reader.pos = pos + 1
@@ -3554,7 +3563,7 @@ class ItaniumParser:
                     reader.take()
                     break
                 if not next_char:
-                    raise ParseError(self._mangled, reader.pos, "unterminated argument pack")
+                    raise TruncatedError(self._mangled, reader.pos, "unterminated argument pack")
                 if next_char == "I":
                     self._legacy_pack_nested = True
                 member, member_empty = self.template_arg()
@@ -3667,14 +3676,14 @@ class ItaniumParser:
         if wrote_float:
             while not reader.eat("E"):
                 if reader.eof:
-                    raise ParseError(self._mangled, reader.pos, "unterminated literal")
+                    raise TruncatedError(self._mangled, reader.pos, "unterminated literal")
                 reader.take()
             return self.spell_float_literal(spelling, reader.text[start : reader.pos - 1])
         # `<value number>`: digits after an optional `n`; llvm-cxxfilt refuses `Li4JE`
         # and `LinE`.
         reader.eat("n")
         if reader.peek() not in DIGITS:
-            raise ParseError(self._mangled, reader.pos, "a literal whose value is not a number")
+            raise self._refusal(reader.pos, "a literal whose value is not a number")
         reader.digits()
         value = reader.text[start : reader.pos]
         reader.expect("E")
@@ -3851,7 +3860,7 @@ class ItaniumParser:
             # levels, and the reference accepts it.
             while not reader.eat("E"):
                 if reader.eof:
-                    raise ParseError(self._mangled, reader.pos, "unterminated qualifier levels")
+                    raise TruncatedError(self._mangled, reader.pos, "unterminated qualifier levels")
                 levels.append(self.simple_id())
         elif reader.peek() in DIGITS:
             self._qualifier_levels(levels)
@@ -3900,7 +3909,7 @@ class ItaniumParser:
         self._ambiguous_unresolved_name = True
         while not reader.eat("E"):
             if reader.eof:
-                raise ParseError(self._mangled, reader.pos, "unterminated qualifier levels")
+                raise TruncatedError(self._mangled, reader.pos, "unterminated qualifier levels")
             levels.append(self.simple_id())
 
     def _unresolved_head(self):
@@ -4019,11 +4028,11 @@ class ItaniumParser:
         if not reader.eat("pi"):
             # Only `pi`, `il` or the closing `E`, as `d_expression` and `parseNewExpr`
             # read it: both refuse `nw_icvi_E`.
-            raise ParseError(self._mangled, reader.pos, "a new-expression's initialiser must be `pi` or `il`")
+            raise self._refusal(reader.pos + 1, "a new-expression's initialiser must be `pi` or `il`", reader.pos)
         arguments = []
         while not reader.eat("E"):
             if reader.eof:
-                raise ParseError(self._mangled, reader.pos, "unterminated initialiser")
+                raise TruncatedError(self._mangled, reader.pos, "unterminated initialiser")
             arguments.append(self._element())
         return self.builder.expression("initialiser", ["(", *self._commas(arguments), ")"])
 
@@ -4143,7 +4152,7 @@ class ItaniumParser:
             parameters = []
             while not reader.eat("_"):
                 if reader.eof:
-                    raise ParseError(self._mangled, reader.pos, "unterminated requires parameters")
+                    raise TruncatedError(self._mangled, reader.pos, "unterminated requires parameters")
                 parameters.append(self.type_())
             parts += [" (", *self._commas(parameters), ")"]
         else:
@@ -4151,7 +4160,7 @@ class ItaniumParser:
         parts.append(" {")
         while not reader.eat("E"):
             if reader.eof:
-                raise ParseError(self._mangled, reader.pos, "unterminated requires expression")
+                raise TruncatedError(self._mangled, reader.pos, "unterminated requires expression")
             marker = reader.take()
             if marker == "X":
                 # A compound requirement is braced when it says anything more than that
@@ -4330,7 +4339,7 @@ class ItaniumParser:
             arguments = []
             while not reader.eat("E"):
                 if reader.eof:
-                    raise ParseError(self._mangled, reader.pos, "unterminated conversion")
+                    raise TruncatedError(self._mangled, reader.pos, "unterminated conversion")
                 arguments.append(self._element())
             return builder.expression("cast", ["(", kind, ")(", *self._commas(arguments), ")"])
         if self.options.gnu_expression_spelling:
@@ -4475,7 +4484,7 @@ class ItaniumParser:
             members = []
             while not reader.eat("E"):
                 if reader.eof:
-                    raise ParseError(self._mangled, reader.pos, "unterminated sizeof... pack")
+                    raise TruncatedError(self._mangled, reader.pos, "unterminated sizeof... pack")
                 argument, _ = self.template_arg()
                 if argument is not None:
                     members.append(argument)
@@ -4542,7 +4551,7 @@ class ItaniumParser:
             try:
                 while not reader.eat("E"):
                     if reader.eof:
-                        raise ParseError(self._mangled, reader.pos, "unterminated call expression")
+                        raise TruncatedError(self._mangled, reader.pos, "unterminated call expression")
                     arguments.append(self._element())
             finally:
                 self._bare_angle = outer_bare
@@ -4582,7 +4591,7 @@ class ItaniumParser:
             members = []
             while not reader.eat("E"):
                 if reader.eof:
-                    raise ParseError(self._mangled, reader.pos, "unterminated braced initialiser")
+                    raise TruncatedError(self._mangled, reader.pos, "unterminated braced initialiser")
                 members.append(self._element())
             self._precedence = SIMPLE_PRECEDENCE
             return builder.expression("braced", [kind, "{", *self._commas(members), "}"])
@@ -4592,7 +4601,7 @@ class ItaniumParser:
             members = []
             while not reader.eat("E"):
                 if reader.eof:
-                    raise ParseError(self._mangled, reader.pos, "unterminated initialiser list")
+                    raise TruncatedError(self._mangled, reader.pos, "unterminated initialiser list")
                 members.append(self._element())
             self._precedence = SIMPLE_PRECEDENCE
             return builder.expression("initialiser_list", ["{", *self._commas(members), "}"])
@@ -4674,7 +4683,7 @@ class ItaniumParser:
             try:
                 while not reader.eat("_"):
                     if reader.eof:
-                        raise ParseError(self._mangled, reader.pos, "unterminated new expression")
+                        raise TruncatedError(self._mangled, reader.pos, "unterminated new expression")
                     arguments.append(self.expression())
                 kind = self.type_()
                 keyword = "new" if pair == "nw" else "new[]"
@@ -4746,7 +4755,7 @@ class ItaniumParser:
             reader.pos += 2
             code = reader.peek2()
             if code not in INFIX_OPERATORS:
-                raise ParseError(self._mangled, reader.pos, f"unknown fold operator {code!r}")
+                raise self._refusal(reader.pos + 1, f"unknown fold operator {code!r}", reader.pos)
             reader.pos += 2
             left_fold = marker in ("l", "L")
             initialiser = None
@@ -4894,7 +4903,7 @@ class ItaniumParser:
             arguments = []
             while not reader.eat("E"):
                 if reader.eof:
-                    raise ParseError(self._mangled, reader.pos, "unterminated call expression")
+                    raise TruncatedError(self._mangled, reader.pos, "unterminated call expression")
                 arguments.append(self._element())
             self._precedence = POSTFIX_PRECEDENCE
             return builder.expression("call", ["(", target, ")(", *self._commas(arguments), ")"])
@@ -4916,7 +4925,7 @@ class ItaniumParser:
             else:
                 while not reader.eat("E"):
                     if reader.eof:
-                        raise ParseError(self._mangled, reader.pos, "unterminated vendor expression")
+                        raise TruncatedError(self._mangled, reader.pos, "unterminated vendor expression")
                     if reader.eat("X"):
                         # Spelled as a call's argument, unbracketed: `__uuidof(a >> b)`.
                         arguments.append(self.expression())
@@ -4934,7 +4943,8 @@ class ItaniumParser:
             text = self.unresolved_name()
             return self._named_operand(text, self._simple_name)
 
-        raise ParseError(self._mangled, reader.pos, "unrecognised expression")
+        # Every <expression> takes at least two characters.
+        raise self._refusal(reader.pos + 1, "unrecognised expression", reader.pos)
 
 
 #: The two spellings of an undeduced placeholder type, which Apple's clang counts as

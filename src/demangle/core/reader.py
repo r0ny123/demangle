@@ -158,11 +158,14 @@ class Reader:
             if pos < self.length and self.text[pos] == literal:
                 self.pos = pos + 1
                 return
-            raise ParseError(self.text, pos, f"expected {literal!r}")
-        end = pos + len(literal)
-        if end <= self.length and self.text.startswith(literal, pos):
-            self.pos = end
-            return
+        else:
+            end = pos + len(literal)
+            if end <= self.length and self.text.startswith(literal, pos):
+                self.pos = end
+                return
+        rest = self.text[pos:]
+        if len(rest) < len(literal) and literal.startswith(rest):
+            raise TruncatedError(self.text, pos, f"expected {literal!r}")
         raise ParseError(self.text, pos, f"expected {literal!r}")
 
     def digits(self) -> str:
@@ -180,7 +183,7 @@ class Reader:
             if pos - start > MAX_NUMBER_DIGITS:
                 raise ParseError(text, start, "number too long")
         if pos == start:
-            raise ParseError(text, start, "expected a number")
+            raise (TruncatedError if pos == length else ParseError)(text, start, "expected a number")
         self.pos = pos
         return text[start:pos]
 
@@ -200,7 +203,7 @@ class Reader:
             if pos - start > MAX_NUMBER_DIGITS:
                 raise ParseError(text, start, "number too long")
         if pos == start:
-            raise ParseError(text, start, "expected a number")
+            raise (TruncatedError if pos == length else ParseError)(text, start, "expected a number")
         if text[start] == "0":
             self.padded_length = True
         count = int(text[start:pos])
@@ -235,7 +238,7 @@ class Reader:
         # `expect("_")`, inlined.
         if pos >= length or text[pos] != "_":
             self.pos = pos
-            raise ParseError(text, pos, "expected '_'")
+            raise (TruncatedError if pos >= length else ParseError)(text, pos, "expected '_'")
         self.pos = pos + 1
         if pos == start:
             return 0
