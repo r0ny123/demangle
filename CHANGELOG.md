@@ -54,6 +54,12 @@ the reference demanglers, and a **Performance** section.
   back-reference to the template itself, and the same in a cast and a `new`; those
   names were refused as naming no type. And a template argument from `std::` let the
   next back-reference skip that check altogether.
+- **A Mach-O block's invocation function is numbered by Apple's rules.** `____Z`
+  is the Mach-O spelling of a block inside a function, and the function was read by the
+  ABI's numbering rather than the one its `__Z` would get, so a lambda's parameters
+  could read one back-reference off. And `parse_type` now reads a bare type again under
+  the other rules as `parse` does: GCC 12's `typeid` name of a lambda in a variable was
+  refused.
 
 ## [0.9.8] - 2026-12-15
 
