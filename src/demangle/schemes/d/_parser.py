@@ -218,8 +218,6 @@ class _Reader:
 
     __slots__ = ("depth", "end", "pos", "text")
 
-    MAX_DEPTH = 200
-
     #: Fifty times any real constant: a guard against a name built to be long.
     MAX_VALUE_DIGITS = 1024
 
@@ -530,13 +528,19 @@ class _Parser:
         if reader.peek() == "0":
             # `dlang_parse_template` refuses `_D5__T0Zv`.
             raise DemangleFailure("a template instance with no name")
-        name = self._spelled_component(self.symbol_name())
-        arguments = []
-        while not reader.eat("Z"):
-            if reader.pos >= reader.end:
-                raise DemangleFailure("unterminated template instance")
-            reader.eat("H")
-            arguments.append(self.template_argument())
+        if reader.depth > self._max_depth:
+            raise _TooDeep
+        reader.depth += 1
+        try:
+            name = self._spelled_component(self.symbol_name())
+            arguments = []
+            while not reader.eat("Z"):
+                if reader.pos >= reader.end:
+                    raise DemangleFailure("unterminated template instance")
+                reader.eat("H")
+                arguments.append(self.template_argument())
+        finally:
+            reader.depth -= 1
         return self._cap(f"{name}!({', '.join(arguments)})")
 
     def template_argument(self):
@@ -620,6 +624,16 @@ class _Parser:
 
     def template_value(self, kind, suffix=True, code=""):
         """A value argument. Only the forms a compiler emits are modelled."""
+        reader = self.reader
+        if reader.depth > self._max_depth:
+            raise _TooDeep
+        reader.depth += 1
+        try:
+            return self._template_value(kind, suffix, code)
+        finally:
+            reader.depth -= 1
+
+    def _template_value(self, kind, suffix, code):
         reader = self.reader
         char = reader.peek()
         if char == "n":
@@ -883,8 +897,8 @@ class _Parser:
         saved = reader.pos
         reader.pos = target
         try:
-            if reader.depth > _Reader.MAX_DEPTH:
-                raise DemangleFailure("back reference recursion")
+            if reader.depth > self._max_depth:
+                raise _TooDeep
             reader.depth += 1
             try:
                 if reader.peek() not in DIGITS:
@@ -1133,8 +1147,6 @@ class _Parser:
         reader = self.reader
         if reader.depth > self._max_depth:
             raise _TooDeep
-        if reader.depth > _Reader.MAX_DEPTH:
-            raise DemangleFailure("type nesting too deep")
         reader.depth += 1
         try:
             return self._type()
@@ -1243,7 +1255,7 @@ class _Parser:
         """
         reader = self.reader
         at = reader.pos
-        for _ in range(_Reader.MAX_DEPTH):
+        for _ in range(self._max_depth):
             if reader.text[at : at + 1] != "Q":
                 return reader.text[at : at + 1]
             saved = reader.pos
@@ -1288,8 +1300,8 @@ class _Parser:
         reader.pos = target
         self._last_backref = at
         try:
-            if reader.depth > _Reader.MAX_DEPTH:
-                raise DemangleFailure("back reference recursion")
+            if reader.depth > self._max_depth:
+                raise _TooDeep
             reader.depth += 1
             try:
                 resolved = self.type_()
@@ -1345,8 +1357,7 @@ def parse_d_symbol(
     try:
         text = parser.parse()
     except RecursionError as error:
-        # Template instances and value literals nest without going through `type_`, so
-        # a name can run out of stack before `max_depth` is looked at.
+        # Each level costs several frames, so a raised `max_depth` can outrun the stack.
         raise _TooDeep from error
     if parser.reader.pos != parser.reader.end:
         raise DemangleFailure("unconsumed input")

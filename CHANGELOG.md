@@ -15,6 +15,10 @@ the reference demanglers, and a **Performance** section.
   `Swift.UnsafeBufferPointer` after the thunk; it prints as ` and results {0}` now, and
   the three-subset form older compilers write still reads. The Swift reference build
   moves to swiftlang/swift `main` @ `6fa144d8`.
+- **D nesting is bounded by `max_depth` wherever it occurs.** Only types counted, so
+  template instances and array or struct literals nested in a name read as deep as the
+  stack allowed, and types stopped at a fixed 200 levels as a `ParseError` whatever
+  bound the caller set.
 
 ## [0.9.8] - 2026-12-15
 
