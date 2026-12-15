@@ -32,7 +32,7 @@ from ...core.registry import register
 from . import nodes
 from ._demangler import MANGLING_PREFIXES, async_main_entry_point_length, demangle_symbol, demangle_type, read_symbol
 from ._old_demangler import demangle_old_symbol
-from ._printer import OutputTooLong, print_root, spell_root
+from ._printer import OutputTooLong, TooDeep, print_root, spell_root
 from .options import DEFAULT_OPTIONS, SIMPLIFIED_OPTIONS, SwiftOptions
 from .resolve import ContextResolver, Image, elf_image, macho_image
 from .symbolic import SymbolicReference, end_of_name, scan
@@ -107,14 +107,14 @@ def _finish(mangled, root, builder, limits, options=DEFAULT_OPTIONS):
 
     try:
         if wants_structure(builder):
-            tree = nodes.build_tree(root, options, limits.max_output)
+            tree = nodes.build_tree(root, options, limits.max_output, limits.max_depth)
             if tree is None:
                 raise ParseError(mangled, None, "not a name this reads")
             return tree
-        text = spell_root(root, options, limits.max_output)
+        text = spell_root(root, options, limits.max_output, max_depth=limits.max_depth)
     except OutputTooLong:
         raise LimitExceeded(mangled, "output length", limits.max_output) from None
-    except RecursionError as error:
+    except (TooDeep, RecursionError) as error:
         raise LimitExceeded(mangled, "recursion depth", limits.max_depth) from error
     if not text:
         raise ParseError(mangled, None, "not a name this reads")

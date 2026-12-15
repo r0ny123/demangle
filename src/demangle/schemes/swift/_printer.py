@@ -155,6 +155,10 @@ class OutputTooLong(Exception):
     """
 
 
+class TooDeep(Exception):
+    """The tree nests past the caller's `max_depth`, and the walk stopped there."""
+
+
 class _Invalid(Exception):
     """`setInvalid`: the tree is one the printer cannot spell.
 
@@ -297,8 +301,11 @@ class Printer:
                 "would shadow; assign self.write in __init__ instead, as nodes._TreePrinter does"
             )
 
-    def __init__(self, options=DEFAULT_OPTIONS, max_output=DEFAULT_LIMITS.max_output, payloads=None):
+    def __init__(self, options=DEFAULT_OPTIONS, max_output=DEFAULT_LIMITS.max_output, payloads=None, max_depth=None):
         self.options = options
+        #: How deep `print` goes before it stops: the caller's bound where that is lower
+        #: than the reference's.
+        self.max_depth = MAX_DEPTH if max_depth is None else min(max_depth, MAX_DEPTH)
         #: Constant-propagated payloads spelled so far; see `_spell_payload`.
         self.payloads = {} if payloads is None else payloads
         #: Characters still allowed; `_write` stops the walk when they run out.
@@ -869,7 +876,9 @@ class Printer:
         The return value is what makes ` in <context>` possible: an entity whose context
         cannot be written as a prefix prints itself first and hands the context back.
         """
-        if depth > MAX_DEPTH:
+        if depth > self.max_depth:
+            if depth <= MAX_DEPTH:
+                raise TooDeep
             self.write("<<too complex>>")
             return None
         if node is None:
@@ -2677,11 +2686,11 @@ def print_root(root, options=DEFAULT_OPTIONS, max_output=DEFAULT_LIMITS.max_outp
         return ""
 
 
-def spell_root(root, options=DEFAULT_OPTIONS, max_output=DEFAULT_LIMITS.max_output, payloads=None):
-    """As `print_root`, but raising `RecursionError` for a tree too deep for the stack."""
+def spell_root(root, options=DEFAULT_OPTIONS, max_output=DEFAULT_LIMITS.max_output, payloads=None, max_depth=None):
+    """As `print_root`, but raising `TooDeep` past `max_depth` and `RecursionError` past the stack."""
     if root is None:
         return ""
-    printer = Printer(options, max_output, payloads)
+    printer = Printer(options, max_output, payloads, max_depth)
     try:
         printer.print(root, 0)
     except (_Invalid, IndexError, AttributeError, KeyError):

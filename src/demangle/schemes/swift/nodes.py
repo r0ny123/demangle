@@ -100,8 +100,8 @@ class _TreePrinter(Printer):
     records.
     """
 
-    def __init__(self, options, max_output):
-        super().__init__(options, max_output)
+    def __init__(self, options, max_output, max_depth=None):
+        super().__init__(options, max_output, max_depth=max_depth)
         self._open = [[]]
         self.write = self._record
 
@@ -145,9 +145,9 @@ def build(root, options=DEFAULT_OPTIONS, max_output=DEFAULT_LIMITS.max_output):
         return None
 
 
-def build_tree(root, options=DEFAULT_OPTIONS, max_output=DEFAULT_LIMITS.max_output):
-    """As `build`, but a tree nested past the interpreter's stack raises `RecursionError`."""
-    printer = _TreePrinter(options, max_output)
+def build_tree(root, options=DEFAULT_OPTIONS, max_output=DEFAULT_LIMITS.max_output, max_depth=None):
+    """As `build`, but raising `TooDeep` past `max_depth` and `RecursionError` past the stack."""
+    printer = _TreePrinter(options, max_output, max_depth)
     try:
         printer.print(root, 0)
     except (_Invalid, IndexError, AttributeError, KeyError):

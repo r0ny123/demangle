@@ -416,15 +416,34 @@ def test_a_name_detection_read_is_held_to_a_tighter_max_depth():
         demangle.demangle_strict(deep, limits=Limits(max_depth=8))
 
 
+def test_a_swift_name_is_held_to_max_depth():
+    """The demangler never recursed, so `max_depth` bound nothing short of the stack."""
+    deep = "$s1a1fyySi" + "Sg" * 40 + "F"
+    assert demangle.demangle_strict(deep) == "a.f(Swift.Int" + "?" * 40 + ") -> ()"
+    tight = Limits(max_depth=16)
+    with pytest.raises(demangle.LimitExceeded, match="recursion depth limit of 16"):
+        demangle.demangle_strict(deep, limits=tight)
+    with pytest.raises(demangle.LimitExceeded, match="recursion depth limit of 16"):
+        demangle.parse(deep, limits=tight)
+    assert demangle.demangle(deep, limits=tight) == deep
+
+
+@pytest.mark.skipif(sys.implementation.name != "cpython", reason="PyPy's stack check is not the recursion limit")
 def test_a_swift_name_too_deep_to_spell_reports_the_depth():
     """The printer recurses where the demangler does not, and running out of stack
     there came back as "not a name this reads"."""
-    deep = "$s1a1fyySi" + "Sg" * 8000 + "F"
-    with pytest.raises(demangle.LimitExceeded, match="recursion depth"):
-        demangle.demangle_strict(deep)
-    with pytest.raises(demangle.LimitExceeded, match="recursion depth"):
-        demangle.parse(deep)
-    assert demangle.demangle(deep) == deep
+    deep = "$s1a1fyySi" + "Sg" * 400 + "F"
+    unbounded = Limits(max_depth=1 << 20)
+    previous = sys.getrecursionlimit()
+    sys.setrecursionlimit(300)
+    try:
+        with pytest.raises(demangle.LimitExceeded, match="recursion depth"):
+            demangle.demangle_strict(deep, limits=unbounded)
+        with pytest.raises(demangle.LimitExceeded, match="recursion depth"):
+            demangle.parse(deep, limits=unbounded)
+        assert demangle.demangle(deep, limits=unbounded) == deep
+    finally:
+        sys.setrecursionlimit(previous)
 
 
 class TestBoundsAreEnforcedWhileWorking:
