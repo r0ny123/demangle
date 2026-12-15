@@ -376,6 +376,28 @@ def test_d_keeps_the_callers_bounds():
         demangle.demangle_strict("_D3foo1fFAAAAiZv", limits=Limits(max_output=12))
 
 
+@pytest.mark.parametrize(
+    "deep",
+    ["_D" + "__T" * 20 + "1a" + "Z" * 20 + "v", "_D__T1fVAi" + "A1" * 20 + "i1Z1av"],
+    ids=["template-instance", "array-literal"],
+)
+def test_d_nesting_outside_a_type_counts_toward_max_depth(deep):
+    """Only types counted, so a template instance or a literal nested in a name read as
+    deep as the stack let it, whatever `max_depth` said."""
+    assert demangle.demangle_strict(deep, language="d")
+    with pytest.raises(demangle.LimitExceeded, match="recursion depth limit of 8"):
+        demangle.demangle_strict(deep, language="d", limits=Limits(max_depth=8))
+
+
+def test_d_types_nest_as_deep_as_max_depth_allows():
+    """A private ceiling of 200 refused deeper types as unreadable, whatever bound the
+    caller set."""
+    deep = "_D3foo1fF" + "P" * 230 + "iZv"
+    assert demangle.demangle_strict(deep).startswith("foo.f(int" + "*" * 230)
+    with pytest.raises(demangle.LimitExceeded, match="recursion depth limit of 200"):
+        demangle.demangle_strict(deep, limits=Limits(max_depth=200))
+
+
 class TestBoundsAreEnforcedWhileWorking:
     """A bound stops the work rather than describing it afterwards.
 
