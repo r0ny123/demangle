@@ -249,6 +249,9 @@ ACCEPTED = {
         # Or a symbol template argument opening on a template instance, `S__T`, which the
         # grammar allows and `dlang_template_args` refuses.
         or (first is None and _SYMBOL_ARG_OPENS_ON_A_TEMPLATE.search(name) is not None)
+        # Or a `bool` value past 2**32 - 1: libiberty reads it with `dlang_number`, which
+        # stops at `UINT_MAX`, and refuses the name; `core.demangle` reads it as `true`.
+        or (first is None and any(int(value) > 0xFFFFFFFF for value in _BOOL_VALUE.findall(name)))
         # Or a back reference whose target lands strictly inside an identifier's
         # characters: c++filt resolves it, and no compiler writes one.
         or (first is not None and _d_back_reference_inside_identifier(name))
@@ -612,6 +615,8 @@ def _without_qualifiers(text):
 _ANONYMOUS_MEMBER = re.compile(r"0M[A-Za-z]{0,6}F")
 #: A symbol template argument that opens on a template instance. See `ACCEPTED`.
 _SYMBOL_ARG_OPENS_ON_A_TEMPLATE = re.compile(r"S__[TU]")
+#: A `bool` template value. See `ACCEPTED`.
+_BOOL_VALUE = re.compile(r"Vbi([0-9]+)")
 
 #: A pointer to member whose *class* is a function type: `M` and then, where a class type
 #: must stand, `F` -- or a cv-qualified `F`. No declaration has one, and the three
