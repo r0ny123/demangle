@@ -335,13 +335,16 @@ EXPECTED_MISREADS = {
 
 def _as_rustc_demangle_0_1_28(mangled, mode, expected, got, spell):
     """Whether 0.1.28 answers this vector as this library does: `#[splat]` where `main`
-    writes `#[rustc_splat]`, and a refusal where `main` drops a vendor suffix that 0.1.28
-    rejects (`$tlv$init`, or a `.` one that is not symbol-like). For the second, the name
-    without its suffix has to read as `main` reads the whole."""
+    writes `#[rustc_splat]`, and a refusal where `main` accepts a vendor suffix that
+    0.1.28 rejects. `main` drops a `.` one that is not symbol-like and keeps a `$` one
+    (`$tlv$init`) as written, so the name without its suffix has to read as `main` reads
+    the whole, less or plus the suffix."""
     if got == expected.replace("#[rustc_splat]", "#[splat]"):
         return True
     return got == mangled and any(
-        char in ".$" and spell(mangled[:at], mode) == expected for at, char in enumerate(mangled) if at
+        char in ".$" and spell(mangled[:at], mode) + (mangled[at:] if char == "$" else "") == expected
+        for at, char in enumerate(mangled)
+        if at
     )
 
 
