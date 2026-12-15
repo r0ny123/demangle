@@ -443,6 +443,9 @@ ACCEPTED = {
         # `Tg...m` (`MetatypeParamsRemoved`), which 5.10.1 emitted and the pinned revision
         # does not read; see tools/swift-demangle-reference/README.md.
         (first is None and _METATYPE_PARAMS_REMOVED.search(name) is not None)
+        # Or an autodiff subset parameters thunk without the results it thunks to, which
+        # every released compiler writes and the pinned revision refuses.
+        or (first is None and _THREE_SUBSET_THUNK.search(name) is not None)
         # Or a child the reference reads past or never got, which `NodePrinter` prints as
         # `<null node pointer>`: an extended existential shape (see
         # swift-reference-defects.txt), or a `TTv` thunk short of its two types.
@@ -672,6 +675,10 @@ _OBJC_METHOD_SCOPE = re.compile(r"Z\d+[-+]\[")
 #: A Swift generic specialization carrying the `MetatypeParamsRemoved` flag. See the
 #: `swift` rule in `ACCEPTED`.
 _METATYPE_PARAMS_REMOVED = re.compile(r"T[gGB]m\d")
+
+#: An autodiff subset parameters thunk ending at its third index subset. See the `swift`
+#: rule in `ACCEPTED`.
+_THREE_SUBSET_THUNK = re.compile(r"TJS[frdp][SU]+p[SU]+r[SU]+P(?![SU]+R)")
 
 #: The type codes neither shipped reference reads yet. `DB` and `DU` are read, but not
 #: as the substitution candidates Clang 18 makes them -- it emits `_Z6myfuncRDB8_S0_`
