@@ -43,6 +43,9 @@ the reference demanglers, and a **Performance** section.
   `<_ZN3foo3barEv+0x10>`, a backtrace's `_ZN3foo3barEv+16` and a kernel's
   `f+0x1c/0x40` were one word no scheme reads, so they came through unchanged; only a
   call to a function's first byte was demangled. The `demangle` command too.
+- **`parse()` spells a bare Nim type kind as `demangle()` does.** `tyRef__<hash>` and
+  its `Marker_` read as `ref` in text but `Ref` as a tree, which kept the kind's own
+  capital.
 
 ## [0.9.8] - 2026-12-15
 
