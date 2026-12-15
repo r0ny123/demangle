@@ -458,14 +458,17 @@ class ItaniumParser:
         self._mangled = mangled
         self._ascii_input = mangled.isascii()
         self.options = options
+        # A Mach-O symbol carries the linker's underscore, and a block's invocation
+        # function adds two more: `____Z`. Apple's numbering rules apply to both.
+        mach_o = mangled.startswith(("__Z", "____Z"))
         #: Whether `Da` and `Dc` enter the substitution table; see
         #: `ItaniumOptions.undeduced_auto_substitution`.
         auto_rule = options.undeduced_auto_substitution
-        self._auto_substitutes = mangled.startswith("__Z") if auto_rule is None else auto_rule
+        self._auto_substitutes = mach_o if auto_rule is None else auto_rule
         #: Whether the prefix before a closure's `M` enters the table; see
         #: `ItaniumOptions.closure_prefix_substitution`.
         closure_rule = options.closure_prefix_substitution
-        self._closure_prefix_substitutes = not mangled.startswith("__Z") if closure_rule is None else closure_rule
+        self._closure_prefix_substitutes = not mach_o if closure_rule is None else closure_rule
         #: Whether a closure prefix was read at all, which is what makes the retry worth
         #: making: the other rule changes nothing else.
         self._closure_prefix_seen = False
@@ -4973,9 +4976,14 @@ def parse(mangled, builder, limits=DEFAULT_LIMITS, options=DEFAULT_OPTIONS):
     `ItaniumOptions.undeduced_auto_substitution` and `closure_prefix_substitution`. A
     caller who chose a rule is not second-guessed.
     """
+    return _read(mangled, builder, limits, options, ItaniumParser.parse)
+
+
+def _read(mangled, builder, limits, options, read):
+    """`read(parser)` over `mangled`, and again under each rule `parse` retries."""
     parser = ItaniumParser(mangled, builder, limits, options)
     try:
-        return parser.parse()
+        return read(parser)
     except ParseError as error:
         # Numbering rules a second reading may apply, in order: each is one a compiler
         # is known to apply, tried only where the caller left it open and the name can
@@ -5003,7 +5011,7 @@ def parse(mangled, builder, limits=DEFAULT_LIMITS, options=DEFAULT_OPTIONS):
             for attribute, value in overrides.items():
                 setattr(retry, attribute, value)
             try:
-                return retry.parse()
+                return read(retry)
             except (ParseError, LimitExceeded):
                 continue
         if not parser._ambiguous_unresolved_name:
@@ -5011,7 +5019,7 @@ def parse(mangled, builder, limits=DEFAULT_LIMITS, options=DEFAULT_OPTIONS):
         retry = ItaniumParser(mangled, builder, limits, options)
         retry._old_unresolved_names = True
         try:
-            return retry.parse()
+            return read(retry)
         except (ParseError, LimitExceeded):
             raise error from None
 
@@ -5023,15 +5031,21 @@ def parse_type(mangled, builder, limits=DEFAULT_LIMITS, options=DEFAULT_OPTIONS)
     or an RTTI descriptor carries. It is a separate entry point rather than a fallback
     inside `parse` for the reason `llvm-cxxfilt` refuses it there: a demangler offered
     every symbol in a binary and willing to read `i` as `int` will rename half a C
-    library. Asked for deliberately, it is exactly what the caller wants.
+    library. Asked for deliberately, it is exactly what the caller wants. Read again
+    under the other numbering rules as `parse` is, which GCC 12's `typeid` name of a
+    lambda in a variable's initializer needs.
     """
     if not mangled:
         raise NotMangledError(mangled, "empty type")
-    parser = ItaniumParser(mangled, builder, limits, options)
+    handle = _read(mangled, builder, limits, options, _bare_type)
+    if builder.size(handle) > limits.max_output:
+        raise LimitExceeded(mangled, "output length", limits.max_output)
+    return handle
+
+
+def _bare_type(parser):
     parser._reject_unbound_parameters = True
     handle = parser.type_()
     if not parser.reader.eof:
-        raise ParseError(mangled, parser.reader.pos, f"unconsumed input {parser.reader.remaining!r}")
-    if builder.size(handle) > limits.max_output:
-        raise LimitExceeded(mangled, "output length", limits.max_output)
+        raise ParseError(parser._mangled, parser.reader.pos, f"unconsumed input {parser.reader.remaining!r}")
     return handle

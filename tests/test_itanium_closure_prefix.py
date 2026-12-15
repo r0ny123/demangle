@@ -124,6 +124,13 @@ class TestWhatTheRetryKeysOn:
         assert demangle.demangle("_Z1fN2ns3BoxIiEES0_") == "_Z1fN2ns3BoxIiEES0_"
         assert demangle.demangle("_Z1fN2ns3BoxIiEES0_IcE") == "f(ns::Box<int>, ns::Box<char>)"
 
+    def test_a_bare_type_is_read_again_too(self):
+        """GCC 12's `typeid(g3).name()`: the closure type alone, which `parse_type`
+        reads with the same retry `parse` makes."""
+        assert str(demangle.parse_type("N2ns2g3MUlNS_3BoxIiEES1_E_E", language="itanium")) == (
+            "ns::g3::'lambda'(ns::Box<int>, ns::Box<int>)"
+        )
+
     def test_the_abi_spelling_never_trips_it(self):
         assert strict(NEW, closure_prefix_substitution=True) == SPELLED
         assert strict(NEW_GENERIC, closure_prefix_substitution=True) == SPELLED_GENERIC
@@ -275,6 +282,17 @@ class TestApplesRule:
             read(bare, closure_prefix_substitution=False)
             == "std::__1::__function::__func<rocksdb::RangeTreeLockManager::barrier_func_::'lambda'(rocksdb::Endpoint const&, rocksdb::Endpoint const&), std::__1::allocator<rocksdb::RangeTreeLockManager::barrier_func_::'lambda'(rocksdb::Endpoint const&, rocksdb::Endpoint const&)>, bool (rocksdb::Endpoint const&, rocksdb::Endpoint const&)>::__clone() const"
         )
+
+    def test_a_block_in_a_mach_o_function_takes_the_same_rule(self):
+        """`____Z` is a block's invocation function on Mach-O, and the function it was
+        written in is numbered as `__Z` is. This one lands in range under both rules,
+        so only the underscores decide: `S3_` is `long*` by Apple's and `int*` by the
+        ABI's."""
+        function = "ZNK2ns2g3MUlNS_3BoxIiEEPiPlS3_E_clEv"
+        apple = "ns::g3::'lambda'(ns::Box<int>, int*, long*, long*)::operator()() const"
+        assert demangle.demangle("__" + function) == apple
+        assert demangle.demangle("____" + function + "_block_invoke") == "invocation function for block in " + apple
+        assert "int*, long*, int*)" in demangle.demangle("___" + function + "_block_invoke")
 
     def test_an_abi_numbered_mach_o_name_is_caught_by_the_overrun(self):
         """Upstream clang targeting Darwin counts the prefix; under Apple's rule its
