@@ -1911,3 +1911,16 @@ class TestCppCliIndirections(unittest.TestCase):
     def test_what_dbghelp_reads_as_junk_is_refused(self):
         for mangled in ("?f@@YAXP$DAH@Z", "?f@@YAXP$0A@AH@Z", "?f@@YAXP$1AH@Z", "?f@@YAXP$A6AXXZ@Z"):
             self.assertEqual(demangle_msvc_symbol(mangled), mangled)
+
+    def test_a_pin_ptr_or_array_variable_keeps_none_of_its_qualifiers(self):
+        """dbghelp drops the `__ptr64`, `__restrict`, `__unaligned` and cv after either,
+        so an x64 variable read; it drops the name too, which is kept here."""
+        for mangled, expected in (
+            ("?x@@3PE$01AHEA", "cli::array<int>^ x"),
+            ("?x@@3QE$01AHEA", "cli::array<int>^ x"),
+            ("?x@@3PEI$01AHEA", "cli::array<int>^ x"),
+            ("?x@@3PE$BAHEB", "cli::pin_ptr<int> x"),
+            ("?x@@3P$01AHD", "cli::array<int>^ x"),
+            ("?x@@3P$BAHC", "cli::pin_ptr<int> x"),
+        ):
+            self.assertEqual(demangle_msvc_symbol(mangled), expected)
