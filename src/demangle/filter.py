@@ -56,6 +56,12 @@ TOKEN_MUST_HOLD = re.compile(r"[_$?@\[]")
 _MARKER_AND_NAME = re.compile(r"[@.]+([A-Za-z_][A-Za-z0-9_]*(?:\.[A-Za-z0-9_]+)*)\Z")
 
 
+#: A code offset after a symbol: objdump's `<_ZN3foo3barEv+0x10>`, a backtrace's
+#: `_ZN3foo3barEv+16`, a kernel's `f+0x1c/0x40`. `+` stays in the token for the names
+#: that hold one, so the offset is only taken off a word that does not read whole.
+_OFFSET = re.compile(r"\+(?:0x[0-9A-Fa-f]+|[0-9]+)(?:/(?:0x[0-9A-Fa-f]+|[0-9]+))?\Z")
+
+
 def _says_only_what_the_word_says(word, spelled):
     """Whether a reading of `word` adds nothing but the marker's name. See above."""
     match = _MARKER_AND_NAME.fullmatch(word)
@@ -117,15 +123,28 @@ def _find_symbols(
 ) -> Iterator[Found]:
     token = _ASCII_TOKEN if text.isascii() else TOKEN
     for match in token.finditer(text):
-        word = match.group()
-        if word.isalnum() or not TOKEN_MUST_HOLD.search(word):
-            continue
-        spelled = _demangle(word, language=language, style=style, limits=limits)
-        if spelled == word:
-            continue
-        if _says_only_what_the_word_says(word, spelled):
-            continue
-        yield Found(match.start(), match.end(), word, spelled)
+        found = _read(match.group(), language, style, limits)
+        if found is not None:
+            name, spelled = found
+            yield Found(match.start(), match.start() + len(name), name, spelled)
+
+
+def _read(word, language, style, limits):
+    """The symbol `word` starts with and its spelling, or `None` if it holds none.
+
+    The symbol is the whole word, or the word less a trailing code offset.
+    """
+    if word.isalnum() or not TOKEN_MUST_HOLD.search(word):
+        return None
+    spelled = _demangle(word, language=language, style=style, limits=limits)
+    if spelled == word:
+        offset = _OFFSET.search(word) if "+" in word else None
+        if offset is None:
+            return None
+        return _read(word[: offset.start()], language, style, limits)
+    if _says_only_what_the_word_says(word, spelled):
+        return None
+    return word, spelled
 
 
 def demangle_text(
@@ -162,10 +181,11 @@ def _demangle_text(
 
     def replace(match):
         word = match.group()
-        if word.isalnum() or not TOKEN_MUST_HOLD.search(word):
+        found = _read(word, language, style, limits)
+        if found is None:
             return word
-        spelled = _demangle(word, language=language, style=style, limits=limits)
-        return word if _says_only_what_the_word_says(word, spelled) else spelled
+        name, spelled = found
+        return spelled + word[len(name) :]
 
     token = _ASCII_TOKEN if text.isascii() else TOKEN
     return token.sub(replace, text)
