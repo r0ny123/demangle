@@ -378,6 +378,7 @@ class ItaniumParser:
         "_bare_angle",
         "_bare_entity_prefix_used",
         "_bare_pack_used",
+        "_bare_template_allowed",
         "_built",
         "_closure_level",
         "_closure_prefix_entries",
@@ -439,7 +440,6 @@ class ItaniumParser:
         "_simple_name",
         "_size",
         "_specialised_handles",
-        "_template_name_argument",
         "_template_name_entries",
         "_template_template_param_floor",
         "_template_template_shifted",
@@ -492,10 +492,11 @@ class ItaniumParser:
         #: compiler writes it); llvm-cxxfilt reads the first member, c++filt refuses.
         #: Read by tools/enumerate.py.
         self._bare_pack_used = False
-        #: Whether the next `<type>` stands directly as a template argument, where a
-        #: template's bare name is allowed (`ScalarMemoTable<int, HashTable>`). Set by
-        #: `template_arg`, cleared by the first `<type>` that looks.
-        self._template_name_argument = False
+        #: Whether the next `<type>` may be a template's bare name: a template argument
+        #: (`ScalarMemoTable<int, HashTable>`), or the type a `tl`, `cv` or `nw` deduces
+        #: its arguments for (`decltype(ns::Box{fp0})`). Set by `template_arg` and
+        #: `_deduced_type`, cleared by the first `<type>` that opens with `S`.
+        self._bare_template_allowed = False
         expanded = STD_ABBREVIATIONS_EXPANDED_GNU if options.expand_std_abbreviations else STD_ABBREVIATIONS_EXPANDED
         # `Any`, here and on `_pack_arity`, for the compiled build: ARCHITECTURE.md,
         # Performance, rule 6.
@@ -2682,26 +2683,26 @@ class ItaniumParser:
             return subs.remember(self.class_enum_type(), "type")
 
         if char == "S":
+            bare_template_allowed = self._bare_template_allowed
+            self._bare_template_allowed = False
             if reader.ahead(1) == "t":
                 # `St <unqualified-name>` is an <unscoped-name>, not a bare
                 # abbreviation: the name that follows belongs to it.
                 return subs.remember(self.class_enum_type(), "type")
             component = self.substitution()
             index = self._last_entry_index
-            as_template_argument = self._template_name_argument
-            self._template_name_argument = False
             if index is not None and (
                 (self._closure_prefix_entries is not None and index in self._closure_prefix_entries)
                 or (
                     self._template_name_entries is not None
                     and index in self._template_name_entries
                     and reader.peek() != "I"
-                    and not as_template_argument
+                    and not bare_template_allowed
                 )
             ):
                 # A <substitution> is a <type> only through <class-enum-type>, so a
-                # closure prefix or a bare template (outside `template_arg`) cannot
-                # stand here. Reaching one means GCC 12's numbering, which `parse`
+                # closure prefix or a bare template (outside `_bare_template_allowed`)
+                # cannot stand here. Reaching one means GCC 12's numbering, which `parse`
                 # retries, or not a name.
                 raise SubstitutionMisuse(
                     self._mangled, reader.pos, f"substitution {spell_substitution(index)} names nothing a type can be"
@@ -3588,7 +3589,7 @@ class ItaniumParser:
 
         # A template template argument is the template's bare name, and a back-reference
         # to one is legal here and nowhere else a <type> is read.
-        self._template_name_argument = char == "S"
+        self._bare_template_allowed = char == "S"
         argument = self.type_()
         # An expansion over an empty pack takes no slot either. Checked on the handle: `Dp`
         # records an expansion, not a pack (`1AIDpT_T0_E` over an empty `T_` is `A<int>`).
@@ -4331,6 +4332,11 @@ class ItaniumParser:
             return self.builder.expression("paren", ["(", operand, ")"])
         return operand
 
+    def _deduced_type(self):
+        """A `tl`, `cv` or `nw` type: clang writes a bare template when deduction fills it in."""
+        self._bare_template_allowed = self.reader.peek() == "S"
+        return self.type_()
+
     def _conversion(self, kind):
         """The operand half of `cv <type> <expression>` or `cv <type> _ <expression>* E`."""
         reader = self.reader
@@ -4563,7 +4569,7 @@ class ItaniumParser:
 
         if pair == "cv":
             reader.pos += 2
-            target_type = self.type_()
+            target_type = self._deduced_type()
             outer_bare = self._bare_angle
             self._bare_angle = False
             try:
@@ -4577,7 +4583,7 @@ class ItaniumParser:
 
         if pair == "tl":
             reader.pos += 2
-            kind = self.type_()
+            kind = self._deduced_type()
             spelled = builder.spell(kind)
             if spelled.startswith("char [") or spelled == "char []":
                 # A `char` array in a braced initialiser is a string only if every
@@ -4685,7 +4691,7 @@ class ItaniumParser:
                     if reader.eof:
                         raise TruncatedError(self._mangled, reader.pos, "unterminated new expression")
                     arguments.append(self.expression())
-                kind = self.type_()
+                kind = self._deduced_type()
                 keyword = "new" if pair == "nw" else "new[]"
                 gap = " " if self.options.gnu_expression_spelling else ""
                 placement = [gap, "(", *self._commas(arguments), ")"] if arguments else []
