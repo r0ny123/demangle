@@ -46,6 +46,9 @@ the reference demanglers, and a **Performance** section.
 - **`parse()` spells a bare Nim type kind as `demangle()` does.** `tyRef__<hash>` and
   its `Marker_` read as `ref` in text but `Ref` as a tree, which kept the kind's own
   capital.
+- **A CodeWarrior function whose name starts with `Q` and a digit is read.**
+  `Q3Init__Fv` was refused because `Q3` looked like a qualified name's count; it is
+  `Q3Init()`, as cwdemangle reads it. `Q23foo3bar__Fv` is still `foo::bar()`.
 
 ## [0.9.8] - 2026-12-15
 

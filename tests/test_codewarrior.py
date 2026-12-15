@@ -221,13 +221,13 @@ class TestASpellingThatCannotBeADeclaration:
             assert demangle.demangle(name) == name
         assert demangle.demangle("foo__Fie", language="codewarrior") == "foo(int, ...)"
 
-    def test_a_qualified_name_in_the_names_own_seat_is_read_or_refused_not_echoed(self):
-        """`Q23foo3bar__Fv` is `foo::bar()`, not a function called `Q23foo3bar`. A count
-        with too few names behind it is refused, and so is the `Q2_` spelling, which this
-        compiler never wrote."""
+    def test_a_qualified_name_in_the_names_own_seat_is_read(self):
+        """`Q23foo3bar__Fv` is `foo::bar()`, not a function called `Q23foo3bar`. A name that
+        only starts like one is an identifier, as the reference reads it: `Q3Init` is the
+        QuickDraw 3D naming style, and `Q23foo` has too few components behind its count."""
         assert demangle.demangle("Q23foo3bar__Fv", language="codewarrior") == "foo::bar()"
-        for name in ("Q23foo__Fv", "Q2_3foo3bar__Fv"):
-            assert demangle.demangle(name, language="codewarrior") == name
+        for name in ("Q3Init__Fv", "Q23foo__Fv", "Q2_3foo3bar__Fv", "Q23foo3barx__Fv"):
+            assert demangle.demangle(name, language="codewarrior") == f"{name[:-4]}()", name
 
     def test_the_reference_corpus_is_untouched_by_the_rule(self):
         """No vector in the reference's own corpus spells `void` among others."""

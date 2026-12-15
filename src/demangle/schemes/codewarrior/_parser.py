@@ -424,6 +424,26 @@ class CodeWarriorSymbol:
         return f"CodeWarriorSymbol({self.text!r})"
 
 
+def _function_name(name, options):
+    """The name in front of the separator, with any template arguments spelled.
+
+    A qualified name can stand here, so `Q23foo3bar__Fv` is `foo::bar()`. A name that
+    only starts like one, such as `Q3Init`, is an identifier, as the reference reads it.
+    """
+    if len(name) > 1 and name[0] == "Q" and name[1].isdigit():
+        try:
+            _bare, qualified, rest = demangle_qualified_name(name, options)
+        except _TooDeep:
+            raise
+        except DemangleFailure:
+            pass
+        else:
+            if not rest:
+                return qualified
+    base, args = demangle_template_args(name, options)
+    return f"{base}{args}"
+
+
 def demangle_codewarrior(mangled, omit_empty_parameters=True, mw_extensions=False, max_depth=DEFAULT_LIMITS.max_depth):
     """Read one CodeWarrior symbol. Raises `DemangleFailure` where it is not one."""
     options = _Options(omit_empty_parameters, mw_extensions, max_depth)
@@ -476,15 +496,7 @@ def _demangle(text, options):
             name = text[: inner + 6]
             rest = rest[inner + 2 :]
     else:
-        if len(name) > 1 and name[0] == "Q" and name[1].isdigit():
-            # A qualified name in the name's own seat: `Q23foo3bar__Fv` is
-            # `foo::bar()`, not a function called `Q23foo3bar`.
-            _bare, name, name_rest = demangle_qualified_name(name, options)
-            if name_rest:
-                _fail("trailing characters in qualified name")
-        else:
-            base, args = demangle_template_args(name, options)
-            name = f"{base}{args}"
+        name = _function_name(name, options)
 
     # GameCube: `<variable>$localstatic<n>$<function>`.
     first = name.find("$")
