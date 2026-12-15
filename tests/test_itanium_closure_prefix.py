@@ -195,6 +195,34 @@ class TestTheOtherRuleAndTheLimitOfTheSignal:
             with pytest.raises(DemanglingError, match="names nothing a type can be"):
                 demangle.demangle_strict(name)
 
+    def test_an_argument_from_std_does_not_excuse_the_next_type(self):
+        """`std::a` as the argument left the allowance standing for `(B)`."""
+        with pytest.raises(DemanglingError, match="names nothing a type can be"):
+            demangle.demangle_strict("_ZN1BI1XE1fISt1aEEvS_")
+
+    @pytest.mark.parametrize(
+        ("mangled", "expected"),
+        [
+            (
+                "_ZN2ns1mIiEEDTcmtlNS_3BoxIT_EEfp0_EtlS1_fp0_EES3_S2_",
+                "decltype(ns::Box<int>{fp0}, ns::Box{fp0}) ns::m<int>(ns::Box<int>, int)",
+            ),
+            (
+                "_ZN2ns1nIiEEDTcmcvNS_3BoxIT_EEfp0_cvS1_fp0_ES3_S2_",
+                "decltype((ns::Box<int>)(fp0), (ns::Box)(fp0)) ns::n<int>(ns::Box<int>, int)",
+            ),
+            (
+                "_ZN2ns1pIiEEDTcmcvNS_3BoxIT_EEfp0_nw_S1_pifp0_EES3_S2_",
+                "decltype((ns::Box<int>)(fp0), new ns::Box(fp0)) ns::p<int>(ns::Box<int>, int)",
+            ),
+        ],
+    )
+    def test_a_bare_template_is_the_type_deduction_starts_from(self, mangled, expected):
+        """clang 18 writes `decltype(Box<T>{t}, Box{t})` with the second `Box` a
+        back-reference to the template, its arguments left to class template argument
+        deduction, and the same in a cast and a `new`."""
+        assert demangle.demangle_strict(mangled) == expected
+
 
 class TestApplesRule:
     """A `__Z` name is read with the closure prefix left out, which is what Apple's

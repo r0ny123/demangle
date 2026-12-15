@@ -49,6 +49,11 @@ the reference demanglers, and a **Performance** section.
 - **A CodeWarrior function whose name starts with `Q` and a digit is read.**
   `Q3Init__Fv` was refused because `Q3` looked like a qualified name's count; it is
   `Q3Init()`, as cwdemangle reads it. `Q23foo3bar__Fv` is still `foo::bar()`.
+- **An Itanium back-reference to a bare template reads where clang deduces its
+  arguments.** clang 18 writes `decltype(Box<T>{t}, Box{t})` with the second `Box` a
+  back-reference to the template itself, and the same in a cast and a `new`; those
+  names were refused as naming no type. And a template argument from `std::` let the
+  next back-reference skip that check altogether.
 
 ## [0.9.8] - 2026-12-15
 
