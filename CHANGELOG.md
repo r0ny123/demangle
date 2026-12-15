@@ -8,6 +8,8 @@ the reference demanglers, and a **Performance** section.
 
 ## [Unreleased]
 
+## [0.9.8] - 2026-12-15
+
 ### Fixed
 
 - **g++ 2.x argument lists and repeats are bounded while they are read.** An `n<count>`
@@ -4630,7 +4632,8 @@ substitution table contents, pinned by name.
   faster by doing less work.
 - API reference published from docstrings at <https://r0ny123.github.io/demangle/>.
 
-[Unreleased]: https://github.com/r0ny123/demangle/compare/v0.9.7...HEAD
+[Unreleased]: https://github.com/r0ny123/demangle/compare/v0.9.8...HEAD
+[0.9.8]: https://github.com/r0ny123/demangle/compare/v0.9.7...v0.9.8
 [0.9.7]: https://github.com/r0ny123/demangle/compare/v0.9.6...v0.9.7
 [0.9.6]: https://github.com/r0ny123/demangle/compare/v0.9.5...v0.9.6
 [0.9.5]: https://github.com/r0ny123/demangle/compare/v0.9.4...v0.9.5
