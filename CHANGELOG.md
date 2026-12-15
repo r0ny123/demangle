@@ -32,6 +32,9 @@ the reference demanglers, and a **Performance** section.
 - **Swift names are held to `max_depth`.** The demangler reads without recursing, so
   nothing short of the stack bounded how deep a name could nest; a caller's lower bound
   was ignored. `print_root` keeps the reference's own 768-level cut-off.
+- **An Itanium error names the substitution as the name spells it.** A bad `S0_` was
+  reported as `S1_` and `S_` as `S0_`, and the index was printed in decimal rather than
+  base 36.
 
 ## [0.9.8] - 2026-12-15
 

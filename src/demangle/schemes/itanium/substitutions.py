@@ -18,6 +18,20 @@ Reference: Itanium C++ ABI section 5.1.10, "Compression".
 from typing import Any
 
 from ...core.errors import LimitExceeded, ParseError
+from ...core.reader import SEQ_ID_ALPHABET
+
+
+def spell_substitution(index):
+    """The `S<seq-id>_` that names entry `index`, for messages: `S_` is 0, `S0_` is 1."""
+    if index <= 0:
+        return "S_"
+    digits = ""
+    index -= 1
+    while True:
+        index, digit = divmod(index, 36)
+        digits = SEQ_ID_ALPHABET[digit] + digits
+        if not index:
+            return f"S{digits}_"
 
 
 class SubstitutionOverrun(ParseError):
@@ -237,10 +251,11 @@ class SubstitutionTable:
         self._entries[mark:] = entries
 
     def lookup(self, index):
-        """Resolve `S<index>_`."""
+        """Resolve the substitution naming entry `index`."""
         if index < 0 or index >= len(self._entries):
+            spelled = spell_substitution(index)
             raise SubstitutionOverrun(
-                self._mangled, None, f"substitution S{index}_ refers past the {len(self._entries)} known entries"
+                self._mangled, None, f"substitution {spelled} refers past the {len(self._entries)} known entries"
             )
         return self._entries[index]
 
