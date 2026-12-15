@@ -60,6 +60,11 @@ the reference demanglers, and a **Performance** section.
   could read one back-reference off. And `parse_type` now reads a bare type again under
   the other rules as `parse` does: GCC 12's `typeid` name of a lambda in a variable was
   refused.
+- **An x64 C++/CLI variable that is a `pin_ptr` or `cli::array` reads.** Its `E`
+  (`__ptr64`) was refused because nothing visible was pointed at, so `?x@@3PE$01AHEA`
+  did not read. dbghelp reads it as `cli::array<int>^`, dropping every qualifier after
+  it as it does inside one, and the variable's `const` or `volatile` is dropped the
+  same way now.
 
 ## [0.9.8] - 2026-12-15
 

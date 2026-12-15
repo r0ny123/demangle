@@ -436,6 +436,9 @@ class _Demangler:
         self.last_nested_symbol_template = None
         self.requires_signature = False
         self.nested = False
+        #: The last `pin_ptr` or `cli::array` read, which dbghelp spells with none of
+        #: its qualifiers: a data symbol's are dropped when it declares one.
+        self.managed_value = None
         #: What `namesADataSymbol` found, by how much text was left. Shared
         #: with every cursor this one opens: each scope probes the rest of the name and is
         #: then read, so without it a name of n nested scopes costs 2**n.
@@ -1455,8 +1458,11 @@ class _Demangler:
             return Indirection(sigil, own_quals, self.type(pointee_quals + unaligned))
         inner = self.rendered(self.type())
         if form == "B":
-            return Raw(f"cli::pin_ptr<{inner}>")
-        return Raw(f"cli::array<{inner}>^" if rank == "1" else f"cli::array<{inner}, {rank}>^")
+            node = Raw(f"cli::pin_ptr<{inner}>")
+        else:
+            node = Raw(f"cli::array<{inner}>^" if rank == "1" else f"cli::array<{inner}, {rank}>^")
+        self.managed_value = node
+        return node
 
     def memberDataPointer(self, own_quals, token, unaligned=()):
         """A pointer to data member: the class qualifies the declarator, as it does a method.
@@ -1755,7 +1761,8 @@ class _Demangler:
             ptr64 = self.eat("E")
             has_restrict = self.eat("I")
             has_unaligned = self.eat("F")
-            if (ptr64 or has_restrict or has_unaligned) and declared.kind != "indirection":
+            managed = declared is self.managed_value
+            if (ptr64 or has_restrict or has_unaligned) and declared.kind != "indirection" and not managed:
                 raise _Bail
             # Spelled as this run spells keywords; the bail above turns on what was read.
             spelled_restrict = self.options.keyword("__restrict") if has_restrict else ""
@@ -1775,6 +1782,9 @@ class _Demangler:
                 raise _Bail
             if not self.nested and not self.eof():
                 raise _Bail
+            if managed:
+                # `?x@@3PE$01AHEB` is `cli::array<int>^ x`, as dbghelp reads it.
+                unaligned = restrict = member_quals = ()
             if unaligned:
                 # `?h3@@3QEIAHFA` is `int __unaligned *const __restrict h3`.
                 declared = qualify_declared(declared, unaligned)
