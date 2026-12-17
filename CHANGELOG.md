@@ -8,6 +8,8 @@ the reference demanglers, and a **Performance** section.
 
 ## [Unreleased]
 
+## [0.9.9] - 2026-12-17
+
 ### Fixed
 
 - **Swift reads an autodiff subset parameters thunk that names the results it thunks
@@ -4690,7 +4692,8 @@ substitution table contents, pinned by name.
   faster by doing less work.
 - API reference published from docstrings at <https://r0ny123.github.io/demangle/>.
 
-[Unreleased]: https://github.com/r0ny123/demangle/compare/v0.9.8...HEAD
+[Unreleased]: https://github.com/r0ny123/demangle/compare/v0.9.9...HEAD
+[0.9.9]: https://github.com/r0ny123/demangle/compare/v0.9.8...v0.9.9
 [0.9.8]: https://github.com/r0ny123/demangle/compare/v0.9.7...v0.9.8
 [0.9.7]: https://github.com/r0ny123/demangle/compare/v0.9.6...v0.9.7
 [0.9.6]: https://github.com/r0ny123/demangle/compare/v0.9.5...v0.9.6
