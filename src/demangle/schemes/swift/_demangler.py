@@ -2708,7 +2708,7 @@ class Demangler:
     def _layout_requirement(self, constrained):
         char = self.next_char()
         size = alignment = None
-        if char in ("U", "R", "N", "C", "D", "T"):
+        if char in ("U", "R", "N", "O", "C", "D", "T"):
             pass
         elif char in ("E", "e", "M", "m"):
             size = self.index_as_node()

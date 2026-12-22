@@ -8,6 +8,12 @@ the reference demanglers, and a **Performance** section.
 
 ## [Unreleased]
 
+### Fixed
+
+- **Swift reads the `_AnyReference` layout constraint.** Upstream added it as `O` after
+  `Rl`, and a name carrying it came back undemangled. The Swift reference build moves to
+  swiftlang/swift `main` @ `3d3bd1c7`.
+
 ## [0.9.9] - 2026-12-17
 
 ### Fixed

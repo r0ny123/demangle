@@ -4,7 +4,7 @@
 set -eu
 
 # Not a release tag on purpose: every release through 6.4.0 refuses names the corpora contain.
-REVISION=6fa144d8dd0dd6c39fd3ef8b37bd591bd7aceb2c
+REVISION=3d3bd1c741323fcf6f43b70ad76b354178abe776
 
 here=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
 source=$here/swift
