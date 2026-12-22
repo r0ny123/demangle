@@ -1320,6 +1320,7 @@ _LAYOUT_CONSTRAINT_NAMES = {
     "U": "_UnknownLayout",
     "R": "_RefCountedObject",
     "N": "_NativeRefCountedObject",
+    "O": "_AnyReference",
     "C": "AnyObject",
     "D": "_NativeClass",
     "T": "_Trivial",
