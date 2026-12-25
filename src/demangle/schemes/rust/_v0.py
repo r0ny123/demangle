@@ -1015,12 +1015,14 @@ class TreeSink(_Sink):
     only one stream and this is it with the brackets kept.
     """
 
-    __slots__ = ("_stack",)
+    __slots__ = ("_stack", "memo")
 
     def __init__(self, limit):
         super().__init__(limit)
-        #: Unlike `TextSink` this keeps no memo, so each `B` prints its target afresh.
         self._stack = [[]]
+        #: Per-symbol back-reference cache mapping `(kind, offset, bound_lifetime_depth, in_value)`
+        #: to `(parts_tuple, result_node, rendered_size, height)`.
+        self.memo = {}
 
     def emit(self, text):
         remaining = self._remaining = self._remaining - len(text)
@@ -1126,6 +1128,38 @@ class Printer:
         sink.reread(printer.parser.next_val - key[1])
         parts = sink._parts
         sink.memo[key] = ("".join(parts[start:]), printer._peak_depth - printer.recursion)
+        if printer._peak_depth > self._peak_depth:
+            self._peak_depth = printer._peak_depth
+
+    def backref_tree_remembered(self, kind, in_value):
+        """Replay cached AST fragments when the subtree fits depth and output limits."""
+        key = (kind, self.parser.backref(), self.bound_lifetime_depth, in_value)
+        remembered = self.sink.memo.get(key)
+        if remembered is not None:
+            parts_tuple, result_node, rendered_size, height = remembered
+            peak = self.recursion + 1 + height
+            if peak > self.max_depth:
+                raise RecursedTooDeep(self.max_depth)
+            if peak > self._peak_depth:
+                self._peak_depth = peak
+            sink = self.sink
+            remaining = sink._remaining - rendered_size
+            if remaining < 0:
+                raise OutputTooLong
+            sink._remaining = remaining
+            sink._stack[-1].extend(parts_tuple)
+            return key, True, result_node
+        return key, False, None
+
+    def backref_tree_record(self, key, start, printer, result):
+        """Remember AST fragments, result node, rendered size, and nesting height."""
+        sink = self.sink
+        sink.reread(printer.parser.next_val - key[1])
+        parts_tuple = tuple(sink._stack[-1][start:])
+        rendered_size = 0
+        for part in parts_tuple:
+            rendered_size += len(part) if isinstance(part, str) else part.size
+        sink.memo[key] = (parts_tuple, result, rendered_size, printer._peak_depth - printer.recursion)
         if printer._peak_depth > self._peak_depth:
             self._peak_depth = printer._peak_depth
 
@@ -1338,10 +1372,13 @@ class Printer:
 
             if tag == "B":
                 if not self._plain:
-                    offset = p.backref()
-                    printer = self.backref_printer(offset)
+                    key, hit, result = self.backref_tree_remembered("path", in_value)
+                    if hit:
+                        return result
+                    printer = self.backref_printer(key[1])
+                    start = len(self.sink._stack[-1])
                     result = printer.print_path(in_value)
-                    self.sink.reread(printer.parser.next_val - offset)
+                    self.backref_tree_record(key, start, printer, result)
                     return result
                 key, remembered = self.backref_remembered("path", in_value)
                 if remembered is not None:
@@ -1568,10 +1605,13 @@ class Printer:
 
             if tag == "B":
                 if not self._plain:
-                    offset = self.parser.backref()
-                    printer = self.backref_printer(offset)
+                    key, hit, result = self.backref_tree_remembered("type", None)
+                    if hit:
+                        return result
+                    printer = self.backref_printer(key[1])
+                    start = len(self.sink._stack[-1])
                     result = printer.print_type()
-                    self.sink.reread(printer.parser.next_val - offset)
+                    self.backref_tree_record(key, start, printer, result)
                     return result
                 key, remembered = self.backref_remembered("type", None)
                 if remembered is not None:
@@ -1709,12 +1749,13 @@ class Printer:
             parser = self.parser
             if self.eat("B"):
                 if not self._plain:
-                    offset = parser.backref()
-                    printer = self.backref_printer(offset)
+                    key, hit, _ = self.backref_tree_remembered("const", in_value)
+                    if hit:
+                        return
+                    printer = self.backref_printer(key[1])
+                    start = len(self.sink._stack[-1])
                     printer.print_const(in_value)
-                    self.sink.reread(printer.parser.next_val - offset)
-                    if printer._peak_depth > self._peak_depth:
-                        self._peak_depth = printer._peak_depth
+                    self.backref_tree_record(key, start, printer, None)
                     return
                 key, remembered = self.backref_remembered("const", in_value)
                 if remembered is not None:

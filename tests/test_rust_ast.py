@@ -121,3 +121,147 @@ class TestUnchangedGuarantees:
         name = "_RINvCsdEttCVZFADF_8features15generic_closurecEB2_"
         with pytest.raises(DemanglingError):
             demangle.parse(name, limits=Limits(max_output=4))
+
+
+def _v0_base62(n: int) -> str:
+    if n == 0:
+        return "_"
+    n -= 1
+    alphabet = "0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ"
+    digits = []
+    while True:
+        digits.append(alphabet[n % 62])
+        n //= 62
+        if n == 0:
+            break
+    return "".join(reversed(digits)) + "_"
+
+
+def _v0_backref(offset: int) -> str:
+    return "B" + _v0_base62(offset)
+
+
+def _nested_tuple_dag(depth: int) -> str:
+    body = "INvC1a1f"
+    offsets = [len(body)]
+    body += "TbbE"
+    for _ in range(depth):
+        b = _v0_backref(offsets[-1])
+        offsets.append(len(body))
+        body += f"T{b}{b}E"
+    return "_R" + body + "E"
+
+
+def _nested_path_dag(depth: int) -> str:
+    body = "INvC1a1f"
+    offsets = [len(body)]
+    body += "C1a"
+    for _ in range(depth):
+        b = _v0_backref(offsets[-1])
+        offsets.append(len(body))
+        body += f"YNt{b}1x{b}"
+    return "_R" + body + "E"
+
+
+def _nested_const_dag(depth: int) -> str:
+    body = "INvC1a1fK"
+    offsets = [len(body)]
+    body += "b1_"
+    for _ in range(depth):
+        b = _v0_backref(offsets[-1])
+        body += "K"
+        offsets.append(len(body))
+        body += f"T{b}{b}E"
+    return "_R" + body + "E"
+
+
+class TestTreeSinkBackrefMemoization:
+    @pytest.mark.parametrize(
+        ("builder", "depth"),
+        [
+            (_nested_tuple_dag, 8),
+            (_nested_path_dag, 8),
+            (_nested_const_dag, 8),
+        ],
+        ids=["tuple-type-dag", "path-dag", "const-dag"],
+    )
+    def test_nested_backref_dags_match_demangle_and_stay_linear(self, monkeypatch, builder, depth):
+        """Each unique backreference target is parsed once rather than O(2^D) times."""
+        from demangle.schemes.rust._v0 import Printer
+
+        sym = builder(depth)
+        expected = demangle.demangle_strict(sym)
+
+        calls = 0
+        orig = Printer.backref_printer
+
+        def counted(self, offset=None):
+            nonlocal calls
+            calls += 1
+            return orig(self, offset)
+
+        monkeypatch.setattr(Printer, "backref_printer", counted)
+        demangle.cache_clear()
+        tree = demangle.parse(sym)
+        assert tree.render() == expected
+        # Without memoization, depth 8 calls backref_printer ~1000 times (O(2^D)).
+        assert calls == depth
+
+    def test_splat_prefixed_backref_type_preserves_prefix_and_node_on_hit(self):
+        body = "INvC1a1f"
+        offset = len(body)
+        body += "wTbbE"
+        b = _v0_backref(offset)
+        sym = "_R" + body + b + b + "E"
+
+        demangle.cache_clear()
+        expected = demangle.demangle_strict(sym)
+        tree = demangle.parse(sym)
+
+        assert tree.render() == expected
+        assert expected == "a::f::<#[splat] (bool, bool), #[splat] (bool, bool), #[splat] (bool, bool)>"
+        generics = next(tree.find("template"))
+        assert len(generics.arguments) == 3
+        assert [arg.kind for arg in generics.arguments] == ["type", "type", "type"]
+        assert [arg.form for arg in generics.arguments] == ["tuple", "tuple", "tuple"]
+        assert [arg.text for arg in generics.arguments] == ["(bool, bool)"] * 3
+        # The second backreference hits the TreeSink memo and reuses the cached Type node.
+        assert generics.arguments[1] is generics.arguments[2]
+
+    def test_const_backref_with_variant_path_preserves_mixed_parts_on_hit(self):
+        # `V` const mixes Path nodes and punctuation strings in a single backreferenced const.
+        body = "INvC1a1fK"
+        offset = len(body)
+        body += "VC1aS1xb1_E"
+        b = _v0_backref(offset)
+        sym = "_R" + body + "K" + b + "K" + b + "E"
+
+        demangle.cache_clear()
+        expected = demangle.demangle_strict(sym)
+        tree = demangle.parse(sym)
+        assert tree.render() == expected
+        assert expected == "a::f::<{a { x: true }}, {a { x: true }}, {a { x: true }}>"
+
+    def test_dag_operations_succeed_on_memoized_rust_v0_trees(self):
+        import json
+
+        sym = _nested_tuple_dag(6)
+        demangle.cache_clear()
+        first = demangle.parse(sym)
+        demangle.cache_clear()
+        second = demangle.parse(sym)
+
+        assert first == second
+        assert hash(first) == hash(second)
+
+        as_dict = first.to_dict()
+        encoded = json.dumps(as_dict)
+        assert '"$ref"' in encoded
+
+        walked = list(first.walk())
+        assert len(walked) > 1
+
+        sig = demangle.signature(sym)
+        assert sig.language == "rust"
+        assert sig.namespace == "a::f"
+        assert sig.demangled == demangle.demangle_strict(sym)

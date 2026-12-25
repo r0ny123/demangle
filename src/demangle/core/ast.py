@@ -524,6 +524,24 @@ def _match_args(cls):
     return tuple(names)
 
 
+def _render_parts(node, memo):
+    """Render a `PartsNode` DAG while memoizing shared subtrees by identity."""
+    key = id(node)
+    cached = memo.get(key)
+    if cached is not None:
+        return cached
+    out = "".join(
+        [
+            part
+            if isinstance(part, str)
+            else (_render_parts(part, memo) if type(part).render is PartsNode.render else part.render())
+            for part in node.parts
+        ]
+    )
+    memo[key] = out
+    return out
+
+
 class PartsNode(Node):
     """A node that is the text fragments and child nodes it was built from, in output order.
 
@@ -547,7 +565,7 @@ class PartsNode(Node):
         return tuple(part for part in self.parts if isinstance(part, Node))
 
     def render(self):
-        return "".join(part if isinstance(part, str) else part.render() for part in self.parts)
+        return _render_parts(self, {})
 
     def spell(self, declarator="", style=None):
         return rendered(self.render)

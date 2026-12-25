@@ -958,3 +958,55 @@ class TestALimitRefusesRatherThanTruncates:
                     if got != want:
                         changed.append(name)
                 assert changed == []
+
+
+class TestRustV0TreeSinkMemoLimits:
+    """`TreeSink` memo hits enforce `max_output` and `max_depth` identically to `TextSink`."""
+
+    def test_max_output_raises_on_memo_hit(self):
+        # `_RINvC1a1fTbbEB7_B7_B7_B7_E` repeats `(bool, bool)` via backreferences;
+        # the last hit pushes `_remaining` below zero when `max_output == len - 1`.
+        sym = "_RINvC1a1fTbbEB7_B7_B7_B7_E"
+        rendered = demangle.demangle_strict(sym)
+        exact = Limits(max_output=len(rendered))
+        tight = Limits(max_output=len(rendered) - 1)
+
+        demangle.cache_clear()
+        assert demangle.parse(sym, limits=exact).render() == rendered
+
+        for entry in (demangle.demangle_strict, demangle.parse):
+            demangle.cache_clear()
+            with pytest.raises(demangle.LimitExceeded, match="output length"):
+                entry(sym, limits=tight)
+
+    def test_max_depth_raises_on_deeper_memo_hit(self):
+        # First `B7_` caches `(((bool,),),)` at shallow depth; the second `B7_` sits
+        # inside four reference layers (`RRRR`) and must fail when `recursion + 1 + height > max_depth`.
+        sym = "_RINvC1a1fTTTbEEEB7_RRRRB7_E"
+        rendered = demangle.demangle_strict(sym)
+        assert rendered == "a::f::<(((bool,),),), (((bool,),),), &&&&(((bool,),),)>"
+
+        # Sweep depths across the boundary where the first hit succeeds and the deeper hit fails.
+        refused_depths = []
+        for depth in range(1, 16):
+            limits = Limits(max_depth=depth)
+            demangle.cache_clear()
+            d_exceeded = False
+            try:
+                demangle.demangle_strict(sym, limits=limits)
+            except demangle.LimitExceeded:
+                d_exceeded = True
+
+            demangle.cache_clear()
+            p_exceeded = False
+            try:
+                demangle.parse(sym, limits=limits)
+            except demangle.LimitExceeded:
+                p_exceeded = True
+
+            assert p_exceeded == d_exceeded, f"max_depth={depth}: parse={p_exceeded}, demangle_strict={d_exceeded}"
+            if p_exceeded:
+                refused_depths.append(depth)
+
+        # Verify we actually crossed the threshold (both refused and accepted depths observed).
+        assert refused_depths and len(refused_depths) < 15
