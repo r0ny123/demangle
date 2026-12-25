@@ -938,3 +938,166 @@ class TestAgainstCxxfiltMinusP:
                     or "clone for" in expected  # so does the target of a transaction clone
                     or "[clone" in demangle.demangle(name, style="gnu")  # a clone suffix
                 ), f"{name}\n  ref: {expected}\n  our: {ours}"
+
+
+class TestRenderReuseAndBottomUp:
+    """`signature()` reuses `_printable()`'s spelling and renders parts trees bottom-up."""
+
+    def test_signature_renders_nested_rust_and_swift_nodes_at_most_once(self, monkeypatch):
+        from demangle.core.ast import AstBuilder, PartsNode
+        from demangle.schemes.swift.nodes import SwiftName
+
+        rust_mangled = "_RINvCsdEttCVZFADF_8features10apply_hrtbNCNvB2_8exercise0EB2_"
+        swift_mangled = "$s10Foundation4DataV15withUnsafeBytesyxxSWKXEKlF"
+
+        parts_counts: dict[int, int] = {}
+        swift_counts: dict[int, int] = {}
+        builder_spells = 0
+
+        orig_parts_render = PartsNode.render
+        orig_swift_render = SwiftName.render
+        orig_builder_spell = AstBuilder.spell
+
+        def spy_parts(node):
+            parts_counts[id(node)] = parts_counts.get(id(node), 0) + 1
+            return orig_parts_render(node)
+
+        def spy_swift(node):
+            swift_counts[id(node)] = swift_counts.get(id(node), 0) + 1
+            return orig_swift_render(node)
+
+        def spy_builder_spell(self, handle, declarator=""):
+            nonlocal builder_spells
+            builder_spells += 1
+            return orig_builder_spell(self, handle, declarator)
+
+        monkeypatch.setattr(PartsNode, "render", spy_parts)
+        monkeypatch.setattr(SwiftName, "render", spy_swift)
+        monkeypatch.setattr(AstBuilder, "spell", spy_builder_spell)
+
+        rust_sig = signature(rust_mangled, language="rust")
+        assert rust_sig.demangled == demangle.demangle_strict(rust_mangled, language="rust")
+        assert builder_spells == 1
+        assert parts_counts and max(parts_counts.values()) == 1
+
+        parts_counts.clear()
+        swift_counts.clear()
+        builder_spells = 0
+
+        swift_sig = signature(swift_mangled, language="swift")
+        assert swift_sig.demangled == demangle.demangle_strict(swift_mangled, language="swift")
+        assert builder_spells == 0
+        assert swift_counts == {}
+
+    def test_swift_parse_performs_zero_post_build_renders(self, monkeypatch):
+        from demangle.schemes.swift.nodes import SwiftName
+
+        calls = 0
+        orig_render = SwiftName.render
+
+        def spy(node):
+            nonlocal calls
+            calls += 1
+            return orig_render(node)
+
+        monkeypatch.setattr(SwiftName, "render", spy)
+        for mangled in (
+            "$s10Foundation4DataV5countSivg",
+            "$s10Foundation4DataV15withUnsafeBytesyxxSWKXEKlF",
+        ):
+            tree = demangle.parse(mangled, language="swift")
+            assert tree.kind == "symbol"
+        assert calls == 0
+
+    @pytest.mark.parametrize("kind_name", ["parts", "swift"])
+    def test_bottom_up_rendering_scales_linearly_with_depth(self, kind_name, monkeypatch):
+        from demangle._signature import _Reading
+        from demangle.core.ast import PartsNode
+        from demangle.schemes.swift.nodes import SwiftName
+
+        class PathNode(PartsNode):
+            __slots__ = ()
+            kind = "path"
+
+        class SymbolNode(PartsNode):
+            __slots__ = ()
+            kind = "symbol"
+
+        for depth in (10, 25, 50, 100):
+            if kind_name == "parts":
+                node = PathNode(("n0",))
+                for index in range(1, depth):
+                    node = PathNode((node, "::", f"n{index}"))
+                root = SymbolNode((node,))
+                target_cls = PartsNode
+                reading = _Reading("rust", "::", None)
+            else:
+                node = SwiftName("name", "Identifier", ("n0",))
+                for index in range(1, depth):
+                    node = SwiftName("type", "Class", (node, ".", f"n{index}"))
+                root = SwiftName("symbol", "Global", (node,))
+                target_cls = SwiftName
+                reading = _Reading("swift", ".", None)
+
+            expected = root.render()
+            render_calls = 0
+            orig_render = target_cls.render
+
+            def spy(self, _orig=orig_render):
+                nonlocal render_calls
+                render_calls += 1
+                return _orig(self)
+
+            monkeypatch.setattr(target_cls, "render", spy)
+            current = root
+            while True:
+                reading.spell(current)
+                children = current.children()
+                if not children:
+                    break
+                current = children[0]
+            monkeypatch.setattr(target_cls, "render", orig_render)
+
+            assert render_calls == 0
+            assert reading.spell(root) == expected
+            assert len(reading._spellings) == depth + 1
+
+    def test_styles_match_demangle_strict_for_itanium_and_msvc(self):
+        itanium_sym = "_ZNSt6vectorIiSaIiEE9push_backERKi"
+        msvc_sym = "?f@@YAXH@Z"
+
+        for chosen in ("llvm", "gnu"):
+            it_sig = signature(itanium_sym, language="itanium", style=chosen)
+            assert it_sig.demangled == demangle.demangle_strict(itanium_sym, language="itanium", style=chosen)
+            assert it_sig.base_name == "push_back"
+
+            ms_sig = signature(msvc_sym, language="msvc", style=chosen)
+            assert ms_sig.demangled == demangle.demangle_strict(msvc_sym, language="msvc", style=chosen)
+            assert ms_sig.calling_convention == "__cdecl"
+
+        narrow_msvc = demangle.style("llvm", msvc={"calling_convention": False})
+        ms_narrow = signature(msvc_sym, language="msvc", style=narrow_msvc)
+        assert ms_narrow.demangled == demangle.demangle_strict(msvc_sym, language="msvc", style=narrow_msvc)
+        assert ms_narrow.demangled == "void f(int)"
+        assert ms_narrow.base_name == "f"
+
+        gnu_style = demangle.style("gnu")
+        it_custom = signature(itanium_sym, language="itanium", style=gnu_style)
+        assert it_custom.demangled == demangle.demangle_strict(itanium_sym, language="itanium", style=gnu_style)
+
+    @pytest.mark.parametrize(
+        "mangled",
+        [
+            "go:main.f%1b%5b31mX",
+            "Java_a_b_0001b",
+            "$s4main004JbJbyyF",
+            "$s4demo003_zvgyyF",
+            "_RNvCu5_a_uba1f",
+            "_RCu3zvg",
+        ],
+    )
+    def test_control_characters_from_decoded_escapes_are_rejected(self, mangled):
+        with pytest.raises(demangle.ParseError, match="control character"):
+            demangle.parse(mangled)
+        with pytest.raises(demangle.ParseError, match="control character"):
+            signature(mangled)

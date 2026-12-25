@@ -98,6 +98,13 @@ class LanguagePlugin:
     `_0001b`, punycode. Itanium string literals are decoded too, but spelled escaped.
     """
 
+    validates_control_characters: bool = False
+    """Whether `parse()`/`parse_type()` already check the rendered output for control characters.
+
+    True lets `parse()` skip re-walking a returned `Node` tree in `_printable()` when the
+    scheme already produced and validated the full spelling during tree construction.
+    """
+
     first_characters: str = ""
     """The characters a name of this scheme may begin with, if they are not all of them.
 

@@ -29,14 +29,39 @@ The `None`s are the point. A field that guesses is worse than a field that decli
 
 import functools
 import re
+import sys
 from collections.abc import Sequence
 from dataclasses import dataclass
-from typing import NamedTuple
+from typing import Any, NamedTuple
 
-from .api import _decode, _read
-from .core.ast import Node, builder_for
+from .api import _decode, _read_with_spelling
+from .api import _read as _api_read
+from .core.ast import Node, PartsNode, builder_for
 from .core.limits import DEFAULT_LIMITS, Limits
 from .core.style import DEFAULT_STYLE, Style, get_style
+
+_read = _api_read
+
+#: Cached `SwiftName` class once `demangle.schemes.swift.nodes` has been imported.
+_SWIFT_NAME_TYPE: type[Node] | None = None
+
+
+def _is_parts_node(node: Node) -> bool:
+    """Whether `node` renders by concatenating `node.parts` with no style dependency."""
+    if isinstance(node, PartsNode):
+        return type(node).render is PartsNode.render and type(node).spell is PartsNode.spell
+    global _SWIFT_NAME_TYPE
+    if _SWIFT_NAME_TYPE is None:
+        swift_nodes = sys.modules.get("demangle.schemes.swift.nodes")
+        if swift_nodes is None:
+            return False
+        _SWIFT_NAME_TYPE = swift_nodes.SwiftName
+    return (
+        isinstance(node, _SWIFT_NAME_TYPE)
+        and type(node).render is _SWIFT_NAME_TYPE.render
+        and type(node).spell is _SWIFT_NAME_TYPE.spell
+    )
+
 
 __all__ = ["Signature", "signature", "signatureb"]
 
@@ -221,8 +246,13 @@ def signature(
     resolved = get_style(style)
     # The plugin that read the name, under the name it is registered by, so an alias
     # (`objective-c`) finds its separator.
-    plugin, tree = _read(mangled, builder_for(resolved), language, resolved, limits)
-    return _extract(_Reading(plugin.name, _SEPARATORS.get(plugin.name, "::"), style), tree)
+    if _read is _api_read:
+        plugin, tree, spelled = _read_with_spelling(mangled, builder_for(resolved), language, resolved, limits)
+    else:
+        plugin, tree = _read(mangled, builder_for(resolved), language, resolved, limits)
+        spelled = None
+    initial = (tree, spelled) if spelled is not None else None
+    return _extract(_Reading(plugin.name, _SEPARATORS.get(plugin.name, "::"), style, initial=initial), tree)
 
 
 def signatureb(
@@ -251,7 +281,13 @@ class _Reading:
 
     __slots__ = ("_spellings", "scheme", "separator", "style")
 
-    def __init__(self, scheme: str, separator: str, style: str | Style | None):
+    def __init__(
+        self,
+        scheme: str,
+        separator: str,
+        style: str | Style | None,
+        initial: tuple[Node, str] | None = None,
+    ):
         self.scheme = scheme
         self.separator = separator
         self.style = style
@@ -259,6 +295,8 @@ class _Reading:
         # Identity keys avoid the recursive structural hash of an AST node.
         # Retaining each node also prevents temporary plugin nodes from reusing an id.
         self._spellings: dict[int, tuple[Node, str]] = {}
+        if initial is not None:
+            self._spellings[id(initial[0])] = initial
 
     @property
     def closing(self):
@@ -269,13 +307,87 @@ class _Reading:
         return _CLOSING.get(self.scheme)
 
     def spell(self, node):
+        spellings = self._spellings
         key = id(node)
-        cached = self._spellings.get(key)
-        if cached is None:
-            spelling = node.spell(style=self.style)
-            self._spellings[key] = (node, spelling)
-            return spelling
-        return cached[1]
+        cached = spellings.get(key)
+        if cached is not None:
+            return cached[1]
+        if _is_parts_node(node):
+            parts = node.parts
+            if len(parts) == 1 and type(parts[0]) is str:
+                text = parts[0]
+                spellings[key] = (node, text)
+                return text
+            return self._spell_parts(node)
+        spelling = node.spell(style=self.style)
+        spellings[key] = (node, spelling)
+        return spelling
+
+    def _spell_parts(self, root):
+        """Render `PartsNode`/`SwiftName` subtrees bottom-up into `self._spellings`."""
+        spellings = self._spellings
+        stack: list[tuple[Any, bool]] = [(root, False)]
+        while stack:
+            node, ready = stack.pop()
+            key = id(node)
+            if key in spellings:
+                continue
+            parts = node.parts
+            if not ready:
+                missing = None
+                for part in parts:
+                    if type(part) is str:
+                        continue
+                    part_key = id(part)
+                    if part_key in spellings:
+                        continue
+                    if _is_parts_node(part):
+                        if missing is None:
+                            missing = [part]
+                        else:
+                            missing.append(part)
+                    else:
+                        spellings[part_key] = (part, part.spell(style=self.style))
+                if missing is not None:
+                    stack.append((node, True))
+                    for child in reversed(missing):
+                        stack.append((child, False))
+                    continue
+            if len(parts) == 1:
+                part = parts[0]
+                text = part if type(part) is str else spellings[id(part)][1]
+            else:
+                text = "".join([part if type(part) is str else spellings[id(part)][1] for part in parts])
+            spellings[key] = (node, text)
+        return spellings[id(root)][1]
+
+
+def _unwrapped_symbol(reading, tree, whole):
+    """Unwrap a single-child `symbol` wrapper whose child has the same spelling as `whole`."""
+    if _is_parts_node(tree):
+        parts = tree.parts
+        if len(parts) == 1:
+            child = parts[0]
+            if isinstance(child, Node):
+                reading._spellings.setdefault(id(child), (child, whole))
+                return child
+            return None
+        child = None
+        for part in parts:
+            if isinstance(part, str):
+                if part:
+                    return None
+            elif child is None:
+                child = part
+            else:
+                return None
+        if child is not None:
+            reading._spellings.setdefault(id(child), (child, whole))
+        return child
+    children = tree.children()
+    if len(children) == 1 and reading.spell(children[0]) == whole:
+        return children[0]
+    return None
 
 
 def _extract(reading, tree):
@@ -294,10 +406,13 @@ def _extract(reading, tree):
             if special is None:
                 special = tree.label.strip()
             tree = tree.inner
-        elif kind == "symbol" and len(tree.children()) == 1 and reading.spell(tree.children()[0]) == whole:
+        elif kind == "symbol":
             # Rust, D and Swift wrap everything in a `symbol` node. Unwrapped only where
             # the child *is* the spelling: some wrappers add text of their own.
-            tree = tree.children()[0]
+            child = _unwrapped_symbol(reading, tree, whole)
+            if child is None:
+                break
+            tree = child
         else:
             break
         whole = reading.spell(tree)

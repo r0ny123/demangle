@@ -145,11 +145,16 @@ def build(root, options=DEFAULT_OPTIONS, max_output=DEFAULT_LIMITS.max_output):
         return None
 
 
-def build_tree(root, options=DEFAULT_OPTIONS, max_output=DEFAULT_LIMITS.max_output, max_depth=None):
-    """As `build`, but raising `TooDeep` past `max_depth` and `RecursionError` past the stack."""
+def build_tree_with_text(root, options=DEFAULT_OPTIONS, max_output=DEFAULT_LIMITS.max_output, max_depth=None):
+    """As `build_tree`, returning `(tree, text)` so callers can reuse `_TreePrinter.out`."""
     printer = _TreePrinter(options, max_output, max_depth)
     try:
         printer.print(root, 0)
     except (_Invalid, IndexError, AttributeError, KeyError):
-        return None
-    return printer.tree()
+        return None, None
+    return printer.tree(), printer.result()
+
+
+def build_tree(root, options=DEFAULT_OPTIONS, max_output=DEFAULT_LIMITS.max_output, max_depth=None):
+    """As `build`, but raising `TooDeep` past `max_depth` and `RecursionError` past the stack."""
+    return build_tree_with_text(root, options, max_output, max_depth)[0]

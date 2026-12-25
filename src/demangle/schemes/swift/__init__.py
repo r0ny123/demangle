@@ -107,9 +107,11 @@ def _finish(mangled, root, builder, limits, options=DEFAULT_OPTIONS):
 
     try:
         if wants_structure(builder):
-            tree = nodes.build_tree(root, options, limits.max_output, limits.max_depth)
+            tree, text = nodes.build_tree_with_text(root, options, limits.max_output, limits.max_depth)
             if tree is None:
                 raise ParseError(mangled, None, "not a name this reads")
+            if has_control_character(text):
+                raise ParseError(mangled, None, "a control character would reach the output")
             return tree
         text = spell_root(root, options, limits.max_output, max_depth=limits.max_depth)
     except OutputTooLong:
@@ -140,6 +142,7 @@ PLUGIN = LanguagePlugin(
     description="Swift symbol mangling",
     options_type=SwiftOptions,
     aliases=(),
+    validates_control_characters=True,
     # Lower is offered first: after D, before Rust. `_$S` collides with Free Pascal,
     # which is offered earlier and wins.
     first_characters="$_@a",

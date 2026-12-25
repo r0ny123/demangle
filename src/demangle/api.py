@@ -170,6 +170,11 @@ def _check_language(language):
 
 
 def _parse_with(plugin, mangled, builder, limits, style):
+    """Run one plugin, handling any symbol-table decoration around the name."""
+    return _parse_with_spelling(plugin, mangled, builder, limits, style)[0]
+
+
+def _parse_with_spelling(plugin, mangled, builder, limits, style):
     """Run one plugin, handling any symbol-table decoration around the name.
 
     Splitting here rather than in each parser keeps the grammars free of ELF and
@@ -201,29 +206,41 @@ def _parse_with(plugin, mangled, builder, limits, style):
         handle = builder.decorated(handle, decoration)
         if builder.size(handle) > limits.max_output:
             raise LimitExceeded(whole, "output length", limits.max_output)
-    return _printable(whole, builder, handle, plugin)
+    return _printable_with_spelling(whole, builder, handle, plugin, decoration)
 
 
 def _printable(mangled, builder, handle, plugin):
-    r"""`handle`, refused if its spelling holds a control character.
+    """`handle`, refused if its spelling holds a control character."""
+    return _printable_with_spelling(mangled, builder, handle, plugin)[0]
+
+
+def _printable_with_spelling(mangled, builder, handle, plugin, decoration=""):
+    r"""`(handle, spelled)`, refusing `handle` if its spelling holds a control character.
 
     An identifier or a suffix is spelled as written and would carry an escape sequence
     on into a caller's terminal, and so would one that only appears once `%1b`, `_0001b`
     or punycode has been decoded. Asked of the spelling, not the name: Objective-C block
     descriptors hold `\x01`, and none of it is spelled.
+
+    Returns the computed spelling alongside `handle` so callers such as `signature()` can
+    reuse it instead of rendering the whole tree a second time, or None when the check
+    could be skipped without spelling.
     """
-    if isinstance(handle, Node) and plugin.spells_what_it_reads and not has_control_character(mangled):
-        # Spelling a whole tree to look costs `parse()` a quarter of its time.
-        return handle
+    if isinstance(handle, Node):
+        if plugin.validates_control_characters and (not decoration or not has_control_character(decoration)):
+            return handle, None
+        if plugin.spells_what_it_reads and not has_control_character(mangled):
+            # Spelling a whole tree to look costs `parse()` a quarter of its time.
+            return handle, None
     try:
         spelled = builder.spell(handle)
     except LimitExceeded:
         # A tree can be read and still be too deep to spell: `parse()` hands it over for
         # `walk`, and it has no spelling to check or to print.
-        return handle
+        return handle, None
     if has_control_character(spelled):
         raise ParseError(mangled, None, "a control character would reach the output")
-    return handle
+    return handle, spelled
 
 
 def _refuse_limits(limits) -> NoReturn:
@@ -408,7 +425,7 @@ def demangle(
                     base = _undecorated(mangled)
                 if base is None or not candidate.detect(base):
                     continue
-            handle = _parse_with(candidate, mangled, builder, limits, resolved_style)
+            handle, spelled = _parse_with_spelling(candidate, mangled, builder, limits, resolved_style)
         except LimitExceeded:
             # A limit is not "this name is not mine": offering it to the next scheme would
             # read `_ZN11Expressions2f2ILi1EEEvPApsT__i` as a pre-Itanium name.
@@ -417,7 +434,7 @@ def demangle(
             reraise_if_operational(exc)
             # Detection may be wrong and a plugin may be buggy; either way try the next.
             continue
-        result = builder.spell(handle)
+        result = builder.spell(handle) if spelled is None else spelled
         return result if key is None else _CACHE.put(key, result, epoch)
 
     if key is None or len(mangled) > limits.max_input:
@@ -450,7 +467,8 @@ def demangle_strict(
     """
     resolved_style = get_style(style)
     builder = resolved_style.spelling_builder
-    return builder.spell(_read(mangled, builder, language, resolved_style, limits)[1])
+    _, handle, spelled = _read_with_spelling(mangled, builder, language, resolved_style, limits)
+    return builder.spell(handle) if spelled is None else spelled
 
 
 def parse(
@@ -515,7 +533,8 @@ def demangle_type(
     """
     resolved = get_style(style)
     builder = resolved.spelling_builder
-    return builder.spell(_parse_type_handle(mangled, builder, language, resolved, limits))
+    handle, spelled = _parse_type_handle_with_spelling(mangled, builder, language, resolved, limits)
+    return builder.spell(handle) if spelled is None else spelled
 
 
 def parse_type(
@@ -535,6 +554,10 @@ def parse_type(
 
 
 def _parse_type_handle(mangled, builder, language, style, limits):
+    return _parse_type_handle_with_spelling(mangled, builder, language, style, limits)[0]
+
+
+def _parse_type_handle_with_spelling(mangled, builder, language, style, limits):
     if not isinstance(mangled, str):
         _refuse_non_string(mangled)
     _check_limits(limits)
@@ -549,7 +572,7 @@ def _parse_type_handle(mangled, builder, language, style, limits):
             handle = plugin.parse_type(mangled, builder, limits)
         else:
             handle = plugin.parse_type(mangled, builder, limits, options)
-        return _printable(mangled, builder, handle, plugin)
+        return _printable_with_spelling(mangled, builder, handle, plugin)
     except RecursionError as exc:
         raise _depth_exceeded(mangled, limits) from exc
     except DemanglingError:
@@ -627,6 +650,12 @@ def _read(mangled, builder, language, style, limits):
 
     What `demangle()` does, raising where it would hand the name back.
     """
+    plugin, handle, _ = _read_with_spelling(mangled, builder, language, style, limits)
+    return plugin, handle
+
+
+def _read_with_spelling(mangled, builder, language, style, limits):
+    """As `_read()`, also returning the spelling `_printable()` validated when one was computed."""
     if not isinstance(mangled, str):
         _refuse_non_string(mangled)
     _check_limits(limits)
@@ -637,7 +666,8 @@ def _read(mangled, builder, language, style, limits):
     elif isinstance(language, str):
         plugin = _resolve(language)
         try:
-            return plugin, _parse_with(plugin, mangled, builder, limits, style)
+            handle, spelled = _parse_with_spelling(plugin, mangled, builder, limits, style)
+            return plugin, handle, spelled
         except RecursionError as exc:
             raise _depth_exceeded(mangled, limits) from exc
         except DemanglingError:
@@ -664,7 +694,8 @@ def _read(mangled, builder, language, style, limits):
                 continue
             if not claimed:
                 continue
-            return candidate, _parse_with(candidate, mangled, builder, limits, style)
+            handle, spelled = _parse_with_spelling(candidate, mangled, builder, limits, style)
+            return candidate, handle, spelled
         except RecursionError as exc:
             if first_error is None:
                 first_error = _depth_exceeded(mangled, limits)
