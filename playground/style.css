@@ -381,9 +381,7 @@ button, input, select, textarea {
 }
 
 .playground-textarea:focus {
-  outline: none;
   border-color: var(--md-primary-fg-color);
-  box-shadow: 0 0 0 2px rgba(63, 81, 181, 0.2);
 }
 
 .playground-controls-grid {
@@ -547,7 +545,7 @@ button, input, select, textarea {
 
 .pill-idle {
   background-color: light-dark(#e2e8f0, #334155);
-  color: light-dark(#475569, #94a3b8);
+  color: light-dark(#475569, #cbd5e1);
 }
 
 .pill-valid {
@@ -597,6 +595,7 @@ button, input, select, textarea {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr));
   gap: 0.75rem;
+  margin: 0;
   padding: var(--pg-panel-padding);
 }
 
@@ -610,6 +609,10 @@ button, input, select, textarea {
   border: 1px solid var(--md-default-fg-color--lightest);
 }
 
+.sig-cell > dd {
+  margin: 0;
+}
+
 .sig-label {
   font-size: 0.72rem;
   font-weight: 700;
@@ -619,6 +622,7 @@ button, input, select, textarea {
 }
 
 .sig-val {
+  display: block;
   font-family: var(--md-code-font-family);
   font-size: 0.85rem;
   word-break: break-all;
@@ -797,7 +801,7 @@ button, input, select, textarea {
 
 .segmented-option input:focus-visible + span,
 .playground-root button:focus-visible, .playground-root summary:focus-visible,
-.playground-select:focus-visible {
+.playground-select:focus-visible, .playground-textarea:focus-visible {
   outline: 2px solid var(--md-primary-fg-color);
   outline-offset: 2px;
 }
