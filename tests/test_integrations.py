@@ -239,27 +239,50 @@ class TestLength:
 class TestWhatTheHostCouldNotTake:
     """Control characters would split a comment or end a name early in a host written in C."""
 
-    def test_control_characters_become_spaces(self, monkeypatch):
-        options = Options()
-        monkeypatch.setattr(demangle, "demangle", lambda *args, **kwargs: "a\nb\x00c\u2028d")
+    @pytest.mark.parametrize("include_short", [True, False])
+    def test_control_characters_become_spaces(self, monkeypatch, include_short):
+        options = Options(include_short=include_short)
+        if include_short:
+            real = demangle.signature("_ZN3foo3barEv")
+            monkeypatch.setattr(
+                demangle,
+                "signature",
+                lambda *args, **kwargs: dataclasses.replace(real, demangled="a\nb\x00c\u2028d"),
+            )
+        else:
+            monkeypatch.setattr(demangle, "demangle", lambda *args, **kwargs: "a\nb\x00c\u2028d")
         label = label_for((1, "_ZN3foo3barEv"), options)
         assert label is not None
         assert label.full == "a b c d"
-        assert label.short == "foo::bar"
+        assert label.short == ("foo::bar" if include_short else "a b c d")
 
-    def test_a_reading_of_nothing_else_is_no_label(self, monkeypatch):
-        options = Options()
-        monkeypatch.setattr(demangle, "demangle", lambda *args, **kwargs: "\n\x00 ")
+    @pytest.mark.parametrize("include_short", [True, False])
+    def test_a_reading_of_nothing_else_is_no_label(self, monkeypatch, include_short):
+        options = Options(include_short=include_short)
+        if include_short:
+            real = demangle.signature("_ZN3foo3barEv")
+            monkeypatch.setattr(
+                demangle,
+                "signature",
+                lambda *args, **kwargs: dataclasses.replace(real, demangled="\n\x00 "),
+            )
+        else:
+            monkeypatch.setattr(demangle, "demangle", lambda *args, **kwargs: "\n\x00 ")
         assert label_for((1, "_ZN3foo3barEv"), options) is None
 
-    def test_a_scheme_that_reads_a_name_twice_differently_is_not_trusted(self, monkeypatch):
-        """`signature()` raising for a name `demangle()` read is a defect in a scheme; the table goes on."""
+    def test_a_scheme_that_fails_to_extract_a_signature_is_skipped(self, monkeypatch):
+        """`signature()` raising for a detected name is skipped; the table goes on."""
 
         def refuse(name, **kwargs):
             raise demangle.ParseError(name, None, "defect")
 
         options = Options()
         monkeypatch.setattr(demangle, "signature", refuse)
+        assert label_for((1, ITANIUM), options) is None
+
+    def test_a_name_demangle_leaves_unchanged_in_full_only_mode_is_skipped(self, monkeypatch):
+        options = Options(include_short=False)
+        monkeypatch.setattr(demangle, "demangle", lambda name, **kwargs: name)
         assert label_for((1, ITANIUM), options) is None
 
 
@@ -423,6 +446,100 @@ class TestPlanLabels:
         with pytest.raises(dataclasses.FrozenInstanceError):
             label.full = "x"  # ty: ignore[invalid-assignment]
         assert label == label_for((1, ITANIUM))
+
+    def test_include_short_false_uses_tidied_full_for_short_and_preserves_leading_underscore(self):
+        options = Options(include_short=False, leading_underscore=True)
+        label = label_for((0x10, ITANIUM), options)
+        assert label is not None
+        assert label.language == "itanium"
+        assert label.short == label.full == "std::vector<int, std::allocator<int>>::push_back(int const&)"
+
+        nim_label = label_for((0x20, "_area__mymod_u10"), options)
+        assert nim_label is not None
+        assert (nim_label.language, nim_label.full, nim_label.short) == ("nim", "mymod.area", "mymod.area")
+
+        with pytest.raises(TypeError, match="demangleb"):
+            list(plan_labels([(1, bytearray(b"_ZN3foo3barEv"))], options))  # ty: ignore[invalid-argument-type]
+
+    def test_plan_labels_single_parse_and_memoization(self, monkeypatch):
+        """Each distinct mangled name is parsed once per run; `include_short=False` skips `signature()`."""
+        unique_table = [
+            (0x10, "main"),
+            (0x20, ITANIUM),
+            (0x30, "memcpy"),
+            (0x40, SWIFT),
+            (0x50, RUST),
+            (0x60, MSVC),
+        ]
+        duplicate_table = [
+            *unique_table,
+            (0x110, "main"),
+            (0x120, ITANIUM),
+            (0x140, SWIFT),
+            (0x150, RUST),
+            (0x160, MSVC),
+        ]
+
+        orig_demangle = demangle.demangle
+        orig_signature = demangle.signature
+
+        def run_counted(entries, options):
+            counts = {"demangle": 0, "signature": 0}
+
+            def counted_demangle(*args, **kwargs):
+                counts["demangle"] += 1
+                return orig_demangle(*args, **kwargs)
+
+            def counted_signature(*args, **kwargs):
+                counts["signature"] += 1
+                return orig_signature(*args, **kwargs)
+
+            monkeypatch.setattr(demangle, "demangle", counted_demangle)
+            monkeypatch.setattr(demangle, "signature", counted_signature)
+            labels = list(plan_labels(entries, options))
+            return labels, counts
+
+        short_opts = Options(include_short=True)
+        labels_u, counts_u = run_counted(unique_table, short_opts)
+        assert len(labels_u) == 4
+        assert counts_u == {"demangle": 0, "signature": 4}
+
+        labels_d, counts_d = run_counted(duplicate_table, short_opts)
+        assert len(labels_d) == 8
+        assert counts_d == {"demangle": 0, "signature": 4}
+
+        full_opts = Options(include_short=False)
+        labels_fu, counts_fu = run_counted(unique_table, full_opts)
+        assert len(labels_fu) == 4
+        assert all(lbl.short == lbl.full for lbl in labels_fu)
+        assert counts_fu == {"demangle": 4, "signature": 0}
+
+        labels_fd, counts_fd = run_counted(duplicate_table, full_opts)
+        assert len(labels_fd) == 8
+        assert counts_fd == {"demangle": 4, "signature": 0}
+
+    def test_memoization_still_evaluates_per_entry_host_label(self, monkeypatch):
+        """Duplicate names share resolution while each entry keeps its own `host_label` check."""
+        orig_signature = demangle.signature
+        sig_calls = 0
+
+        def counted_signature(*args, **kwargs):
+            nonlocal sig_calls
+            sig_calls += 1
+            return orig_signature(*args, **kwargs)
+
+        options = Options(only_left_mangled=False)
+        monkeypatch.setattr(demangle, "signature", counted_signature)
+
+        full_itanium = "std::vector<int, std::allocator<int>>::push_back(int const&)"
+        entries = [
+            Entry(0x10, ITANIUM, full_itanium),
+            Entry(0x20, ITANIUM, None),
+            Entry(0x30, ITANIUM, "different"),
+        ]
+        labels = list(plan_labels(entries, options))
+        assert [label.address for label in labels] == [0x20, 0x30]
+        assert sig_calls == 1
 
 
 class TestTheModule:

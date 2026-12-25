@@ -153,6 +153,7 @@ def main(program, monitor):
         style=STYLE,
         max_length=MAX_LENGTH,
         leading_underscore=is_macho(program) if LEADING_UNDERSCORE is None else bool(LEADING_UNDERSCORE),
+        include_short=(FORM == "short"),
     )
     table = program.getSymbolTable()
     entries = labels = ()
