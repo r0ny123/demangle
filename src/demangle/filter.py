@@ -20,7 +20,7 @@ out-parameter and `llvm-undname --warn-trailing` are asked in C.
 """
 
 import re
-from collections.abc import Iterable, Iterator, Sequence
+from collections.abc import Callable, Iterable, Iterator, Sequence
 from typing import NamedTuple, Protocol
 
 from .api import _check_language, _check_limits, _require_text
@@ -46,6 +46,111 @@ _ASCII_TOKEN = re.compile(r"[+-]\[[^\[\]\r\n]*\]|[A-Za-z0-9_$@?.\-+\[\]/:%#]+")
 #: A word is offered only if it holds one of these: `I like Pi` must not become
 #: `I like int*` (`demumble`'s warning).
 TOKEN_MUST_HOLD = re.compile(r"[_$?@\[]")
+
+#: Marker-anchored counterparts of `TOKEN` and `_ASCII_TOKEN`: match only tokens that
+#: contain a `TOKEN_MUST_HOLD` character or an Objective-C method form, so plain words
+#: are skipped in the C regex engine instead of rejected in Python callbacks.
+#: `]` is omitted from the negative lookbehind so a token immediately following an
+#: Objective-C method's closing bracket (e.g. `+[Alpha copy_it:]_Z1fv`) still matches.
+_CANDIDATE_TOKEN = re.compile(
+    r"[+-]\[[^\[\]\r\n]*\]"
+    r"|(?<![A-Za-z0-9_$@?.\-+\[/:%#])(?<![^\x00-\x7f\s])"
+    r"(?:[A-Za-z0-9.\-+\]/:%#]|[^\x00-\x7f\s])*+"
+    r"[_$?@\[]"
+    r"(?:[A-Za-z0-9_$@?.\-+\[\]/:%#]|[^\x00-\x7f\s])*+"
+)
+_ASCII_CANDIDATE_TOKEN = re.compile(
+    r"[+-]\[[^\[\]\r\n]*\]"
+    r"|(?<![A-Za-z0-9_$@?.\-+\[/:%#])"
+    r"[A-Za-z0-9.\-+\]/:%#]*+[_$?@\[][A-Za-z0-9_$@?.\-+\[\]/:%#]*+"
+)
+_ASCII_WORD_CHARS = frozenset("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789_$@?.-+[]/:%#")
+_SEARCH_MARKER = TOKEN_MUST_HOLD.search
+_MATCH_ASCII_CANDIDATE = _ASCII_CANDIDATE_TOKEN.match
+_MATCH_CANDIDATE = _CANDIDATE_TOKEN.match
+
+
+def _iter_candidates(text: str) -> Iterator[re.Match[str]]:
+    """Yield candidate token matches in `text` by jumping between `TOKEN_MUST_HOLD` markers."""
+    search = _SEARCH_MARKER
+    marker = search(text)
+    if marker is None:
+        return
+    ascii_text = text.isascii()
+    match_at = _MATCH_ASCII_CANDIDATE if ascii_text else _MATCH_CANDIDATE
+    word_chars = _ASCII_WORD_CHARS
+    pos = 0
+    while marker is not None:
+        start = marker.start()
+        if ascii_text:
+            while start > pos and text[start - 1] in word_chars:
+                start -= 1
+        else:
+            while start > pos:
+                ch = text[start - 1]
+                if ch in word_chars or (ord(ch) > 0x7F and not ch.isspace()):
+                    start -= 1
+                else:
+                    break
+        cm = match_at(text, start)
+        if cm is None:  # pragma: no cover
+            pos = marker.end()
+            marker = search(text, pos)
+            continue
+        yield cm
+        pos = cm.end()
+        marker = search(text, pos)
+
+
+def _sub_candidates(text: str, replace: Callable[[str], str]) -> str:
+    """Substitute candidate tokens in `text`, skipping non-marker runs via `TOKEN_MUST_HOLD`."""
+    search = _SEARCH_MARKER
+    marker = search(text)
+    if marker is None:
+        return text
+    ascii_text = text.isascii()
+    match_at = _MATCH_ASCII_CANDIDATE if ascii_text else _MATCH_CANDIDATE
+    word_chars = _ASCII_WORD_CHARS
+    pos = 0
+    pieces: list[str] | None = None
+    changed = False
+    while marker is not None:
+        start = marker.start()
+        if ascii_text:
+            while start > pos and text[start - 1] in word_chars:
+                start -= 1
+        else:
+            while start > pos:
+                ch = text[start - 1]
+                if ch in word_chars or (ord(ch) > 0x7F and not ch.isspace()):
+                    start -= 1
+                else:
+                    break
+        cm = match_at(text, start)
+        if cm is None:  # pragma: no cover
+            pos = marker.end()
+            marker = search(text, pos)
+            continue
+        word = cm.group()
+        replacement = replace(word)
+        end = cm.end()
+        next_marker = search(text, end)
+        if pieces is None and next_marker is None:
+            if replacement == word:
+                return text
+            return f"{text[:start]}{replacement}{text[end:]}"
+        if pieces is None:
+            pieces = []
+        if replacement != word:
+            changed = True
+        pieces.append(text[pos:start])
+        pieces.append(replacement)
+        pos = end
+        marker = next_marker
+    if not changed or pieces is None:
+        return text
+    pieces.append(text[pos:])
+    return "".join(pieces)
 
 
 #: A marker or two, then one identifier: `@Override`, `@@Base`, `.text`. `@Name` and
@@ -121,8 +226,7 @@ def _find_symbols(
     style: str | Style | None,
     limits: Limits,
 ) -> Iterator[Found]:
-    token = _ASCII_TOKEN if text.isascii() else TOKEN
-    for match in token.finditer(text):
+    for match in _iter_candidates(text):
         found = _read(match.group(), language, style, limits)
         if found is not None:
             name, spelled = found
@@ -134,17 +238,32 @@ def _read(word, language, style, limits):
 
     The symbol is the whole word, or the word less a trailing code offset.
     """
-    if word.isalnum() or not TOKEN_MUST_HOLD.search(word):
-        return None
     spelled = _demangle(word, language=language, style=style, limits=limits)
     if spelled == word:
         offset = _OFFSET.search(word) if "+" in word else None
         if offset is None:
             return None
         return _read(word[: offset.start()], language, style, limits)
-    if _says_only_what_the_word_says(word, spelled):
+    if word[0] in "@." and _says_only_what_the_word_says(word, spelled):
         return None
     return word, spelled
+
+
+def _make_replacer(
+    language: str | Sequence[str] | None,
+    style: str | Style | None,
+    limits: Limits,
+) -> Callable[[str], str]:
+    """Build the candidate substitution callback once for a text or stream scan."""
+
+    def replace(word: str) -> str:
+        found = _read(word, language, style, limits)
+        if found is None:
+            return word
+        name, spelled = found
+        return spelled + word[len(name) :]
+
+    return replace
 
 
 def demangle_text(
@@ -176,19 +295,9 @@ def _demangle_text(
     limits: Limits,
 ) -> str:
     """`demangle_text` with its arguments already validated, for the callers that loop."""
-    if not TOKEN_MUST_HOLD.search(text):
+    if not _SEARCH_MARKER(text):
         return text
-
-    def replace(match):
-        word = match.group()
-        found = _read(word, language, style, limits)
-        if found is None:
-            return word
-        name, spelled = found
-        return spelled + word[len(name) :]
-
-    token = _ASCII_TOKEN if text.isascii() else TOKEN
-    return token.sub(replace, text)
+    return _sub_candidates(text, _make_replacer(language, style, limits))
 
 
 class _Writer(Protocol):
@@ -216,5 +325,8 @@ def demangle_stream(
     language = _check_language(language)
     get_style(style)
     _check_limits(limits)
+    replace = _make_replacer(language, style, limits)
+    write = fout.write
+    sub = _sub_candidates
     for line in fin:
-        fout.write(_demangle_text(line, language=language, style=style, limits=limits))
+        write(sub(line, replace))

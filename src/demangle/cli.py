@@ -64,7 +64,14 @@ from .core.cache import MISSING, BoundedCache
 from .core.errors import DemanglingError, LimitExceeded
 from .core.limits import DEFAULT_LIMITS, RELAXED_LIMITS, Limits
 from .core.style import get_style
-from .filter import _ASCII_TOKEN, _MARKER_AND_NAME, TOKEN, TOKEN_MUST_HOLD, _says_only_what_the_word_says
+from .filter import (
+    _MARKER_AND_NAME,
+    TOKEN,
+    TOKEN_MUST_HOLD,
+    _iter_candidates,
+    _says_only_what_the_word_says,
+    _sub_candidates,
+)
 
 _TOKEN = TOKEN
 _TOKEN_MUST_HOLD = TOKEN_MUST_HOLD
@@ -983,11 +990,8 @@ def _run_stream(batches, arguments, answer):
     out = sys.stdout
     substitute = not (arguments.only_demangled or arguments.json_lines or arguments.detect)
 
-    def replace(match):
+    def replace(word):
         nonlocal status
-        word = match.group()
-        if word.isalnum() or not _TOKEN_MUST_HOLD.search(word):
-            return word
         try:
             expanded = answer(word)
         except BrokenPipeError:
@@ -1002,20 +1006,17 @@ def _run_stream(batches, arguments, answer):
 
     for batch in batches:
         for line in batch:
+            if substitute:
+                out.write(_sub_candidates(line, replace))
+                continue
             if not _TOKEN_MUST_HOLD.search(line):
                 if not (arguments.only_demangled or arguments.json_lines):
                     out.write(line)
                 continue
-            token = _ASCII_TOKEN if line.isascii() else _TOKEN
-            if substitute:
-                out.write(token.sub(replace, line))
-                continue
             pieces = []
             end = 0
-            for match in token.finditer(line):
+            for match in _iter_candidates(line):
                 word = match.group()
-                if word.isalnum() or not _TOKEN_MUST_HOLD.search(word):
-                    continue
                 try:
                     expanded = answer(word)
                 except BrokenPipeError:

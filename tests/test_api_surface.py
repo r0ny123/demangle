@@ -21,6 +21,7 @@ import io
 import itertools
 import json
 import pathlib
+import random
 import time
 from typing import Any
 
@@ -256,6 +257,187 @@ class TestTokenisingANameWithASpaceInIt:
         # ordinary indexing do not form one.
         for text in ("a[i] - b[j]", "x = y - [1]", "count += [n]"):
             assert demangle.demangle_text(text) == text
+
+
+class TestCandidateTokenisation:
+    """Candidate token patterns skip plain words in C without altering token boundaries."""
+
+    @staticmethod
+    def _spans(pattern, text):
+        return [(m.start(), m.end(), m.group()) for m in pattern.finditer(text)]
+
+    def test_candidate_patterns_match_token_filtered_by_must_hold(self):
+        from demangle.filter import (
+            _ASCII_CANDIDATE_TOKEN,
+            _ASCII_TOKEN,
+            _CANDIDATE_TOKEN,
+            TOKEN,
+            TOKEN_MUST_HOLD,
+            _iter_candidates,
+        )
+
+        samples = [
+            "0000000000001139 T _ZN3foo3barEv\n",
+            "  4011a6:\tcall   1050 <_ZN3foo3barEv+0x10> # mov rax rbx\n",
+            "call +[Alpha copy_it:] here",
+            "+[Alpha copy_it:]_Z1fv",
+            "+[Alpha copy_it:]foo_bar",
+            "+[Alpha copy_it:]]_Z1fv",
+            "foo]_Z1fv and foo]+[Alpha copy_it:]",
+            "+[Alpha and +[Alpha[Beta]] and -[Foo bar:]",
+            "lead @%TAutoDriver$24Shdocvw_tlb@IWebBrowser2%@$bnot$xqv @f@#$cf$@bar tail",
+            "T _Z3fooé\nT _Z3foo\u0301\nT _Z3foo\udcff\nT _Z1fv\n",
+            "café_Z1fv naïve plain words only",
+            "a[i] - b[j] x = y - [1] count += [n]",
+        ]
+        for text in samples:
+            expected = [
+                (m.start(), m.end(), m.group()) for m in TOKEN.finditer(text) if TOKEN_MUST_HOLD.search(m.group())
+            ]
+            assert self._spans(_CANDIDATE_TOKEN, text) == expected, text
+            assert [(m.start(), m.end(), m.group()) for m in _iter_candidates(text)] == expected, text
+            if text.isascii():
+                expected_ascii = [
+                    (m.start(), m.end(), m.group())
+                    for m in _ASCII_TOKEN.finditer(text)
+                    if TOKEN_MUST_HOLD.search(m.group())
+                ]
+                assert self._spans(_ASCII_CANDIDATE_TOKEN, text) == expected_ascii, text
+
+        rng = random.Random(2026)
+        ascii_alphabet = "ab01+-[]_$?@.:/%#<> \t\n"
+        unicode_alphabet = ascii_alphabet + "é\u0301\udcff\u00a0"
+        for _ in range(300):
+            s = "".join(rng.choices(ascii_alphabet, k=rng.randint(0, 40)))
+            expected = [
+                (m.start(), m.end(), m.group()) for m in _ASCII_TOKEN.finditer(s) if TOKEN_MUST_HOLD.search(m.group())
+            ]
+            assert self._spans(_ASCII_CANDIDATE_TOKEN, s) == expected, s
+            assert self._spans(_CANDIDATE_TOKEN, s) == expected, s
+            assert [(m.start(), m.end(), m.group()) for m in _iter_candidates(s)] == expected, s
+
+        for _ in range(300):
+            s = "".join(rng.choices(unicode_alphabet, k=rng.randint(0, 40)))
+            expected = [(m.start(), m.end(), m.group()) for m in TOKEN.finditer(s) if TOKEN_MUST_HOLD.search(m.group())]
+            assert self._spans(_CANDIDATE_TOKEN, s) == expected, s
+            assert [(m.start(), m.end(), m.group()) for m in _iter_candidates(s)] == expected, s
+
+    def test_long_plain_words_stay_linear(self):
+        from demangle.filter import _ASCII_CANDIDATE_TOKEN, _CANDIDATE_TOKEN
+
+        for text in (
+            "a" * 10_000,
+            "a" * 10_000 + " _Z1fv",
+            "é" * 10_000 + " _Z1fv",
+        ):
+            start = time.perf_counter()
+            if text.isascii():
+                _ASCII_CANDIDATE_TOKEN.findall(text)
+            _CANDIDATE_TOKEN.findall(text)
+            result = demangle.demangle_text(text)
+            assert time.perf_counter() - start < 0.5
+            if text.endswith("_Z1fv"):
+                assert result.endswith("f()")
+            else:
+                assert result is text
+
+        brackets = "]" * 10_000 + " _Z1fv"
+        start = time.perf_counter()
+        assert demangle.demangle_text(brackets) == "]" * 10_000 + " f()"
+        assert time.perf_counter() - start < 0.5
+
+    def test_plain_words_never_trigger_callbacks(self, monkeypatch):
+        from demangle import cli
+        from demangle import filter as filter_module
+
+        seen: list[str] = []
+        original_read = filter_module._read
+
+        def recording_read(word, language, style, limits):
+            seen.append(word)
+            return original_read(word, language, style, limits)
+
+        monkeypatch.setattr(filter_module, "_read", recording_read)
+
+        line = "  4011a6: e8 05 00 00 00 callq 4011b0 <_Z1fv> # mov rax rbx rcx rdx\n"
+        assert demangle.demangle_text(line) == "  4011a6: e8 05 00 00 00 callq 4011b0 <f()> # mov rax rbx rcx rdx\n"
+        assert seen == ["_Z1fv"]
+
+        seen.clear()
+        out = io.StringIO()
+        demangle.demangle_stream([line, "plain words with no markers\n"], out)
+        assert seen == ["_Z1fv"]
+
+        seen.clear()
+        found = list(demangle.find_symbols(line))
+        assert [item.mangled for item in found] == ["_Z1fv"]
+        assert seen == ["_Z1fv"]
+
+        for flag_list in ([], ["--only-demangled"], ["--detect"]):
+            cli_seen: list[str] = []
+
+            def answer(word, _seen=cli_seen):
+                _seen.append(word)
+                return demangle.demangle(word)
+
+            args = cli.build_parser().parse_args(flag_list)
+            monkeypatch.setattr("sys.stdout", io.StringIO())
+            cli._run_stream([[line]], args, answer)
+            assert cli_seen == ["_Z1fv"], flag_list
+
+    def test_marker_name_check_is_skipped_when_first_char_is_not_marker(self, monkeypatch):
+        from demangle import filter as filter_module
+
+        checked: list[str] = []
+        original = filter_module._says_only_what_the_word_says
+
+        def recording_check(word, spelled):
+            checked.append(word)
+            return original(word, spelled)
+
+        monkeypatch.setattr(filter_module, "_says_only_what_the_word_says", recording_check)
+
+        assert demangle.demangle_text("_Z1fv ?f@@YAXH@Z _RNvC6_123foo3bar") == ("f() void __cdecl f(int) 123foo::bar")
+        assert checked == []
+
+        assert demangle.demangle_text("@Override ._OBJC_CLASS_Alpha319") == "@Override Objective-C class Alpha319"
+        assert checked == ["@Override", "._OBJC_CLASS_Alpha319"]
+
+    def test_third_party_plugin_with_empty_first_characters_works_in_filter(self):
+        import subprocess
+        import sys
+
+        script = """
+import io
+import demangle
+from demangle.core.plugin import LanguagePlugin
+from demangle.core.registry import register
+
+def detect(name):
+    return name.startswith("custom_sym_")
+
+def parse(name, builder, limits=None, options=None):
+    return builder.name(f"custom::{name.removeprefix('custom_sym_')}()")
+
+register(
+    LanguagePlugin(
+        name="test_empty_first_chars_filter",
+        detect=detect,
+        parse=parse,
+        first_characters="",
+        priority=500,
+    )
+)
+line = "00001000 T custom_sym_hello plain_word\\n"
+assert demangle.demangle_text(line) == "00001000 T custom::hello() plain_word\\n"
+out = io.StringIO()
+demangle.demangle_stream([line], out)
+assert out.getvalue() == "00001000 T custom::hello() plain_word\\n"
+found = list(demangle.find_symbols(line))
+assert [(item.mangled, item.demangled) for item in found] == [("custom_sym_hello", "custom::hello()")]
+"""
+        result = subprocess.run([sys.executable, "-c", script], capture_output=True, text=True, check=False)
+        assert result.returncode == 0, result.stderr
 
 
 class TestAStyleComposedForOneCall:
