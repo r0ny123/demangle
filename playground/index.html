@@ -13,6 +13,7 @@
     <script type="module" src="playground.js"></script>
   </head>
   <body>
+    <a class="skip-link" href="#playground-app">Skip to main content</a>
     <header class="playground-standalone-nav">
       <div class="playground-nav-inner playground-shell">
         <h1 class="nav-brand-group">
@@ -23,15 +24,17 @@
           <span class="nav-app-tag">Playground</span>
         </h1>
 
-        <div class="nav-links">
-          <a href="../" class="nav-link">
-            <span aria-hidden="true">📖</span>
-            <span>Documentation</span>
-          </a>
-          <a href="https://github.com/r0ny123/demangle" class="nav-link">
-            <span aria-hidden="true">⭐</span>
-            <span>GitHub</span>
-          </a>
+        <div class="nav-controls">
+          <nav class="nav-links" aria-label="Primary">
+            <a href="../" class="nav-link">
+              <span aria-hidden="true">📖</span>
+              <span>Documentation</span>
+            </a>
+            <a href="https://github.com/r0ny123/demangle" class="nav-link">
+              <span aria-hidden="true">⭐</span>
+              <span>GitHub</span>
+            </a>
+          </nav>
           <button type="button" id="btn-theme-toggle" class="nav-btn">
             <span class="theme-icon" aria-hidden="true">🌙</span>
             <span class="theme-label">Dark</span>
@@ -40,7 +43,7 @@
       </div>
     </header>
 
-<main id="playground-app" class="playground-root playground-shell">
+<main id="playground-app" class="playground-root playground-shell" tabindex="-1">
   <div class="playground-header">
     <div class="playground-header-info">
       <span class="playground-title-badge"><span aria-hidden="true">⚡</span> In-Browser WebAssembly Engine</span>
