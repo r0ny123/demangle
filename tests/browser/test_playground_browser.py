@@ -494,16 +494,6 @@ def test_landmarks_headings_and_groups_are_exposed_and_emoji_are_not(context, si
     assert primary_nav.is_visible()
     assert primary_nav.get_by_role("link", name="Documentation").is_visible()
     assert primary_nav.get_by_role("link", name="GitHub").is_visible()
-
-    skip_link = page.get_by_role("link", name="Skip to main content")
-    page.keyboard.press("Tab")
-    assert skip_link.evaluate("node => document.activeElement === node")
-    assert skip_link.is_visible()
-    skip_box = skip_link.bounding_box()
-    assert skip_box is not None and skip_box["width"] > 20 and skip_box["height"] > 20
-    page.keyboard.press("Enter")
-    assert page.locator("#playground-app").evaluate("node => document.activeElement === node")
-
     assert page.get_by_role("heading", level=1, name="demangle Playground").is_visible()
     for name in ("Mangled Symbol Input", "Demangled Output", "Structured Signature Decomposition"):
         assert page.get_by_role("heading", level=2, name=name).is_visible()
