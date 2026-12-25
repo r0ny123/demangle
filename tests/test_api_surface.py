@@ -220,6 +220,24 @@ class TestTheCharactersAMangledNameMayHold:
         assert line[found.start : found.end] == found.mangled
         assert "+" not in found.mangled
 
+    def test_repeated_code_offsets_do_not_recurse(self):
+        payload = "_Z" + "+0" * 1000
+        assert demangle.demangle_text(payload) == payload
+        out = io.StringIO()
+        demangle.demangle_stream([payload + "\n"], out)
+        assert out.getvalue() == payload + "\n"
+        assert list(demangle.find_symbols(payload)) == []
+
+    def test_chained_code_offsets_are_not_stripped_repeatedly(self):
+        text = "_ZN3foo3barEv+0x10+0x20"
+        assert demangle.demangle_text(text) == text
+        assert list(demangle.find_symbols(text)) == []
+
+    def test_a_marker_name_with_a_code_offset_is_still_left_alone(self):
+        text = "@Override+0x10"
+        assert demangle.demangle_text(text) == text
+        assert list(demangle.find_symbols(text)) == []
+
 
 class TestTokenisingANameWithASpaceInIt:
     """An Objective-C method is one name, not two words.

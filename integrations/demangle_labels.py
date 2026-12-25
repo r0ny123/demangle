@@ -137,6 +137,14 @@ class Options:
     reading as given, if it has one.
     """
 
+    include_short: bool = True
+    """Whether to extract a shortened name (`Label.short`) through `demangle.signature()`.
+
+    `False` resolves names through `demangle.demangle()` alone, skips AST extraction, and
+    sets `Label.short` to the tidied `full` spelling. Use `False` when only `full` is
+    written (comment mode or `FORM = "full"`).
+    """
+
     def __post_init__(self) -> None:
         if isinstance(self.languages, str):
             raise TypeError(
@@ -163,6 +171,7 @@ DEFAULT_OPTIONS = Options()
 READ_WITH_THE_UNDERSCORE = frozenset({"itanium", "swift", "rust", "d", "objc"})
 
 EntryLike = Entry | tuple[int, str] | tuple[int, str, str | None]
+_Resolved = tuple[str, str, str, str]
 
 
 def label_for(entry: EntryLike, options: Options = DEFAULT_OPTIONS) -> Label | None:
@@ -175,39 +184,7 @@ def label_for(entry: EntryLike, options: Options = DEFAULT_OPTIONS) -> Label | N
     Raises:
         TypeError: the name is not a `str`. Decode a symbol table's bytes first.
     """
-    address, name, host_label = Entry(*entry)
-    if not name:
-        return None
-    host_reading = host_label if host_label and host_label != name else None
-    if host_reading is not None and options.only_left_mangled:
-        return None
-
-    reading = _read(name, options)
-    # On Mach-O, a scheme outside the set read the underscore as part of the name, if it
-    # read anything; the name without it is the one the compiler wrote.
-    if (
-        options.leading_underscore
-        and name.startswith("_")
-        and (reading is None or reading[1].language not in READ_WITH_THE_UNDERSCORE)
-    ):
-        reading = _read(name[1:], options) or reading
-    if reading is None:
-        return None
-    full, parts = reading
-    if full == host_reading:
-        return None
-
-    spelling = _tidy(full, options.max_length)
-    # Compared again once cut: with `max_length` set, what the host shows is the cut
-    # spelling a run before this one applied, and applying it again changes nothing.
-    if not spelling or spelling == host_reading:
-        return None
-    # A phrase such as `vtable for Foo` is already as short as it gets; cutting it down to
-    # `Foo` would label the vtable as the class.
-    short = spelling
-    if parts.special is None:
-        short = _tidy(parts.qualified_name + parts.decoration, options.max_length) or spelling
-    return Label(address, name, parts.language, spelling, short)
+    return _label_for(entry, options, None)
 
 
 def plan_labels(entries: Iterable[EntryLike], options: Options = DEFAULT_OPTIONS) -> Iterator[Label]:
@@ -216,25 +193,93 @@ def plan_labels(entries: Iterable[EntryLike], options: Options = DEFAULT_OPTIONS
     Lazy, so a caller that wraps `entries` in a generator of its own gets a progress count
     and a place to stop without this function knowing about either.
     """
+    cache: dict[str, _Resolved | None] = {}
     for entry in entries:
-        label = label_for(entry, options)
+        label = _label_for(entry, options, cache)
         if label is not None:
             yield label
 
 
-def _read(name: str, options: Options) -> tuple[str, demangle.Signature] | None:
-    """The spelling of `name` and its parts, or `None` where no allowed scheme reads it."""
+def _label_for(
+    entry: EntryLike,
+    options: Options,
+    cache: dict[str, _Resolved | None] | None,
+) -> Label | None:
+    address, name, host_label = Entry(*entry)
+    if not name:
+        return None
+    host_reading = host_label if host_label and host_label != name else None
+    if host_reading is not None and options.only_left_mangled:
+        return None
+    if not isinstance(name, str):
+        raise _non_string_error(name)
+
+    if cache is None:
+        resolved = _resolve(name, options)
+    elif name in cache:
+        resolved = cache[name]
+    else:
+        resolved = cache[name] = _resolve(name, options)
+    if resolved is None:
+        return None
+    full, language, spelling, short = resolved
+    # Compared both raw and once cut: with `max_length` set, what the host shows is the cut
+    # spelling a run before this one applied, and applying it again changes nothing.
+    if full == host_reading or spelling == host_reading:
+        return None
+    return Label(address, name, language, spelling, short)
+
+
+def _resolve(name: str, options: Options) -> _Resolved | None:
+    """Resolve `name` to `(full, language, spelling, short)`, or `None` if unlabelled."""
+    reading = _read(name, options)
+    # On Mach-O, a scheme outside the set read the underscore as part of the name, if it
+    # read anything; the name without it is the one the compiler wrote.
+    if (
+        options.leading_underscore
+        and name.startswith("_")
+        and (reading is None or reading[1] not in READ_WITH_THE_UNDERSCORE)
+    ):
+        reading = _read(name[1:], options) or reading
+    if reading is None:
+        return None
+    full, language, parts = reading
+    spelling = _tidy(full, options.max_length)
+    if not spelling:
+        return None
+    # A phrase such as `vtable for Foo` is already as short as it gets; cutting it down to
+    # `Foo` would label the vtable as the class.
+    short = spelling
+    if parts is not None and parts.special is None:
+        short = _tidy(parts.qualified_name + parts.decoration, options.max_length) or spelling
+    return full, language, spelling, short
+
+
+def _read(name: str, options: Options) -> tuple[str, str, demangle.Signature | None] | None:
+    """The spelling of `name`, its scheme and its parts (if `include_short`), or `None`."""
+    if not isinstance(name, str):
+        raise _non_string_error(name)
+    language = demangle.detect(name, language=options.languages)
+    if language is None:
+        return None
+    if options.include_short:
+        try:
+            parts = demangle.signature(name, language=options.languages, style=options.style)
+        except demangle.DemanglingError:
+            return None
+        if parts.demangled == name:
+            return None
+        return parts.demangled, parts.language, parts
     full = demangle.demangle(name, language=options.languages, style=options.style)
     if full == name:
         return None
-    try:
-        parts = demangle.signature(name, language=options.languages, style=options.style)
-    except demangle.DemanglingError:
-        # `demangle()` has just read this name, and `signature()` reads it the same way, so
-        # this is a defect in a scheme and not something about the name. The table has
-        # other names, and a label that cannot say which scheme made it is not one to apply.
-        return None
-    return full, parts
+    return full, language, None
+
+
+def _non_string_error(name: object) -> TypeError:
+    if isinstance(name, (bytes, bytearray, memoryview)):
+        return TypeError(f"expected str, got {type(name).__name__}; symbol tables hold bytes, so use demangleb()")
+    return TypeError(f"expected str, got {type(name).__name__}")
 
 
 def _tidy(text: str, limit: int | None) -> str:

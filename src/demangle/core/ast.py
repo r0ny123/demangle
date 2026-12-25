@@ -131,7 +131,7 @@ class Node:
         per level. A real symbol from the Rust toolchain costs seconds and hundreds
         of megabytes that way, and there is no bound on how much worse it can get.
         """
-        return rendered(lambda: _emit(self, _shared_nodes(self), {}))
+        return rendered(lambda: _to_dict(self))
 
     def build(self, builder: Builder) -> Any:
         """Re-emit this subtree into `builder`, returning its handle."""
@@ -432,71 +432,48 @@ def _hash_node_iterative(root):
     return hashes[id(root)]
 
 
-def _nodes_in(value):
-    """Every node a field's value holds, directly or inside a sequence."""
-    if isinstance(value, Node):
-        return (value,)
-    if not isinstance(value, (list, tuple)):
-        return ()
-    nodes = []
-    for item in value:
-        if isinstance(item, Node):
-            nodes.append(item)
-        elif isinstance(item, (list, tuple)):
-            nodes.extend(_nodes_in(item))
-    return nodes
+def _to_dict(root):
+    """`root` as plain data, writing a repeat as a reference to its first appearance.
 
-
-def _shared_nodes(root):
-    """The nodes `to_dict` will reach more than once, by identity.
-
-    Visits each distinct node's fields once, so this is linear in the graph however
-    badly the expansion of it would blow up.
+    One walk: whether a node needs an `id` is only known once something refers back to
+    it, so ids are added afterwards, numbered in the order the nodes were first met.
     """
-    visited = set()
-    shared = set()
-    stack = [root]
-    while stack:
-        node = stack.pop()
-        key = id(node)
-        if key in visited:
-            shared.add(key)
-            continue
-        visited.add(key)
-        for field in node._fields():
-            value = getattr(node, field, None)
-            if isinstance(value, Node):
-                stack.append(value)
-            elif isinstance(value, (list, tuple)):
-                for item in value:
-                    if isinstance(item, Node):
-                        stack.append(item)
-                    elif isinstance(item, (list, tuple)):
-                        stack.extend(_nodes_in(item))
-    return shared
+    emitted = {}
+    refs = {}
+    result = _emit(root, emitted, refs)
+    next_id = 0
+    for key, out in emitted.items():
+        if key in refs:
+            for ref in refs[key]:
+                ref["$ref"] = next_id
+            fields = list(out.items())
+            out.clear()
+            out.update(fields[:1], id=next_id)
+            out.update(fields[1:])
+            next_id += 1
+    return result
 
 
-def _emit(node, shared, ids):
-    """One node as plain data, writing a repeat as a reference to its first appearance."""
+def _emit(node, emitted, refs):
+    """One node as plain data, or a reference to be numbered if it was met before."""
     key = id(node)
-    if key in ids:
-        return {"$ref": ids[key]}
-    out = {"kind": node.kind}
-    if key in shared:
-        # Registered first, so a node that reaches itself writes a reference.
-        ids[key] = len(ids)
-        out["id"] = ids[key]
+    if key in emitted:
+        ref = {"$ref": None}
+        refs.setdefault(key, []).append(ref)
+        return ref
+    # Recorded before descending, so a node that reaches itself writes a reference.
+    out = emitted[key] = {"kind": node.kind}
     for field in node._fields():
-        out[field] = _plain(getattr(node, field, None), shared, ids)
+        out[field] = _plain(getattr(node, field, None), emitted, refs)
     return out
 
 
-def _plain(value, shared, ids):
+def _plain(value, emitted, refs):
     """A field value as plain data, converting nodes and sequences of them."""
     if isinstance(value, Node):
-        return _emit(value, shared, ids)
+        return _emit(value, emitted, refs)
     if isinstance(value, (list, tuple)):
-        return [_plain(item, shared, ids) for item in value]
+        return [_plain(item, emitted, refs) for item in value]
     return value
 
 
