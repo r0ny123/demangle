@@ -59,12 +59,11 @@ class LegacyDemangler:
         return nodes.Symbol((path,), hash=self.hash, suffix=self.suffix)
 
     def _run(self, inpstr: str) -> str:
-        self.elements = 0
-        self.spans = []
-        self.hash = None
+        self.spans: list[tuple[int, int]] = []
+        self.hash: str | None = None
+        self.suffix = ""
 
         original_inpstr = inpstr
-        disp = ""
         if inpstr.startswith("__ZN"):
             inpstr = inpstr[4:]
         elif inpstr.startswith("_ZN"):
@@ -74,41 +73,65 @@ class LegacyDemangler:
             inpstr = inpstr[2:]
         else:
             raise UnableToLegacyDemangle(original_inpstr)
-        self.sanity_check(inpstr)
+
+        # The reference refuses any byte with bit 7 set.
+        if not inpstr.isascii():
+            raise UnableToLegacyDemangle(original_inpstr)
 
         inpstr = _strip_llvm_suffix(inpstr)
 
+        parts: list[str] = []
+        out_len = 0
         cursor = 0
         limit = len(inpstr)
-        for ele in range(self.elements):
-            # By index: `rest = rest[1:]` per digit is quadratic in the symbol's length.
-            prefix = cursor
-            num = 0
-            while cursor < limit and inpstr[cursor] in _DIGITS:
-                num = num * 10 + (ord(inpstr[cursor]) - 48)
+        ele = 0
+        digits = _DIGITS
+        spans = self.spans
+
+        while cursor < limit and inpstr[cursor] != "E":
+            ch = inpstr[cursor]
+            if ch not in digits:
+                raise UnableToLegacyDemangle(original_inpstr)
+
+            # By index: slicing per digit is quadratic in the symbol's length.
+            length = ord(ch) - 48
+            cursor += 1
+            while cursor < limit and (ch := inpstr[cursor]) in digits:
+                length = length * 10 + (ord(ch) - 48)
+                # Once the length exceeds the whole input it cannot become valid.
+                # Bound arithmetic before a malicious digit run builds a huge integer.
+                if length > limit:
+                    raise UnableToLegacyDemangle(original_inpstr)
                 cursor += 1
 
-            if cursor == prefix:
-                # No length prefix remains: the element count came from the pre-strip string.
+            if cursor + length > limit:
                 raise UnableToLegacyDemangle(original_inpstr)
 
             # Slice only this component. Copying the remaining path for each element
             # makes a path with many short components quadratic in its input length.
-            rest = inpstr[cursor : cursor + num]
-            cursor += num
+            rest = inpstr[cursor : cursor + length]
+            cursor += length
 
             # The trailing hash disambiguates monomorphisations; `rustfilt` and Ghidra
             # omit it.
-            is_hash = ele + 1 == self.elements and self.is_rust_hash(rest)
-
-            if ele != 0 and not is_hash:
-                disp += "::"
-
-            if is_hash:
+            if cursor < limit and inpstr[cursor] == "E" and self.is_rust_hash(rest):
                 self.hash = rest[1:]
                 break
 
-            component = len(disp)
+            if ele != 0:
+                parts.append("::")
+                out_len += 2
+
+            component = out_len
+
+            if "$" not in rest:
+                if "." in rest:
+                    rest = rest.replace("..", "::")
+                parts.append(rest)
+                out_len += len(rest)
+                spans.append((component, out_len))
+                ele += 1
+                continue
 
             if rest[:2] == "_$":
                 rest = rest[1:]
@@ -122,10 +145,12 @@ class LegacyDemangler:
                 head = rest[position]
                 if head == ".":
                     if rest[position + 1 : position + 2] == ".":
-                        disp += "::"
+                        parts.append("::")
+                        out_len += 2
                         position += 2
                     else:
-                        disp += "."
+                        parts.append(".")
+                        out_len += 1
                         position += 1
 
                 elif head == "$":
@@ -137,29 +162,32 @@ class LegacyDemangler:
                     escape = rest[position + 1 : closing]
 
                     if escape[0] == "u":
-                        digits = escape[1:]
-                        if not digits:
+                        hex_digits = escape[1:]
+                        if not hex_digits:
                             break
 
-                        if not _LOWER_HEXDIGITS.issuperset(digits):
+                        if not _LOWER_HEXDIGITS.issuperset(hex_digits):
                             break
 
-                        c = int(digits, 16)
+                        c = int(hex_digits, 16)
                         # `char::from_u32` refuses surrogates (which `chr` accepts) and
                         # anything past U+10FFFF; the reference also keeps controls literal.
                         if c > 0x10FFFF or 0xD800 <= c <= 0xDFFF:
                             break
                         if c < 0x20 or 0x7F <= c <= 0x9F:
                             break
-                        disp += chr(c)
+                        parts.append(chr(c))
+                        out_len += 1
 
                         position = closing + 1
                         continue
 
                     else:
-                        if escape not in _UNESCAPED:
+                        unescaped = _UNESCAPED.get(escape)
+                        if unescaped is None:
                             break
-                        disp += _UNESCAPED[escape]
+                        parts.append(unescaped)
+                        out_len += 1
                         position = closing + 1
                         continue
 
@@ -170,35 +198,46 @@ class LegacyDemangler:
                         dollar = rest.find("$", position)
                     if dollar == -1:
                         # Left to right, as the reference pairs them: `...` is `::.`.
-                        disp += rest[position:].replace("..", "::")
+                        tail = rest[position:].replace("..", "::")
+                        parts.append(tail)
+                        out_len += len(tail)
                         position = end
                         break
                     dot = rest.find(".", position)
                     if dot == -1 or dollar < dot:
-                        disp += rest[position:dollar]
+                        chunk = rest[position:dollar]
+                        parts.append(chunk)
+                        out_len += len(chunk)
                         position = dollar
                     else:
-                        disp += rest[position:dot]
+                        chunk = rest[position:dot]
+                        parts.append(chunk)
+                        out_len += len(chunk)
                         position = dot
-            disp += rest[position:]
-            self.spans.append((component, len(disp)))
+            if position < end:
+                tail = rest[position:]
+                parts.append(tail)
+                out_len += len(tail)
+            spans.append((component, out_len))
+            ele += 1
 
         # The hash, spelled as rustc-demangle's `{}` does (`{:#}` suppresses it), before
         # the vendor suffix. `is not None`: a bare `h` is spelled `::h`.
         if self.keep_hash and self.hash is not None:
-            disp += f"::h{self.hash}"
+            parts.append("::h")
+            parts.append(self.hash)
 
         # What follows the closing `E` is kept only as a `.`-introduced vendor suffix, as
         # the reference does; otherwise `_ZN3fooE.llvm moocow` would read as `foo`.
-        if inpstr[cursor : cursor + 1] != "E":
+        if cursor >= limit or inpstr[cursor] != "E":
             raise UnableToLegacyDemangle(original_inpstr)
         self.suffix = inpstr[cursor + 1 :]
         if self.suffix:
             if not (self.suffix.startswith(".") and _is_symbol_like(self.suffix)):
                 raise UnableToLegacyDemangle(original_inpstr)
-            disp += self.suffix
+            parts.append(self.suffix)
 
-        return disp
+        return "".join(parts)
 
     def is_rust_hash(self, s):
         """`h` followed by hex digits, which is the reference's whole test.
@@ -211,34 +250,3 @@ class LegacyDemangler:
         this is reached at all.
         """
         return s.startswith("h") and _HEXDIGITS.issuperset(s[1:])
-
-    def sanity_check(self, inpstr: str):
-        # The reference refuses any byte with bit 7 set.
-        if not inpstr.isascii():
-            raise UnableToLegacyDemangle(inpstr)
-
-        self.elements = 0
-        c = 0
-        limit = len(inpstr)
-        while c < limit and inpstr[c] != "E":
-            length = 0
-            if inpstr[c] not in _DIGITS:
-                raise UnableToLegacyDemangle(inpstr)
-
-            while c < limit and inpstr[c] in _DIGITS:
-                length = length * 10 + (ord(inpstr[c]) - 48)
-                # Once the length exceeds the whole input it cannot become valid.
-                # Bound arithmetic before a malicious digit run builds a huge integer.
-                if length > limit:
-                    raise UnableToLegacyDemangle(inpstr)
-                c += 1
-
-            if c + length > limit:
-                raise UnableToLegacyDemangle(inpstr)
-
-            c += length
-            self.elements += 1
-
-        # The path was never terminated: `_ZN3std` is not `std`.
-        if c >= limit:
-            raise UnableToLegacyDemangle(inpstr)
