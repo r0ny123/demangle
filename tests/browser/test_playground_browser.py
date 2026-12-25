@@ -487,6 +487,45 @@ def test_theme_follows_system_until_overridden_and_persists(context, site_server
     assert page.get_by_role("button", name="Dark", exact=True).is_visible()
 
 
+def _contrast_ratio(foreground: str, background: str) -> float:
+    def luminance(rgb: str) -> float:
+        channels = [int(value) / 255 for value in re.findall(r"\d+", rgb)[:3]]
+        linear = [c / 12.92 if c <= 0.04045 else ((c + 0.055) / 1.055) ** 2.4 for c in channels]
+        return 0.2126 * linear[0] + 0.7152 * linear[1] + 0.0722 * linear[2]
+
+    lighter, darker = sorted((luminance(foreground), luminance(background)), reverse=True)
+    return (lighter + 0.05) / (darker + 0.05)
+
+
+@pytest.mark.parametrize("dark_source", ["system", "toggle"])
+def test_dark_mode_status_pill_meets_contrast_in_idle_and_batch_states(context, site_server, dark_source):
+    page = open_playground(context, site_server)
+    page.emulate_media(color_scheme="dark" if dark_source == "system" else "light")
+    wait_ready(page)
+    if dark_source == "toggle":
+        page.locator("#btn-theme-toggle").click()
+        assert page.locator('meta[name="color-scheme"]').get_attribute("content") == "dark"
+
+    indicator = page.locator("#output-status-indicator")
+    assert indicator.inner_text() == "Idle"
+    idle_colors = indicator.evaluate(
+        "node => { const s = getComputedStyle(node); return {color: s.color, background: s.backgroundColor}; }"
+    )
+    assert idle_colors == {"color": "rgb(203, 213, 225)", "background": "rgb(51, 65, 85)"}
+    assert _contrast_ratio(idle_colors["color"], idle_colors["background"]) >= 4.5
+
+    page.locator("#playground-batch-mode").check()
+    page.locator("#playground-input-symbol").fill("first\ninvalid")
+    page.wait_for_function(
+        "document.querySelector('#output-status-indicator').textContent === '2 lines: 1 parsed, 1 failed, 0 blank'"
+    )
+    batch_colors = indicator.evaluate(
+        "node => { const s = getComputedStyle(node); return {color: s.color, background: s.backgroundColor}; }"
+    )
+    assert batch_colors == {"color": "rgb(203, 213, 225)", "background": "rgb(51, 65, 85)"}
+    assert _contrast_ratio(batch_colors["color"], batch_colors["background"]) >= 4.5
+
+
 def test_landmarks_headings_and_groups_are_exposed_and_emoji_are_not(context, site_server):
     page = open_playground(context, site_server)
     wait_ready(page)
