@@ -18,6 +18,8 @@ from pathlib import Path
 
 import pytest
 
+import demangle
+
 from .conftest import load_script
 
 INTEGRATIONS = Path(__file__).parent.parent / "integrations"
@@ -302,6 +304,21 @@ class TestIda:
             session.script.run()
         assert session.host.wait_box == []
 
+    @pytest.mark.parametrize(("mode", "form"), [("comment", "short"), ("name", "full")])
+    def test_modes_that_do_not_use_short_names_never_call_signature(self, ida, monkeypatch, mode, form):
+        def forbid(*args, **kwargs):
+            raise AssertionError("demangle.signature() should not be called")
+
+        session = ida([(0x1000, SWIFT), (0x2000, ITANIUM)])
+        monkeypatch.setattr(session.script, "MODE", mode)
+        monkeypatch.setattr(session.script, "FORM", form)
+        monkeypatch.setattr(demangle, "signature", forbid)
+        session.script.run()
+        if mode == "comment":
+            assert session.host.comments[0x1000] == SWIFT_READING
+        else:
+            assert session.host.renames[0x1000][0] == SWIFT_READING
+
 
 class FakeBinaryNinja:
     """What `demangle_binja.py` calls of the Binary Ninja API."""
@@ -450,7 +467,11 @@ class TestBinaryNinja:
         assert (defined.binding, defined.namespace, defined.ordinal) == ("global", "ns", 7)
 
     def test_the_short_name_can_be_the_full_one(self, binja, monkeypatch):
+        def forbid(*args, **kwargs):
+            raise AssertionError("demangle.signature() should not be called")
+
         monkeypatch.setattr(binja.script, "FORM", "full")
+        monkeypatch.setattr(demangle, "signature", forbid)
         view = FakeView([binja.symbol("function", 0x1000, SWIFT)])
         binja.script.label_symbols(view, Task())
         (defined,) = view.defined()
@@ -799,7 +820,11 @@ class TestGhidra:
         assert ghidra.table.renamed == [] and ghidra.table.created == []
 
     def test_the_full_name_has_its_spaces_cleaned_by_ghidra_and_not_by_the_script(self, ghidra, monkeypatch):
+        def forbid(*args, **kwargs):
+            raise AssertionError("demangle.signature() should not be called")
+
         monkeypatch.setattr(ghidra.script, "FORM", "full")
+        monkeypatch.setattr(demangle, "signature", forbid)
         ghidra.table.add(0x1000, "_ZN3Foo3barEPKc")
         ghidra.script.main(ghidra.program, FakeMonitor())
         assert ghidra.table.renamed[0][1] == "Foo::bar(char_const*)"
