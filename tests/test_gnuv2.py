@@ -624,3 +624,65 @@ def test_unicode_name_lengths_count_utf8_bytes(name, expected):
 @pytest.mark.parametrize("name", ["f__1éFv", "f__3😀Fv", "f__1\ud800Fv"])
 def test_unicode_names_with_partial_bytes_are_refused(name):
     assert demangle.demangle(name, language="gnuv2") == name
+
+
+def test_buf_operations_and_max_length():
+    from demangle.schemes.gnuv2._parser import _Buf, _TooLong
+
+    buf = _Buf(max_length=12)
+    assert len(buf) == 0
+    assert buf.first_char() == ""
+    assert buf.s == ""
+
+    buf.blank()
+    assert len(buf) == 0
+
+    buf.prepend("b")
+    buf.prepend("a")
+    buf.append("c")
+    assert len(buf) == 3
+    assert buf.first_char() == "a"
+    assert buf.s == "abc"
+    assert buf.first_char() == "a"
+
+    buf.blank()
+    buf.prepend("0")
+    assert buf.first_char() == "0"
+    assert buf.s == "0abc "
+    assert len(buf) == 5
+
+    buf.truncate(3)
+    assert buf.s == "0ab"
+    assert len(buf) == 3
+
+    with pytest.raises(_TooLong):
+        buf.prepend("x" * 10)
+    assert buf.s == "0ab"
+
+    with pytest.raises(_TooLong):
+        buf.append("y" * 10)
+    assert buf.s == "0ab"
+
+    buf.clear()
+    assert len(buf) == 0
+    assert buf.first_char() == ""
+    assert buf.s == ""
+
+
+def test_arm_special_prepends_preserve_order_and_scale_linearly():
+    import time
+
+    small = "__vtbl__" + "1a__" * 2000 + "1a"
+    large = "__vtbl__" + "1a__" * 12000 + "1a"
+
+    t0 = time.perf_counter()
+    got_small = demangle_gnuv2(small, style="arm").text
+    t_small = time.perf_counter() - t0
+
+    t1 = time.perf_counter()
+    got_large = demangle_gnuv2(large, style="arm").text
+    t_large = time.perf_counter() - t1
+
+    assert got_small == "a::" * 2000 + "a virtual table"
+    assert got_large == "a::" * 12000 + "a virtual table"
+    assert t_large < 1.0 and (t_large / max(t_small, 1e-6)) < 25.0

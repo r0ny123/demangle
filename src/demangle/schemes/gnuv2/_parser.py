@@ -210,6 +210,10 @@ class _TooDeep(_Overflow):
     """A name nested past the caller's `max_depth`; the reference segfaults on one."""
 
 
+class _TooLong(_Overflow):
+    """A name whose spelling passes the caller's `max_output`."""
+
+
 def _isdigit(character):
     return "0" <= character <= "9"
 
@@ -217,34 +221,83 @@ def _isdigit(character):
 class _Buf:
     """The reference's `string`: a text buffer built from both ends.
 
-    Only the operations `cplus-dem.c` uses. Prepending is O(n) here where it is O(n) in
-    the reference too (`string_prepend` memmoves), and these names are short.
+    Only the operations `cplus-dem.c` uses. Prepended and appended chunks are stored in
+    lists so both ends are O(1) amortized, and `s` materializes and caches the joined
+    text on demand. When `max_length` is set, exceeding it raises `_TooLong` immediately.
     """
 
-    __slots__ = ("s",)
+    __slots__ = ("_head", "_length", "_max_length", "_tail")
 
-    def __init__(self, s=""):
-        self.s = s
+    def __init__(self, s="", max_length=None):
+        if max_length is not None and len(s) > max_length:
+            raise _TooLong("output too long")
+        self._head = []
+        self._tail = [s] if s else []
+        self._length = len(s)
+        self._max_length = max_length
+
+    @property
+    def s(self):
+        if not self._head:
+            if not self._tail:
+                return ""
+            if len(self._tail) == 1:
+                return self._tail[0]
+            joined = "".join(self._tail)
+            self._tail = [joined]
+            return joined
+        self._head.reverse()
+        if self._tail:
+            self._head.extend(self._tail)
+        joined = "".join(self._head)
+        self._head.clear()
+        self._tail = [joined]
+        return joined
+
+    def first_char(self):
+        """The first character of the buffer without materializing `s`."""
+        if self._head:
+            return self._head[-1][0]
+        if self._tail:
+            return self._tail[0][0]
+        return ""
 
     def append(self, text):
-        self.s += text
+        if not text:
+            return
+        new_length = self._length + len(text)
+        if self._max_length is not None and new_length > self._max_length:
+            raise _TooLong("output too long")
+        self._tail.append(text)
+        self._length = new_length
 
     def prepend(self, text):
-        self.s = text + self.s
+        if not text:
+            return
+        new_length = self._length + len(text)
+        if self._max_length is not None and new_length > self._max_length:
+            raise _TooLong("output too long")
+        self._head.append(text)
+        self._length = new_length
 
     def blank(self):
         """`APPEND_BLANK`: a separating space, but not a leading one."""
-        if self.s:
-            self.s += " "
+        if self._length:
+            self.append(" ")
 
     def clear(self):
-        self.s = ""
+        self._head.clear()
+        self._tail.clear()
+        self._length = 0
 
     def truncate(self, at):
-        self.s = self.s[:at]
+        text = self.s[:at]
+        self._head.clear()
+        self._tail = [text] if text else []
+        self._length = len(text)
 
     def __len__(self):
-        return len(self.s)
+        return self._length
 
 
 class _Cur:
@@ -324,6 +377,7 @@ class _Work:
         "forgetting_types",
         "ktypevec",
         "max_depth",
+        "max_output",
         "nested",
         "nrepeats",
         "params",
@@ -341,9 +395,17 @@ class _Work:
         "typevec",
     )
 
-    def __init__(self, style, params=True, ansi=True, max_depth=DEFAULT_LIMITS.max_depth):
+    def __init__(
+        self,
+        style,
+        params=True,
+        ansi=True,
+        max_depth=DEFAULT_LIMITS.max_depth,
+        max_output=DEFAULT_LIMITS.max_output,
+    ):
         self.style = style
         self.max_depth = max_depth
+        self.max_output = max_output
         self.params = params
         self.ansi = ansi
         self.typevec = []
@@ -397,6 +459,9 @@ class _Work:
     @property
     def edg(self):
         return self.style == "edg"
+
+    def buf(self):
+        return _Buf(max_length=self.max_output)
 
     def repeat(self, text):
         """`text`, a remembered piece about to be copied or re-read, charged for."""
@@ -586,7 +651,7 @@ def do_type(work, cur, result, allow_empty=False):
 
 
 def _do_type(work, cur, result, allow_empty):
-    decl = _Buf()
+    decl = work.buf()
     result.clear()
     done = False
     success = 1
@@ -612,7 +677,7 @@ def _do_type(work, cur, result, allow_empty):
                 tk = _TK_RVALUE_REFERENCE
         elif code == "A":
             cur.advance()
-            if decl.s[:1] in ("*", "&"):
+            if decl.first_char() in ("*", "&"):
                 decl.prepend("(")
                 decl.append(")")
             decl.append("[")
@@ -638,7 +703,7 @@ def _do_type(work, cur, result, allow_empty):
                 cur = _Cur(work.repeat(work.typevec[n]))
         elif code == "F":
             cur.advance()
-            if decl.s[:1] in ("*", "&"):
+            if decl.first_char() in ("*", "&"):
                 decl.prepend("(")
                 decl.append(")")
             if not demangle_nested_args(work, cur, decl) or (cur.at() not in ("_", "")):
@@ -729,11 +794,11 @@ def _do_type_member(work, cur, decl):
             return 0
         decl.prepend(cur.take(n))
     elif cur.at() in ("X", "Y"):
-        temp = _Buf()
+        temp = work.buf()
         do_type(work, cur, temp)
         decl.prepend(temp.s)
     elif cur.at() == "t":
-        temp = _Buf()
+        temp = work.buf()
         if not demangle_template(work, cur, temp, None, 1, 1):
             return 0
         decl.prepend(temp.s)
@@ -804,9 +869,11 @@ def demangle_fund_type(work, cur, result, allow_empty=False):
         else:
             break
         cur.advance()
-    if front or back:
+    if front:
         front.reverse()
-        result.s = "".join(front) + result.s + "".join(back)
+        result.prepend("".join(front))
+    if back:
+        result.append("".join(back))
 
     code = cur.at()
     if code in ("", "_"):
@@ -844,7 +911,7 @@ def demangle_fund_type(work, cur, result, allow_empty=False):
         return tk
     if _isdigit(code):
         index = work.register_btype()
-        btype = _Buf()
+        btype = work.buf()
         if not demangle_class_name(work, cur, btype):
             return 0
         work.remember_btype(btype.s, index)
@@ -853,7 +920,7 @@ def demangle_fund_type(work, cur, result, allow_empty=False):
         work.evidence.add("class")
         return tk
     if code == "t":
-        btype = _Buf()
+        btype = work.buf()
         success = demangle_template(work, cur, btype, None, 1, 1)
         result.append(btype.s)
         return tk if success else 0
@@ -882,7 +949,7 @@ def demangle_template_template_parm(work, cur, tname):
                     if not success:
                         break
                 else:
-                    temp = _Buf()
+                    temp = work.buf()
                     success = do_type(work, cur, temp)
                     if success:
                         tname.append(temp.s)
@@ -1107,7 +1174,7 @@ def _demangle_template(work, cur, tname, trawname, is_type, remember):
             tname.append(", ")
         if cur.at() == "Z":
             cur.advance()
-            temp = _Buf()
+            temp = work.buf()
             success = do_type(work, cur, temp)
             if success:
                 tname.append(temp.s)
@@ -1129,11 +1196,11 @@ def _demangle_template(work, cur, tname, trawname, is_type, remember):
             if not success:
                 break
         else:
-            temp = _Buf()
+            temp = work.buf()
             success = do_type(work, cur, temp, allow_empty=True)
             if not success:
                 break
-            out = tname if is_type else _Buf()
+            out = tname if is_type else work.buf()
             success = demangle_template_value_parm(work, cur, out, success)
             if not success:
                 success = 0
@@ -1283,7 +1350,7 @@ def demangle_arm_hp_template(work, cur, n, declp):
         work.params = True
 
         declp.append("<")
-        arg = _Buf()
+        arg = work.buf()
         while True:
             arg.clear()
             code = cur.at()
@@ -1321,13 +1388,13 @@ def demangle_arm_hp_template(work, cur, n, declp):
 
         declp.append("<")
         args = _Cur(cur.s, args_at)
-        arg = _Buf()
+        arg = work.buf()
         while args.i < end:
             arg.clear()
             if args.at() == "X":
                 # A typed constant: the type in parentheses, then the literal after `L`.
                 args.advance()
-                type_str = _Buf()
+                type_str = work.buf()
                 if not do_type(work, args, type_str):
                     break
                 arg.append("(")
@@ -1396,7 +1463,7 @@ def demangle_class(work, cur, declp):
     class's own name is prepended again as the function's name, and the counter is spent.
     """
     index = work.register_btype()
-    class_name = _Buf()
+    class_name = work.buf()
     if not demangle_class_name(work, cur, class_name):
         return 0
     whole = class_name.s
@@ -1430,8 +1497,8 @@ def _demangle_qualified(work, cur, result, isfuncname, append):
 
     isfuncname = isfuncname and ((work.constructor & 1) or (work.destructor & 1))
 
-    temp = _Buf()
-    last_name = _Buf()
+    temp = work.buf()
+    last_name = work.buf()
 
     if cur.at() == "K":
         cur.advance()
@@ -1554,7 +1621,7 @@ def do_arg(work, cur, result):
         return do_arg(work, cur, result)
 
     # The reference fills `previous_argument` even on failure, and a later repeat reads it.
-    previous = _Buf()
+    previous = work.buf()
     read = do_type(work, cur, previous)
     work.previous_argument = previous.s
     if not read:
@@ -1572,7 +1639,7 @@ def _arguments(work, cur, spelled, capture):
     forgets the remembered types when it sees the `F`. Both are handled here by the
     subtraction below.
     """
-    arg = _Buf()
+    arg = work.buf()
     budget = work.budget
 
     while (cur.at() not in ("_", "", "e")) or work.nrepeats > 0:
@@ -1732,7 +1799,7 @@ def demangle_function_name(work, cur, declp, scan):
                 declp.append(spelling)
     elif len(name) >= 5 and name[:4] == "type" and name[4] in CPLUS_MARKERS:
         inner = _Cur(name, 5)
-        spelled = _Buf()
+        spelled = work.buf()
         if do_type(work, inner, spelled):
             work.evidence.add("operator")
             declp.clear()
@@ -1740,7 +1807,7 @@ def demangle_function_name(work, cur, declp, scan):
             declp.append(spelled.s)
     elif name[:4] == "__op":
         inner = _Cur(name, 4)
-        spelled = _Buf()
+        spelled = work.buf()
         if do_type(work, inner, spelled):
             work.evidence.add("operator")
             declp.clear()
@@ -1834,7 +1901,7 @@ def _demangle_signature(work, cur, declp):
                 expect_func = True
             oldmangled = None
         elif code == "B":
-            spelled = _Buf()
+            spelled = work.buf()
             success = do_type(work, cur, spelled)
             if success:
                 spelled.append("::")
@@ -1852,11 +1919,11 @@ def _demangle_signature(work, cur, declp):
             if success and (work.auto or work.edg) and cur.at() == "_":
                 cur.advance()
                 # The return type is read and thrown away at this level.
-                cur_return = _Buf()
+                cur_return = work.buf()
                 success = do_type(work, cur, cur_return)
         elif code == "t":
-            trawname = _Buf()
-            tname = _Buf()
+            trawname = work.buf()
+            tname = work.buf()
             if oldmangled is None:
                 oldmangled = cur.i
             success = demangle_template(work, cur, tname, trawname, 1, 1)
@@ -1876,7 +1943,7 @@ def _demangle_signature(work, cur, declp):
         elif code == "_":
             if (work.auto or work.gnu) and expect_return_type:
                 cur.advance()
-                return_type = _Buf()
+                return_type = work.buf()
                 success = do_type(work, cur, return_type)
                 return_type.blank()
                 declp.prepend(return_type.s)
@@ -2280,7 +2347,7 @@ def arm_special(work, cur, declp):
     cur.advance(len(ARM_VTABLE_STRING))
     while not cur.done():
         n = cur.byte_count(consume_count(cur))
-        if n == -1 or n > len(cur.rest()):
+        if n == -1 or n > cur.n - cur.i:
             return 0
         declp.prepend(cur.take(n))
         if cur.at() == "_" and cur.at(1) == "_":
@@ -2355,7 +2422,7 @@ def _internal_demangle(work, mangled):
 
     demangled = None
     if mangled:
-        declp = _Buf()
+        declp = work.buf()
         cur = _Cur(mangled)
         success = 0
 
@@ -2409,7 +2476,13 @@ def _demangle_fresh(work, name):
     """
     if work.nested >= MAX_NESTED:
         raise _Overflow("nested demangling too deep")
-    inner = _Work(work.style, params=work.params, ansi=work.ansi, max_depth=work.max_depth)
+    inner = _Work(
+        work.style,
+        params=work.params,
+        ansi=work.ansi,
+        max_depth=work.max_depth,
+        max_output=work.max_output,
+    )
     inner.nested = work.nested + 1
     inner.budget = work.budget
     inner.depth = work.depth
@@ -2427,7 +2500,14 @@ def _demangle_nested(work, name):
         work.nested -= 1
 
 
-def demangle_gnuv2(mangled, style="gnu", params=True, ansi=True, max_depth=DEFAULT_LIMITS.max_depth):
+def demangle_gnuv2(
+    mangled,
+    style="gnu",
+    params=True,
+    ansi=True,
+    max_depth=DEFAULT_LIMITS.max_depth,
+    max_output=DEFAULT_LIMITS.max_output,
+):
     """Read one pre-Itanium C++ name. Raises `DemangleFailure` where it is not one.
 
     An unknown `style` is the caller's mistake rather than the name's, and raises
@@ -2435,7 +2515,7 @@ def demangle_gnuv2(mangled, style="gnu", params=True, ansi=True, max_depth=DEFAU
     """
     if style not in STYLES:
         raise ValueError(f"unknown style {style!r}; expected one of {', '.join(STYLES)}")
-    work = _Work(style, params=params, ansi=ansi, max_depth=max_depth)
+    work = _Work(style, params=params, ansi=ansi, max_depth=max_depth, max_output=max_output)
     try:
         text = _internal_demangle(work, mangled)
     except RecursionError as error:

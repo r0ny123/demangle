@@ -572,6 +572,45 @@ class TestBoundsAreEnforcedWhileWorking:
         assert time.perf_counter() - started < 2.0
         assert spelled == "f(int " + "volatile const " * 63999 + "volatile const)"
 
+    def test_alternating_gnuv2_qualifiers_and_pointers_fail_fast(self):
+        """Alternating `V` and `P` bypassed adjacent-qualifier batching and copied the
+        declarator on every token until `finish` checked `max_output`."""
+        small = "a__F" + "VP" * 4000 + "i"
+        large = "a__F" + "VP" * 32000 + "i"
+        t0 = time.perf_counter()
+        assert demangle.demangle_strict(small, language="gnuv2").startswith("a(int ")
+        t_small = time.perf_counter() - t0
+
+        t1 = time.perf_counter()
+        with pytest.raises(demangle.LimitExceeded, match="output length"):
+            demangle.demangle_strict(large, language="gnuv2")
+        t_large = time.perf_counter() - t1
+
+        assert t_large < 0.5 and (t_large / max(t_small, 1e-6)) < 25.0
+        assert demangle.demangle(large, language="gnuv2") == large
+
+    def test_a_long_arm_virtual_table_reads_promptly_and_bounds_output(self):
+        """`arm_special` prepended each component and sliced `cur.rest()` in a loop."""
+        arm_style = demangle.style("llvm", gnuv2={"style": "arm"})
+        mangled = "__vtbl__" + "1a__" * 15000 + "1a"
+        started = time.perf_counter()
+        spelled = demangle.demangle_strict(mangled, language="gnuv2", style=arm_style)
+        assert time.perf_counter() - started < 2.0
+        assert spelled == "a::" * 15000 + "a virtual table"
+
+        with pytest.raises(demangle.LimitExceeded, match="output length"):
+            demangle.demangle_strict(mangled, language="gnuv2", style=arm_style, limits=Limits(max_output=1000))
+
+    def test_gnuv2_detect_handles_output_overflow_cleanly(self):
+        """A name that exceeds `max_output` during `detect` is declined, not raised."""
+        from demangle.schemes import gnuv2
+
+        # Repeatedly referencing a long remembered argument exceeds `DEFAULT_LIMITS.max_output`
+        # while staying under `_DETECT_MAX`.
+        mangled = "f__F" + "CV" * 100 + "i" + "N500_0"
+        assert len(mangled) < 1024
+        assert gnuv2.detect(mangled) is False
+
     def test_a_long_gnuv2_argument_list_reads_promptly(self):
         """Each argument was appended to the declaration on its own."""
         mangled = "f__F" + "CVUx" * 16000
