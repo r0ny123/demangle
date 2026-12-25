@@ -20,6 +20,7 @@ import pytest
 import demangle
 from demangle.core.errors import DemanglingError
 from demangle.schemes.rust._legacy import LegacyDemangler
+from demangle.schemes.rust.nodes import Symbol
 
 from .conftest import load_corpus
 
@@ -622,6 +623,7 @@ class TestLegacyLengthArithmetic:
             expected = demangle.demangle_strict(mangled, language="rust", style=style)
             tree = demangle.parse(mangled, language="rust", style=style)
             assert tree.spell(style=style) == expected
+            assert isinstance(tree, Symbol)
             assert [node.text for node in tree.find("name")] == expected_names
             assert tree.hash == expected_hash
             assert tree.suffix == expected_suffix
