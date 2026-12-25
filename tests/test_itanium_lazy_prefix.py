@@ -11,7 +11,7 @@ nested-name parsing O(k) while preserving exact output, substitution numbering,
 import pytest
 
 import demangle
-from demangle.core.ast import AstBuilder, Qualified
+from demangle.core.ast import AstBuilder, Function, Qualified
 from demangle.core.errors import LimitExceeded, ParseError
 from demangle.core.limits import Limits
 from demangle.core.spelling import SpellingBuilder
@@ -115,6 +115,7 @@ class TestLazyPrefixBackReferences:
 
         tree = demangle.parse(symbol)
         assert str(tree) == expected
+        assert isinstance(tree, Function)
         params = tree.parameters
         assert len(params) == 3
         assert isinstance(params[1], Qualified)
