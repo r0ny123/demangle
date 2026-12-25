@@ -18,6 +18,8 @@ import pytest
 
 import demangle
 from demangle.core.errors import DemanglingError
+from demangle.schemes.rust._legacy import LegacyDemangler
+from demangle.schemes.rust.nodes import Symbol
 
 from .conftest import load_corpus
 
@@ -551,6 +553,79 @@ class TestLegacyLengthArithmetic:
         expected = "::".join(["a"] * 5000)
         assert demangle.demangle_strict(name, language="rust") == expected
         assert demangle.parse(name, language="rust").spell() == expected
+
+    @pytest.mark.parametrize(
+        ("mangled", "expected"),
+        [
+            ("_ZN3foo3bar17h0123456789abcdefE.llvm.1234ABCD", "foo::bar"),
+            ("_ZN3fooE.bar.llvm.1234ABCD", "foo.bar"),
+            ("_ZN4core3fmt3padE", "core::fmt::pad"),
+            ("_ZN1.E", "."),
+            ("_ZN2..E", "::"),
+            ("_ZN3...E", "::."),
+            ("_ZN4....E", "::::"),
+            ("_ZN3foo4..a.3...E", "foo::::a.::::."),
+            ("_ZN17h0123456789abcdef3fooE", "h0123456789abcdef::foo"),
+        ],
+    )
+    def test_llvm_suffixes_plain_and_dot_components(self, mangled, expected):
+        assert demangle.demangle_strict(mangled, language="rust") == expected
+        assert demangle.parse(mangled, language="rust").spell() == expected
+
+    @pytest.mark.parametrize(
+        "mangled",
+        [
+            "_ZN",
+            "_ZNE",
+            "_ZNxE",
+            "_ZN5fooE",
+            "_ZN3foo",
+            "_ZN15foo.llvm.123456E",
+            "_ZN3foo.llvm.123456",
+            "_ZN3fooEbar",
+            "_ZN3fooE.llvm moocow",
+            "_ZN4f\u00e9ooE",
+            "_ZN3fooE.\u00e9",
+            "_ZN3fooE.llvm.\u00e9",
+        ],
+    )
+    def test_invalid_prefixes_suffixes_and_non_ascii_are_refused(self, mangled):
+        with pytest.raises(DemanglingError):
+            demangle.demangle_strict(mangled, language="rust")
+        with pytest.raises(DemanglingError):
+            demangle.parse(mangled, language="rust")
+
+    def test_bare_and_trailing_hashes_with_keep_hash(self):
+        assert LegacyDemangler(keep_hash=False)._run("_ZN1hE") == ""
+        assert LegacyDemangler(keep_hash=True)._run("_ZN1hE") == "::h"
+        with pytest.raises(DemanglingError):
+            demangle.demangle_strict("_ZN1hE", language="rust")
+        assert demangle.demangle_strict("_ZN1hE", language="rust", style=TestKeepingTheHash.KEEP) == "::h"
+        assert (
+            demangle.parse("_ZN1hE", language="rust", style=TestKeepingTheHash.KEEP).spell(
+                style=TestKeepingTheHash.KEEP
+            )
+            == "::h"
+        )
+        assert demangle.demangle_strict("_ZN4test1hE", language="rust", style=TestKeepingTheHash.KEEP) == "test::h"
+
+    @pytest.mark.parametrize(
+        ("mangled", "expected_names", "expected_hash", "expected_suffix"),
+        [
+            ("_ZN4core3fmt3pad17h0123456789abcdefE", ["core", "fmt", "pad"], "0123456789abcdef", ""),
+            ("_ZN3foo3...3barE.cold.1", ["foo", "::.", "bar"], None, ".cold.1"),
+            ("_ZN13_$LT$a..b$GT$3foo17h0123456789abcdefE", ["<a::b>", "foo"], "0123456789abcdef", ""),
+        ],
+    )
+    def test_structure_span_parity(self, mangled, expected_names, expected_hash, expected_suffix):
+        for style in (None, TestKeepingTheHash.KEEP):
+            expected = demangle.demangle_strict(mangled, language="rust", style=style)
+            tree = demangle.parse(mangled, language="rust", style=style)
+            assert tree.spell(style=style) == expected
+            assert isinstance(tree, Symbol)
+            assert [node.text for node in tree.find("name")] == expected_names
+            assert tree.hash == expected_hash
+            assert tree.suffix == expected_suffix
 
 
 class TestV0LengthArithmetic:
