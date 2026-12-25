@@ -174,6 +174,7 @@ def run():
         style=STYLE,
         max_length=MAX_LENGTH,
         leading_underscore=is_macho() if LEADING_UNDERSCORE is None else bool(LEADING_UNDERSCORE),
+        include_short=(MODE == "name" and FORM == "short"),
     )
     apply = apply_comment if MODE == "comment" else apply_name
     counts = {"set": 0, "kept": 0, "failed": 0}
