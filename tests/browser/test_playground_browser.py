@@ -370,6 +370,42 @@ def test_native_radio_and_batch_keyboard_controls_have_focus_and_result_announce
     assert page.locator(".output-container").get_attribute("aria-busy") == "false"
 
 
+@pytest.mark.parametrize(
+    ("color_scheme", "expected_color"),
+    [
+        ("light", "rgb(25, 103, 210)"),
+        ("dark", "rgb(138, 180, 248)"),
+    ],
+)
+def test_textarea_tab_focus_shows_compliant_outline_in_light_and_dark_themes(
+    context, site_server, color_scheme, expected_color
+):
+    page = open_playground(context, site_server)
+    page.emulate_media(color_scheme=color_scheme)
+    wait_ready(page)
+    page.locator("#playground-batch-mode").focus()
+    page.keyboard.press("Tab")
+    field = page.locator("#playground-input-symbol")
+    assert field.evaluate("node => document.activeElement === node")
+    styles = field.evaluate(
+        """node => {
+          const style = getComputedStyle(node);
+          return {
+            outlineStyle: style.outlineStyle,
+            outlineWidth: style.outlineWidth,
+            outlineOffset: style.outlineOffset,
+            outlineColor: style.outlineColor,
+            boxShadow: style.boxShadow,
+          };
+        }"""
+    )
+    assert styles["outlineStyle"] == "solid"
+    assert styles["outlineWidth"] == "2px"
+    assert styles["outlineOffset"] == "2px"
+    assert styles["outlineColor"] == expected_color
+    assert styles["boxShadow"] == "none"
+
+
 def test_every_preset_sends_its_symbol_scheme_and_style_to_the_worker(context, site_server):
     page = open_playground(context, site_server)
     wait_ready(page)
