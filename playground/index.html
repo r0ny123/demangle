@@ -202,51 +202,54 @@
       <h2 class="card-title">Structured Signature Decomposition</h2>
       <span class="card-badge">demangle.signature()</span>
     </div>
-    <div class="sig-grid">
+    <dl class="sig-grid">
       <div class="sig-cell">
-        <span class="sig-label">Qualified Name</span>
-        <code id="sig-qualified" class="sig-val">—</code>
+        <dt class="sig-label">Qualified Name</dt>
+        <dd><code id="sig-qualified" class="sig-val">—</code></dd>
       </div>
       <div class="sig-cell">
-        <span class="sig-label">Base Name</span>
-        <code id="sig-base" class="sig-val">—</code>
+        <dt class="sig-label">Base Name</dt>
+        <dd><code id="sig-base" class="sig-val">—</code></dd>
       </div>
       <div class="sig-cell">
-        <span class="sig-label">Namespace / Scope</span>
-        <code id="sig-namespace" class="sig-val">—</code>
+        <dt class="sig-label">Namespace / Scope</dt>
+        <dd><code id="sig-namespace" class="sig-val">—</code></dd>
       </div>
       <div class="sig-cell">
-        <span class="sig-label">Parameters</span>
-        <div id="sig-params" class="sig-val-params">—</div>
+        <dt class="sig-label">Parameters</dt>
+        <dd id="sig-params" class="sig-val-params">—</dd>
       </div>
       <div class="sig-cell">
-        <span class="sig-label">Return Type</span>
-        <code id="sig-return" class="sig-val">—</code>
+        <dt class="sig-label">Return Type</dt>
+        <dd><code id="sig-return" class="sig-val">—</code></dd>
       </div>
       <div class="sig-cell">
-        <span class="sig-label">Calling Convention</span>
-        <code id="sig-calling-conv" class="sig-val">—</code>
+        <dt class="sig-label">Calling Convention</dt>
+        <dd><code id="sig-calling-conv" class="sig-val">—</code></dd>
       </div>
       <div class="sig-cell">
-        <span class="sig-label">Qualifiers / Modifiers</span>
-        <code id="sig-qualifiers" class="sig-val">—</code>
+        <dt class="sig-label">Qualifiers / Modifiers</dt>
+        <dd><code id="sig-qualifiers" class="sig-val">—</code></dd>
       </div>
       <div class="sig-cell">
-        <span class="sig-label">Special Entity</span>
-        <code id="sig-special" class="sig-val">—</code>
+        <dt class="sig-label">Special Entity</dt>
+        <dd><code id="sig-special" class="sig-val">—</code></dd>
       </div>
-    </div>
+    </dl>
   </div>
 
   <div class="playground-card playground-ast-card" id="playground-ast-section">
     <div class="card-header">
-      <div class="ast-tab-bar" role="tablist" aria-label="AST view">
-        <button type="button" id="tab-btn-tree" class="tab-btn active" role="tab" aria-selected="true" aria-controls="ast-tree-panel">
-          <span aria-hidden="true">🌳</span> AST Tree View
-        </button>
-        <button type="button" id="tab-btn-json" class="tab-btn" role="tab" tabindex="-1" aria-selected="false" aria-controls="ast-json-panel">
-          <span aria-hidden="true">{ }</span> Raw JSON
-        </button>
+      <div class="card-title-group">
+        <h2 class="card-title">Syntax Tree</h2>
+        <div class="ast-tab-bar" role="tablist" aria-label="AST view">
+          <button type="button" id="tab-btn-tree" class="tab-btn active" role="tab" aria-selected="true" aria-controls="ast-tree-panel">
+            <span aria-hidden="true">🌳</span> AST Tree View
+          </button>
+          <button type="button" id="tab-btn-json" class="tab-btn" role="tab" tabindex="-1" aria-selected="false" aria-controls="ast-json-panel">
+            <span aria-hidden="true">{ }</span> Raw JSON
+          </button>
+        </div>
       </div>
       <div class="ast-actions">
         <button type="button" id="btn-ast-expand" class="btn-action-small" disabled title="Expand all nodes">Expand All</button>

@@ -566,8 +566,30 @@ def test_landmarks_headings_and_groups_are_exposed_and_emoji_are_not(context, si
     page = open_playground(context, site_server)
     wait_ready(page)
     assert page.get_by_role("heading", level=1, name="demangle Playground").is_visible()
-    for name in ("Mangled Symbol Input", "Demangled Output", "Structured Signature Decomposition"):
+    expected_h2s = (
+        "Mangled Symbol Input",
+        "Demangled Output",
+        "Structured Signature Decomposition",
+        "Syntax Tree",
+    )
+    for name in expected_h2s:
         assert page.get_by_role("heading", level=2, name=name).is_visible()
+    assert page.get_by_role("heading").count() == 1 + len(expected_h2s)
+    sig_cells = page.locator("#playground-signature-panel dl.sig-grid > div.sig-cell")
+    assert sig_cells.count() == 8
+    assert sig_cells.locator("> dt.sig-label").count() == 8
+    assert sig_cells.locator("> dd").count() == 8
+    for sig_id in (
+        "sig-qualified",
+        "sig-base",
+        "sig-namespace",
+        "sig-params",
+        "sig-return",
+        "sig-calling-conv",
+        "sig-qualifiers",
+        "sig-special",
+    ):
+        assert page.locator(f"#playground-signature-panel dl.sig-grid #{sig_id}").count() == 1
     for name in ("Formatting Style", "Output View"):
         assert page.get_by_role("group", name=name).is_visible()
     assert page.get_by_role("region", name="Demangled Output").is_visible()
