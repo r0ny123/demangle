@@ -10,6 +10,7 @@ from __future__ import annotations
 import hashlib
 import importlib.util
 import io
+import itertools
 import marshal
 import re
 import shutil
@@ -19,7 +20,6 @@ import sys
 import urllib.request
 import zipfile
 from collections.abc import Callable
-from html.parser import HTMLParser
 from pathlib import Path
 
 _ZIP_EPOCH = (1980, 1, 1, 0, 0, 0)
@@ -131,68 +131,20 @@ def stray_tags(html: str) -> list[str]:
     return sorted(set(re.findall(r"<([a-zA-Z][\w-]*)", html)).difference(_ELEMENTS.split()))
 
 
-_HEADING_TAGS = frozenset({"h1", "h2", "h3", "h4", "h5", "h6"})
-
-
-class _ArticleSemanticsParser(HTMLParser):
-    """Inspect rendered article HTML for empty ``<th>`` cells and skipped heading levels."""
-
-    def __init__(self) -> None:
-        super().__init__(convert_charrefs=True)
-        self.empty_th_count = 0
-        self.heading_skips: list[tuple[int, int]] = []
-        self._th_stack: list[bool] = []
-        self._last_heading_level: int | None = None
-
-    def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
-        attr_map = dict(attrs)
-        if tag == "th":
-            has_label = bool(
-                (attr_map.get("aria-label") or "").strip() or (attr_map.get("aria-labelledby") or "").strip()
-            )
-            self._th_stack.append(has_label)
-            return
-
-        if self._th_stack and (
-            (attr_map.get("aria-label") or "").strip() or (tag == "img" and (attr_map.get("alt") or "").strip())
-        ):
-            self._th_stack[-1] = True
-
-        if tag in _HEADING_TAGS:
-            level = int(tag[1])
-            if self._last_heading_level is not None and level > self._last_heading_level + 1:
-                self.heading_skips.append((self._last_heading_level, level))
-            self._last_heading_level = level
-
-    def handle_data(self, data: str) -> None:
-        if self._th_stack and data.strip():
-            self._th_stack[-1] = True
-
-    def handle_endtag(self, tag: str) -> None:
-        if tag == "th" and self._th_stack:
-            has_label = self._th_stack.pop()
-            if not has_label:
-                self.empty_th_count += 1
+def skipped_headings(html: str) -> list[str]:
+    """Each place a page's headings jump down more than one level."""
+    levels = [int(level) for level in re.findall(r"<h([1-6])\b", html)]
+    return [f"<h{a}> -> <h{b}>" for a, b in itertools.pairwise(levels) if b > a + 1]
 
 
 def empty_table_headers(html: str) -> int:
-    """Count ``<th>`` elements in rendered HTML that have no text or accessible label."""
-    parser = _ArticleSemanticsParser()
-    parser.feed(html)
-    parser.close()
-    return parser.empty_th_count
-
-
-def heading_order_skips(html: str) -> list[tuple[int, int]]:
-    """Return ``(previous, current)`` pairs for heading levels that jump by more than one."""
-    parser = _ArticleSemanticsParser()
-    parser.feed(html)
-    parser.close()
-    return parser.heading_skips
+    """Header cells with no text, which a screen reader announces as nothing."""
+    cells = re.findall(r"<th\b[^>]*>(.*?)</th>", html, re.S)
+    return sum(not re.sub(r"<[^>]*>|&nbsp;|\s", "", cell) for cell in cells)
 
 
 def check_pages(site_dir: Path) -> list[str]:
-    """Every page whose article holds a swallowed tag, empty table header, or skipped heading."""
+    """Every page whose article holds a swallowed tag, an empty table header or a skipped heading."""
     problems = []
     for page in sorted(site_dir.rglob("*.html")):
         content = re.search(r"<article\b[^>]*>(.*?)</article>", page.read_text(encoding="utf-8"), re.S)
@@ -203,12 +155,10 @@ def check_pages(site_dir: Path) -> list[str]:
         if stray := stray_tags(article):
             tags = ", ".join(f"<{tag}>" for tag in stray)
             problems.append(f"{rel}: {tags} needs backticks")
-        if empty_th := empty_table_headers(article):
-            noun = "header" if empty_th == 1 else "headers"
-            problems.append(f"{rel}: {empty_th} empty table {noun} (<th>)")
-        if skips := heading_order_skips(article):
-            jumps = ", ".join(f"<h{prev}> -> <h{curr}>" for prev, curr in skips)
-            problems.append(f"{rel}: skipped heading level ({jumps})")
+        if empty := empty_table_headers(article):
+            problems.append(f"{rel}: {empty} empty table header cell(s)")
+        if skips := skipped_headings(article):
+            problems.append(f"{rel}: heading skips a level ({', '.join(skips)})")
     return problems
 
 
