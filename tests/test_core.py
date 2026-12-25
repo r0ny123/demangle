@@ -489,9 +489,9 @@ class TestDetectScreen:
         assert demangle.demangle("$f64.3ff0000000000000", language="go") == "$f64.3ff0000000000000"
 
     def test_a_marker_offers_the_name_to_every_scheme_in_the_list(self):
-        """All or nothing: the markers are one pass, and each scheme still decides."""
+        """Per-scheme screening: each marker offers the name only to schemes that ask for it."""
         offered = [plugin.name for plugin in registry.candidates("f__Fv")]
-        assert offered == ["go", "nim", "pascal", "ada", "gnuv2", "codewarrior"]
+        assert offered == ["nim", "ada", "gnuv2", "codewarrior"]
         assert demangle.detect("f__Fv") == "gnuv2"
         assert demangle.detect("main.(*T).M") == "go"
         assert demangle.detect("fmt.Println") is None
@@ -501,16 +501,103 @@ class TestDetectScreen:
     def test_an_opening_with_markers_of_its_own_needs_one_of_them(self):
         """g++ 2.x's special forms open `_` and carry a `$` or `.`; an Itanium name does
         neither, so it is offered to none of the schemes that would turn it away."""
-        assert [plugin.name for plugin in registry.candidates("_ZN3foo3barEv")] == ["d", "swift", "rust", "itanium"]
+        assert [plugin.name for plugin in registry.candidates("_ZN3foo3barEv")] == ["rust", "itanium"]
         assert "gnuv2" in [plugin.name for plugin in registry.candidates("_$_3foo")]
         assert demangle.detect("_$_3foo") == "gnuv2"
         assert demangle.detect("_vt.3foo") == "gnuv2"
 
     def test_an_opening_counts_only_in_its_own_first_characters_list(self):
-        assert [plugin.name for plugin in registry.candidates("_ada_main")][-3:] == ["ada", "gnuv2", "codewarrior"]
+        assert [plugin.name for plugin in registry.candidates("_ada_main")] == ["itanium", "ada"]
         assert registry.candidates("type:int") != ()
         assert registry.candidates("typo") != ()  # Nim's `ty` opening
         assert registry.candidates("tapo") == ()
+
+    def test_zn_symbols_with_markers_skip_unrelated_schemes(self, monkeypatch):
+        """Per-scheme screening keeps `_ZN` symbols with `.`, `__`, or `$` off unrelated
+        underscore-bucket schemes and never invokes their `detect()` functions."""
+        import dataclasses
+
+        # `.` only matches gnuv2's `_` + `.` screen; rust matches `_ZN`, itanium is unscreened.
+        for name in ("_ZN3foo3barEv.cold", "_ZN3foo3barEv.llvm.12345"):
+            offered = [plugin.name for plugin in registry.candidates(name)]
+            assert offered == ["rust", "itanium", "gnuv2"]
+            assert not (set(offered) & {"go", "nim", "pascal", "objc", "d", "swift"})
+
+        # `__` matches nim, ada, gnuv2, codewarrior; `$` matches pascal, gnuv2.
+        assert [plugin.name for plugin in registry.candidates("_ZN3foo5__barEv")] == [
+            "nim",
+            "rust",
+            "itanium",
+            "ada",
+            "gnuv2",
+            "codewarrior",
+        ]
+        assert [plugin.name for plugin in registry.candidates("_ZN3foo4$barEv")] == [
+            "pascal",
+            "rust",
+            "itanium",
+            "gnuv2",
+        ]
+
+        # Ensure demangle() does not invoke detect() on unrelated schemes for `_ZN` with `.` or `__`.
+        called = []
+        guarded = ("d", "swift", "go", "objc", "pascal")
+        plugins = dict(registry._plugins)
+        for scheme_name in guarded:
+            plugin = registry.get(scheme_name)
+
+            def _make_spy(orig, label):
+                def _spy(symbol):
+                    called.append(label)
+                    return orig(symbol)
+
+                return _spy
+
+            # Keep the built-in PLUGIN identity on its module so _screened() still screens it.
+            module = sys.modules[registry._module_of(scheme_name)]
+            spy_plugin = dataclasses.replace(plugin, detect=_make_spy(plugin.detect, scheme_name))
+            monkeypatch.setattr(module, "PLUGIN", spy_plugin)
+            plugins[scheme_name] = spy_plugin
+        monkeypatch.setattr(registry, "_plugins", plugins)
+        monkeypatch.setattr(registry, "_ordered", None)
+        monkeypatch.setattr(registry, "_by_first", None)
+
+        demangle.cache_clear()
+        assert demangle.demangle("_ZN3foo3barEv.cold") == "foo::bar() (.cold)"
+        assert demangle.demangle("_ZN3foo5__barEv") == "foo::__bar()"
+        assert called == []
+
+    def test_swift_detect_guards_async_main_fallback(self, monkeypatch):
+        """`swift.detect()` only calls `async_main_entry_point_length` on `async_Main` prefixes."""
+        import demangle.schemes.swift as swift_scheme
+
+        calls = []
+        orig = swift_scheme.async_main_entry_point_length
+
+        def _spy(name):
+            calls.append(name)
+            return orig(name)
+
+        monkeypatch.setattr(swift_scheme, "async_main_entry_point_length", _spy)
+        assert not swift_scheme.detect("_ZN3foo3barEv")
+        assert not swift_scheme.detect("__ZN3foo3barEv")
+        assert calls == []
+        assert swift_scheme.detect("async_MainTY1_")
+        assert swift_scheme.detect("_async_MainTY1_")
+        assert swift_scheme.detect("__async_MainTY1_")
+        assert calls == ["async_MainTY1_", "_async_MainTY1_", "_async_MainTY1_"]
+
+    def test_rust_detect_preserves_version_suffix_stripping(self):
+        """Deferred `@` stripping still handles versioned legacy hashes, escapes, and bare `ZN`."""
+        import demangle.schemes.rust as rust_scheme
+
+        assert not rust_scheme.detect("_ZN3foo3barEv@@GLIBCXX_3.4")
+        assert not rust_scheme.detect("_ZN3foo3barEv@@V17h0123456789abcdefE")
+        assert not rust_scheme.detect("_ZN3foo3barEv@@$LT$")
+        assert rust_scheme.detect("_ZN3foo17h0123456789abcdefE@@VERS_1.0")
+        assert rust_scheme.detect("_ZN3foo17h0123456789abcdefE@@V17h")
+        assert rust_scheme.detect("_ZN8$RF$testE@@VERS_1.0")
+        assert rust_scheme.detect("ZN4testE@@VERS_1.0")
 
     def test_a_replacement_under_a_built_in_name_is_not_screened(self, monkeypatch):
         import dataclasses

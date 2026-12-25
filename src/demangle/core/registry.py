@@ -43,11 +43,46 @@ _IDENTIFIER_START = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz_"
 #: `_screened`) -- so the scheme stays unimported until a name reaches it.
 #: `tests/test_core.py` checks those fields against every scheme.
 _BUILTIN_MODULES = (
-    ("rust", "demangle.schemes.rust", 50, "_Z", False, ("rs",), None),
+    (
+        "rust",
+        "demangle.schemes.rust",
+        50,
+        "_Z",
+        False,
+        ("rs",),
+        ((), ("_ZN", "__ZN", "ZN", "_R", "__R", "__imp__ZN", "__imp___ZN", "__imp__R", "__imp___R")),
+    ),
     ("itanium", "demangle.schemes.itanium", 200, "_", True, ("gnu", "gcc", "clang", "cxx", "c++"), None),
     ("msvc", "demangle.schemes.msvc", 100, "?.", False, ("microsoft", "ms", "vc"), None),
-    ("swift", "demangle.schemes.swift", 45, "$_@a", False, (), None),
-    ("d", "demangle.schemes.d", 40, "_", False, ("dlang",), None),
+    (
+        "swift",
+        "demangle.schemes.swift",
+        45,
+        "$_@a",
+        False,
+        (),
+        (
+            (),
+            (
+                "$S",
+                "$s",
+                "$e",
+                "@__swiftmacro_",
+                "async_Main",
+                "_T",
+                "_$S",
+                "_$s",
+                "_$e",
+                "_async_Main",
+                "__T",
+                "__$S",
+                "__$s",
+                "__$e",
+                "__async_Main",
+            ),
+        ),
+    ),
+    ("d", "demangle.schemes.d", 40, "_", False, ("dlang",), ((), ("_D", "__D"))),
     ("go", "demangle.schemes.go", 10, "", False, ("golang",), (("/", "(*"), ("go:", "type:", "go.", "type."))),
     ("pascal", "demangle.schemes.pascal", 20, _IDENTIFIER_START, False, ("fpc", "freepascal"), (("$",), ())),
     ("delphi", "demangle.schemes.delphi", 35, "@", False, ("borland", "bcc", "c++builder", "embarcadero"), None),
@@ -416,14 +451,12 @@ def candidates(mangled: str) -> tuple[LanguagePlugin, ...]:
     First on the name's first character: most schemes start their names with one of a
     handful, and a name starting with anything else is not offered to them.
 
-    Then on what the name contains. Six schemes -- Go, Nim, Free Pascal, Ada and the two
-    pre-Itanium C++ ones -- have no fixed first character, because their names are
-    ordinary C identifiers; Nim and Free Pascal declare only that theirs open with a
-    letter or `_`, which keeps them off MSVC's `?` and Swift's `$s` names. But each asks
-    for evidence no ordinary identifier has: a `__`, a `$`, a `/`. A built-in declares
-    that as its `DETECT_SCREEN`, and a name holding none of the markers any scheme in its
-    list asks for is offered only to the schemes that declared none. One pass over the
-    name replaces a call into each scheme, and each marker is a single C-level scan.
+    Then on what the name contains or begins with. Built-in schemes declare their
+    `DETECT_SCREEN` of substring markers and prefix openings, and each shared marker is
+    scanned at most once per symbol within a first-character bucket. Only the screened
+    schemes whose own markers or openings match are returned, merged with every unscreened
+    plugin in `available()` order. One pass over the name replaces a call into each
+    scheme, and each marker is a single C-level scan.
 
     The order is `available()`'s, filtered; a scheme that declares neither first
     characters nor a screen is always offered, so adding one changes nothing for a scheme
@@ -449,24 +482,35 @@ def candidates(mangled: str) -> tuple[LanguagePlugin, ...]:
     found = None if cached is None else cached.get(mangled[0])
     if found is None:
         found = _bucket(mangled[0])
-    offered, unscreened, markers, openings = found
-    if offered is unscreened:
+    offered, base_mask, marker_masks, openings_by_second, mask_cache = found
+    if mask_cache is None:
         return offered
-    if openings and mangled.startswith(openings):
-        return offered
-    for marker in markers:
+    mask = base_mask
+    if openings_by_second and len(mangled) > 1:
+        sub = openings_by_second.get(mangled[1])
+        if sub is not None:
+            for prefix, bits in sub:
+                if mangled.startswith(prefix):
+                    mask |= bits
+    for marker, bits in marker_masks:
         if marker in mangled:
-            return offered
-    return unscreened
+            mask |= bits
+    result = mask_cache.get(mask)
+    if result is None:
+        result = tuple(plugin for index, plugin in enumerate(offered) if mask & (1 << index))
+        mask_cache[mask] = result
+    return result
 
 
 def _bucket(first):
     """Build and record `candidates`' answers for names starting with `first`.
 
-    Four fields: every plugin whose first characters admit `first`; those of them with
-    no screen; and the union of the screens of the rest -- their markers, and those of
-    their openings that start with `first`, since no other can match. `offered is
-    unscreened` where nothing would be screened out.
+    Five fields: every plugin whose first characters admit `first`; the bitmask of those
+    always offered (unscreened plugins plus screened ones with an unconditional opening of
+    `first`); deduplicated `(marker, bitmask)` pairs for per-scheme marker evaluation;
+    multi-character openings starting with `first` grouped by their second character; and
+    a per-bucket cache from resulting bitmask to the filtered plugin tuple (`None` when
+    every plugin in `offered` is always included).
 
     The order is read inside the lock, not before it. Read outside, a `register`
     landing in the window between the two would be invisible: the screen would be built
@@ -485,27 +529,41 @@ def _bucket(first):
             offered = tuple(
                 plugin for plugin in ordered if not plugin.first_characters or first in plugin.first_characters
             )
-            screens = [screen for screen in map(_screened, offered) if screen is not None]
-            unscreened = tuple(plugin for plugin in offered if _screened(plugin) is None)
-            markers = {}
-            openings = {}
-            for screen in screens:
-                markers.update(dict.fromkeys(screen[0]))
+            base_mask = 0
+            marker_bits: dict[str, int] = {}
+            opening_bits: dict[str, int] = {}
+            for index, plugin in enumerate(offered):
+                bit = 1 << index
+                screen = _screened(plugin)
+                if screen is None:
+                    base_mask |= bit
+                    continue
+                if any(isinstance(opening, str) and opening == first for opening in screen[1]):
+                    base_mask |= bit
+                    continue
+                for marker in screen[0]:
+                    marker_bits[marker] = marker_bits.get(marker, 0) | bit
                 for opening in screen[1]:
                     prefix, needs = (opening, ()) if isinstance(opening, str) else opening
                     if prefix[0] != first:
                         continue
                     if needs and prefix == first:
                         # Every name here starts with it, so only the markers are left.
-                        markers.update(dict.fromkeys(needs))
+                        for need in needs:
+                            marker_bits[need] = marker_bits.get(need, 0) | bit
                     else:
                         # A longer prefix's own markers are left to `detect`.
-                        openings[prefix] = None
-            if not screens or first in openings:
-                # Nothing screened, or an opening every name here begins with.
-                found = (offered, offered, (), ())
+                        opening_bits[prefix] = opening_bits.get(prefix, 0) | bit
+            all_mask = (1 << len(offered)) - 1
+            if base_mask == all_mask:
+                found = (offered, base_mask, (), {}, None)
             else:
-                found = (offered, unscreened, tuple(markers), tuple(openings))
+                by_second: dict[str, list[tuple[str, int]]] = {}
+                for prefix, bits in opening_bits.items():
+                    by_second.setdefault(prefix[1], []).append((prefix, bits))
+                openings_by_second = {ch: tuple(items) for ch, items in by_second.items()}
+                unscreened = tuple(plugin for index, plugin in enumerate(offered) if base_mask & (1 << index))
+                found = (offered, base_mask, tuple(marker_bits.items()), openings_by_second, {base_mask: unscreened})
             cache[first] = found
         return found
 

@@ -373,5 +373,5 @@ class TestTheMethodShapeScreen:
             if _method_prefixed(name):
                 assert name.startswith(openings), name
         assert demangle.detect("-[NSString length]") == "objc"
-        assert registry.candidates("_memcpy") == registry.candidates("_ZN1f")
         assert "objc" not in [plugin.name for plugin in registry.candidates("_memcpy")]
+        assert "objc" not in [plugin.name for plugin in registry.candidates("_ZN1f")]

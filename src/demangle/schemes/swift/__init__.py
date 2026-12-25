@@ -38,6 +38,31 @@ from .resolve import ContextResolver, Image, elf_image, macho_image
 from .symbolic import SymbolicReference, end_of_name, scan
 
 _ALL_SWIFT_PREFIXES = (*MANGLING_PREFIXES, "_T")
+_ASYNC_MAIN_PREFIXES = ("async_Main", "_async_Main")
+
+#: What `detect` needs to see, for the registry to screen on without calling it: a Swift
+#: mangling prefix or `async_Main`, including Mach-O's leading underscore on `_`-prefixed
+#: forms. See `core.registry._screened`.
+DETECT_SCREEN = (
+    (),
+    (
+        "$S",
+        "$s",
+        "$e",
+        "@__swiftmacro_",
+        "async_Main",
+        "_T",
+        "_$S",
+        "_$s",
+        "_$e",
+        "_async_Main",
+        "__T",
+        "__$S",
+        "__$s",
+        "__$e",
+        "__async_Main",
+    ),
+)
 
 
 def detect(name):
@@ -52,7 +77,9 @@ def detect(name):
         name = name[1:]
     if name.startswith(_ALL_SWIFT_PREFIXES):
         return True
-    return bool(async_main_entry_point_length(name))
+    if name.startswith(_ASYNC_MAIN_PREFIXES):
+        return bool(async_main_entry_point_length(name))
+    return False
 
 
 def parse(mangled, builder, limits=DEFAULT_LIMITS, options=DEFAULT_OPTIONS):

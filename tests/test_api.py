@@ -712,8 +712,8 @@ class TestStylesImportOnlyWhatIsUsed:
 
     def test_a_first_call_on_an_itanium_name_imports_only_the_schemes_asked_before_it(self):
         loaded = _schemes_imported_by("assert demangle.demangle('_ZN3foo3barEv', style='gnu') == 'foo::bar()'")
-        # D, Swift and Rust also open `_` and are asked first; nothing else is imported.
-        assert loaded == ["d", "itanium", "rust", "swift"]
+        # Rust also opens `_ZN` and is asked first; D and Swift are screened off, and nothing else is imported.
+        assert loaded == ["itanium", "rust"]
 
     def test_composing_a_style_imports_only_the_language_it_changes(self):
         loaded = _schemes_imported_by(

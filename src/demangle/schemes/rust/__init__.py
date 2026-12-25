@@ -45,6 +45,11 @@ _V0_PATH_START = frozenset(_PATH_TAGS | {"B"})
 _IMPORT_THUNK = "__imp_"
 _IMPORT_THUNK_OPENINGS = tuple(_IMPORT_THUNK + opening for opening in ("_ZN", "__ZN", "_R", "__R"))
 
+#: What `detect` needs to see, for the registry to screen on without calling it: a legacy
+#: `_ZN` / `ZN`, a v0 `_R`, Mach-O's leading underscore, or a PE import thunk carrying
+#: one. See `core.registry._screened`.
+DETECT_SCREEN = ((), ("_ZN", "__ZN", "ZN", "_R", "__R", *_IMPORT_THUNK_OPENINGS))
+
 
 def detect(name):
     """Cheap test for a Rust mangled name.
@@ -98,23 +103,43 @@ def detect(name):
         return opening in _V0_PATH_START
     if not name.startswith(("_ZN", "__ZN", "ZN")):
         return False
+    marker = name.rfind(_LEGACY_HASH_MARKER)
+    if marker >= 0:
+        version = name.find("@")
+        if version > 0:
+            name = name[:version]
+            if marker >= version:
+                marker = name.rfind(_LEGACY_HASH_MARKER)
+        if marker >= 0:
+            start = marker + len(_LEGACY_HASH_MARKER)
+            digits = name[start : start + _LEGACY_HASH_DIGITS]
+            if (
+                len(digits) == _LEGACY_HASH_DIGITS
+                and _is_hex(digits)
+                and name[start + _LEGACY_HASH_DIGITS : start + _LEGACY_HASH_DIGITS + 1] == "E"
+            ):
+                return True
+        if "$" in name and _LEGACY_ESCAPE.search(name) is not None:
+            return True
+        return (
+            name[0] == "Z" and name[2:3].isdigit() and len(name) <= DEFAULT_LIMITS.max_input and _reads_as_legacy(name)
+        )
+    if "$" in name:
+        version = name.find("@")
+        if version > 0:
+            name = name[:version]
+        if "$" in name and _LEGACY_ESCAPE.search(name) is not None:
+            return True
+        return (
+            name[0] == "Z" and name[2:3].isdigit() and len(name) <= DEFAULT_LIMITS.max_input and _reads_as_legacy(name)
+        )
+    # A bare `ZN` has no marker, so reading it is the only test; bounded like a parse.
+    if name[0] != "Z" or not name[2:3].isdigit():
+        return False
     version = name.find("@")
     if version > 0:
         name = name[:version]
-    marker = name.rfind(_LEGACY_HASH_MARKER)
-    if marker >= 0:
-        start = marker + len(_LEGACY_HASH_MARKER)
-        digits = name[start : start + _LEGACY_HASH_DIGITS]
-        if (
-            len(digits) == _LEGACY_HASH_DIGITS
-            and _is_hex(digits)
-            and name[start + _LEGACY_HASH_DIGITS : start + _LEGACY_HASH_DIGITS + 1] == "E"
-        ):
-            return True
-    if "$" in name and _LEGACY_ESCAPE.search(name) is not None:
-        return True
-    # A bare `ZN` has no marker, so reading it is the only test; bounded like a parse.
-    return name[0] == "Z" and name[2:3].isdigit() and len(name) <= DEFAULT_LIMITS.max_input and _reads_as_legacy(name)
+    return len(name) <= DEFAULT_LIMITS.max_input and _reads_as_legacy(name)
 
 
 def _reads_as_legacy(name):

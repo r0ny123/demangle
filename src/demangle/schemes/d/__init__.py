@@ -20,6 +20,10 @@ from ._parser import DemangleFailure, DSymbol, _Exhausted, _TooDeep, _TooLong, p
 #: D's entry point, which the reference spells `D main`.
 _MAIN = "_Dmain"
 
+#: What `detect` needs to see, for the registry to screen on without calling it: `_D` or
+#: Mach-O's `__D`. See `core.registry._screened`.
+DETECT_SCREEN = ((), ("_D", "__D"))
+
 
 def detect(name):
     """`_D` and something after it.
