@@ -565,6 +565,10 @@ def test_dark_mode_status_pill_meets_contrast_in_idle_and_batch_states(context, 
 def test_landmarks_headings_and_groups_are_exposed_and_emoji_are_not(context, site_server):
     page = open_playground(context, site_server)
     wait_ready(page)
+    primary_nav = page.get_by_role("navigation", name="Primary")
+    assert primary_nav.is_visible()
+    assert primary_nav.get_by_role("link", name="Documentation").is_visible()
+    assert primary_nav.get_by_role("link", name="GitHub").is_visible()
     assert page.get_by_role("heading", level=1, name="demangle Playground").is_visible()
     expected_h2s = (
         "Mangled Symbol Input",

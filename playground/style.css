@@ -103,13 +103,20 @@ button, input, select, textarea {
   color: var(--md-primary-fg-color);
 }
 
-.nav-links {
+.nav-controls {
   display: flex;
   align-items: center;
   gap: 0.5rem;
   flex-wrap: wrap;
   /* The links have no outline until hovered, so it is their text that lines up with the page. */
   margin-inline: -0.75rem;
+}
+
+.nav-links {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  flex-wrap: wrap;
 }
 
 .nav-link, .nav-btn {
@@ -146,7 +153,7 @@ button, input, select, textarea {
   .nav-brand {
     font-size: 1rem;
   }
-  .nav-links {
+  .nav-controls {
     margin-inline: -0.5rem;
   }
   .nav-link, .nav-btn {
