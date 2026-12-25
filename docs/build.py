@@ -10,6 +10,7 @@ from __future__ import annotations
 import hashlib
 import importlib.util
 import io
+import itertools
 import marshal
 import re
 import shutil
@@ -130,14 +131,34 @@ def stray_tags(html: str) -> list[str]:
     return sorted(set(re.findall(r"<([a-zA-Z][\w-]*)", html)).difference(_ELEMENTS.split()))
 
 
+def skipped_headings(html: str) -> list[str]:
+    """Each place a page's headings jump down more than one level."""
+    levels = [int(level) for level in re.findall(r"<h([1-6])\b", html)]
+    return [f"<h{a}> -> <h{b}>" for a, b in itertools.pairwise(levels) if b > a + 1]
+
+
+def empty_table_headers(html: str) -> int:
+    """Header cells with no text, which a screen reader announces as nothing."""
+    cells = re.findall(r"<th\b[^>]*>(.*?)</th>", html, re.S)
+    return sum(not re.sub(r"<[^>]*>|&nbsp;|\s", "", cell) for cell in cells)
+
+
 def check_pages(site_dir: Path) -> list[str]:
-    """Every page whose text holds a swallowed tag, with the tags."""
+    """Every page whose article holds a swallowed tag, an empty table header or a skipped heading."""
     problems = []
     for page in sorted(site_dir.rglob("*.html")):
         content = re.search(r"<article\b[^>]*>(.*?)</article>", page.read_text(encoding="utf-8"), re.S)
-        if content and (stray := stray_tags(content.group(1))):
+        if not content:
+            continue
+        article = content.group(1)
+        rel = page.relative_to(site_dir).as_posix()
+        if stray := stray_tags(article):
             tags = ", ".join(f"<{tag}>" for tag in stray)
-            problems.append(f"{page.relative_to(site_dir).as_posix()}: {tags} needs backticks")
+            problems.append(f"{rel}: {tags} needs backticks")
+        if empty := empty_table_headers(article):
+            problems.append(f"{rel}: {empty} empty table header cell(s)")
+        if skips := skipped_headings(article):
+            problems.append(f"{rel}: heading skips a level ({', '.join(skips)})")
     return problems
 
 

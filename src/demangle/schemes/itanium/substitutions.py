@@ -158,10 +158,9 @@ class SubstitutionTable:
     holds them opaquely; it is the parser that owns the scope, so it is the parser that
     turns one back into a handle.
 
-    On not deduplicating
-    --------------------
-    The specification says "No entity is added to the dictionary twice", which reads
-    like an instruction to deduplicate. For a *demangler* it is the opposite.
+    **On not deduplicating.** The specification says "No entity is added to the dictionary
+    twice", which reads like an instruction to deduplicate. For a *demangler* it is the
+    opposite.
 
     The encoder only spells a component out in full when it has not seen it before; a
     repeat is written as a back-reference. So a well-formed name never spells the same

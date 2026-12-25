@@ -288,6 +288,30 @@ def test_the_docs_build_catches_text_a_browser_would_swallow_as_a_tag(build):
     assert build.stray_tags(page) == ["encoding"]
 
 
+def test_the_docs_build_catches_empty_table_headers(build):
+    assert build.empty_table_headers("<tr><th>Metric</th><th><code>demangle</code></th></tr>") == 0
+    assert build.empty_table_headers("<tr><th></th><th> </th><th>&nbsp;</th><th><span></span></th></tr>") == 4
+
+
+def test_the_docs_build_catches_skipped_heading_levels(build):
+    assert build.skipped_headings("<h1>a</h1><h2>b</h2><h3>c</h3><h2>d</h2><h3>e</h3>") == []
+    assert build.skipped_headings("<h2>a</h2><h4>b</h4><h3>c</h3><h5>d</h5>") == ["<h2> -> <h4>", "<h3> -> <h5>"]
+
+
+def test_check_pages_only_looks_inside_the_article(tmp_path, build):
+    page = tmp_path / "page" / "index.html"
+    page.parent.mkdir()
+    page.write_text(
+        "<nav><h2>Nav</h2><h4>Skip</h4><table><tr><th></th></tr></table></nav>"
+        "<article><h1>Page</h1><h3>Skip</h3><table><tr><th></th></tr></table></article>",
+        encoding="utf-8",
+    )
+    assert build.check_pages(tmp_path) == [
+        "page/index.html: 1 empty table header cell(s)",
+        "page/index.html: heading skips a level (<h1> -> <h3>)",
+    ]
+
+
 def test_the_site_is_built_on_the_runtimes_python_so_it_ships_bytecode(build):
     workflows = ROOT / ".github" / "workflows"
     if not workflows.is_dir():

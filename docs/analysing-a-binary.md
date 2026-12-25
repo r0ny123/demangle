@@ -87,7 +87,7 @@ PATTERN = re.compile(r"basic_string<[^)]*const&")
 
 On the same library, for the same question:
 
-| | Tree | Regular expression |
+| Metric | Tree | Regular expression |
 |---|---|---|
 | Functions found | 278 | 384 |
 | False positives | — | 106 |

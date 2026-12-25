@@ -7,11 +7,9 @@ names first. The v0 scheme, specified in RFC 2603 and stabilised behind
 
 Derived from MIT-licensed code, with both grammars substantially reworked; see NOTICE.
 
-Structured output
------------------
-`parse()` returns a tree: a `symbol` holding a `path` of `name` components, with `impl`,
-`template`, `type` and `literal` nodes for what a path carries. See `nodes.py` for why
-the tree cannot spell a symbol differently from `demangle()`.
+**Structured output.** `parse()` returns a tree: a `symbol` holding a `path` of `name`
+components, with `impl`, `template`, `type` and `literal` nodes for what a path carries.
+See `nodes.py` for why the tree cannot spell a symbol differently from `demangle()`.
 """
 
 import re
