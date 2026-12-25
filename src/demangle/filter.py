@@ -141,7 +141,12 @@ def _read(word, language, style, limits):
         offset = _OFFSET.search(word) if "+" in word else None
         if offset is None:
             return None
-        return _read(word[: offset.start()], language, style, limits)
+        word = word[: offset.start()]
+        if word.isalnum() or not TOKEN_MUST_HOLD.search(word):
+            return None
+        spelled = _demangle(word, language=language, style=style, limits=limits)
+        if spelled == word:
+            return None
     if _says_only_what_the_word_says(word, spelled):
         return None
     return word, spelled
