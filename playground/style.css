@@ -374,9 +374,7 @@ button, input, select, textarea {
 }
 
 .playground-textarea:focus {
-  outline: none;
   border-color: var(--md-primary-fg-color);
-  box-shadow: 0 0 0 2px rgba(63, 81, 181, 0.2);
 }
 
 .playground-controls-grid {
@@ -790,7 +788,7 @@ button, input, select, textarea {
 
 .segmented-option input:focus-visible + span,
 .playground-root button:focus-visible, .playground-root summary:focus-visible,
-.playground-select:focus-visible {
+.playground-select:focus-visible, .playground-textarea:focus-visible {
   outline: 2px solid var(--md-primary-fg-color);
   outline-offset: 2px;
 }
