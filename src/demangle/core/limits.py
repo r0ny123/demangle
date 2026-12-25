@@ -6,8 +6,8 @@ can describe a type nested deeply enough to exhaust the C stack, or one whose sp
 is larger than memory. The defaults are set well above anything a real compiler emits.
 """
 
-import re
 from dataclasses import dataclass
+from typing import Any
 
 __all__ = ["DEFAULT_LIMITS", "RELAXED_LIMITS", "Limits", "has_control_character"]
 
@@ -69,7 +69,16 @@ will allow, and a caller who raises `sys.setrecursionlimit()` gets it.
 
 
 #: See `has_control_character`.
-_CONTROL_CHARACTER = re.compile(r"[\x00-\x1f\x7f-\x9f\u202a-\u202e\u2066-\u2069\udc80-\udc9f]")
+_CONTROL_CHARACTER: Any = None
+
+
+def _control_character_pattern():
+    global _CONTROL_CHARACTER
+    if _CONTROL_CHARACTER is None:
+        import re
+
+        _CONTROL_CHARACTER = re.compile(r"[\x00-\x1f\x7f-\x9f\u202a-\u202e\u2066-\u2069\udc80-\udc9f]")
+    return _CONTROL_CHARACTER
 
 
 def has_control_character(text):
@@ -90,4 +99,4 @@ def has_control_character(text):
     """
     if text.isascii():
         return not text.isprintable()
-    return _CONTROL_CHARACTER.search(text) is not None
+    return _control_character_pattern().search(text) is not None

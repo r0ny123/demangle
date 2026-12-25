@@ -28,46 +28,42 @@ byte -- and so a non-UTF-8 symbol does not end the run with a `UnicodeDecodeErro
 traceback, which is what the `strict` error handler does.
 """
 
-import argparse
-import base64
 import codecs
 import contextlib
-import dataclasses
-import difflib
 import errno
 import functools
 import io
 import itertools
-import json
 import os
-import signal
 import sys
-import textwrap
 
 from . import __version__
-from ._signature import Signature, _labelled, signature
-from .api import (
-    _read,
-    demangle,
-    demangle_strict,
-    demangle_type,
-    detect,
-    languages,
-    load_plugins,
-    parse,
-    parse_type,
-    style,
-    styles,
-)
-from .core.ast import Function
-from .core.cache import MISSING, BoundedCache
-from .core.errors import DemanglingError, LimitExceeded
-from .core.limits import DEFAULT_LIMITS, RELAXED_LIMITS, Limits
-from .core.style import get_style
-from .filter import _ASCII_TOKEN, _MARKER_AND_NAME, TOKEN, TOKEN_MUST_HOLD, _says_only_what_the_word_says
 
-_TOKEN = TOKEN
-_TOKEN_MUST_HOLD = TOKEN_MUST_HOLD
+_LAZY_ATTRS = {
+    "_TOKEN": ("filter", "TOKEN"),
+    "_TOKEN_MUST_HOLD": ("filter", "TOKEN_MUST_HOLD"),
+    "demangle": ("api", "demangle"),
+}
+
+
+def __getattr__(name):
+    target = _LAZY_ATTRS.get(name)
+    if target is None:
+        raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
+    module_name, attr = target
+    module = __import__(f"{__package__}.{module_name}", fromlist=(attr,))
+    value = getattr(module, attr)
+    globals()[name] = value
+    return value
+
+
+def _demangle_fn():
+    fn = globals().get("demangle")
+    if fn is None:
+        from .api import demangle as fn
+
+        globals()["demangle"] = fn
+    return fn
 
 
 _DESCRIPTION = """\
@@ -95,66 +91,76 @@ documentation: https://r0ny123.github.io/demangle/
 issues: https://github.com/r0ny123/demangle/issues"""
 
 
-class _Formatter(argparse.HelpFormatter):
-    """Wraps a paragraph of prose to the terminal, and leaves the rest as it is written.
+@functools.cache
+def _parser_classes():
+    """Define the argparse subclasses lazily so `import demangle.cli` avoids `argparse` and `textwrap`."""
+    import argparse
 
-    The rest is what is written as several lines: the examples, the exit statuses.
+    class _Formatter(argparse.HelpFormatter):
+        """Wraps a paragraph of prose to the terminal, and leaves the rest as it is written.
 
-    Never at a hyphen: `--no-leading-underscores` is one flag, and split across two lines
-    it is two words that are neither.
-    """
+        The rest is what is written as several lines: the examples, the exit statuses.
 
-    def __init__(self, prog):
-        super().__init__(prog, max_help_position=32)
+        Never at a hyphen: `--no-leading-underscores` is one flag, and split across two lines
+        it is two words that are neither.
+        """
 
-    def _fill_text(self, text, width, indent):
-        return "\n\n".join(
-            "\n".join(indent + line for line in paragraph.splitlines())
-            if "\n" in paragraph
-            else textwrap.fill(
-                " ".join(paragraph.split()),
-                width,
-                initial_indent=indent,
-                subsequent_indent=indent,
-                break_on_hyphens=False,
+        def __init__(self, prog):
+            super().__init__(prog, max_help_position=32)
+
+        def _fill_text(self, text, width, indent):
+            import textwrap
+
+            return "\n\n".join(
+                "\n".join(indent + line for line in paragraph.splitlines())
+                if "\n" in paragraph
+                else textwrap.fill(
+                    " ".join(paragraph.split()),
+                    width,
+                    initial_indent=indent,
+                    subsequent_indent=indent,
+                    break_on_hyphens=False,
+                )
+                for paragraph in text.split("\n\n")
             )
-            for paragraph in text.split("\n\n")
-        )
 
-    def _split_lines(self, text, width):
-        return textwrap.wrap(" ".join(text.split()), width, break_on_hyphens=False)
+        def _split_lines(self, text, width):
+            import textwrap
 
+            return textwrap.wrap(" ".join(text.split()), width, break_on_hyphens=False)
 
-class _Parser(argparse.ArgumentParser):
-    """`-h` is the short help, the options most runs use; `--help` is all of it."""
+    class _Parser(argparse.ArgumentParser):
+        """`-h` is the short help, the options most runs use; `--help` is all of it."""
 
-    def __init__(self, **kwargs):
-        super().__init__(**kwargs)
-        self.common = []
+        def __init__(self, **kwargs):
+            super().__init__(**kwargs)
+            self.common = []
 
-    def format_short_help(self):
-        formatter = self._get_formatter()
-        formatter.add_usage(self.usage, self._actions, self._mutually_exclusive_groups)
-        formatter.add_text(self.description)
-        formatter.start_section("common options")
-        formatter.add_arguments(self.common)
-        formatter.end_section()
-        formatter.add_text("demangle --help lists every option, and the exit statuses.")
-        return formatter.format_help()
+        def format_short_help(self):
+            formatter = self._get_formatter()
+            formatter.add_usage(self.usage, self._actions, self._mutually_exclusive_groups)
+            formatter.add_text(self.description)
+            formatter.start_section("common options")
+            formatter.add_arguments(self.common)
+            formatter.end_section()
+            formatter.add_text("demangle --help lists every option, and the exit statuses.")
+            return formatter.format_help()
 
+    class _ShortHelp(argparse.Action):
+        def __init__(self, option_strings, dest, help=None):
+            super().__init__(option_strings, dest=argparse.SUPPRESS, default=argparse.SUPPRESS, nargs=0, help=help)
 
-class _ShortHelp(argparse.Action):
-    def __init__(self, option_strings, dest, help=None):
-        super().__init__(option_strings, dest=argparse.SUPPRESS, default=argparse.SUPPRESS, nargs=0, help=help)
+        def __call__(self, parser, namespace, values, option_string=None):
+            assert isinstance(parser, _Parser)
+            print(parser.format_short_help(), end="")
+            parser.exit()
 
-    def __call__(self, parser, namespace, values, option_string=None):
-        assert isinstance(parser, _Parser)
-        print(parser.format_short_help(), end="")
-        parser.exit()
+    return _Formatter, _Parser, _ShortHelp
 
 
 def build_parser():
     """The command's argument parser."""
+    _Formatter, _Parser, _ShortHelp = _parser_classes()
     parser = _Parser(
         prog="demangle",
         usage="%(prog)s [options] [NAME ...]",
@@ -345,6 +351,8 @@ def _style_from(arguments):
         changes["rust"] = {"keep_hash": True}
     if not changes:
         return arguments.style
+    from .api import style
+
     return style(arguments.style, **changes)
 
 
@@ -354,6 +362,8 @@ def _limits_from(arguments):
     `--relaxed` moves the floor; the three explicit flags override whatever is under
     them, so `--relaxed --max-output 4096` means what it reads as.
     """
+    from .core.limits import DEFAULT_LIMITS, RELAXED_LIMITS, Limits
+
     base = RELAXED_LIMITS if arguments.relaxed else DEFAULT_LIMITS
     if arguments.max_input is arguments.max_output is arguments.max_depth is None:
         return base
@@ -427,6 +437,8 @@ def _interrupted():
     Windows has none, and there 130 is the answer.
     """
     if sys.platform != "win32":
+        import signal
+
         with contextlib.suppress(OSError, ValueError, AttributeError):
             sys.stdout.flush()
         try:
@@ -441,6 +453,8 @@ def _interrupted():
 def _main(argv):
     parser = build_parser()
     arguments = _parse(parser, argv)
+    from .api import languages, load_plugins, styles
+
     # The command line accepts installed plugins, as it always has; a library caller opts in.
     load_plugins()
 
@@ -564,6 +578,10 @@ def _language_from(parser, text):
         try:
             names[index] = canonical(name)
         except KeyError:
+            import difflib
+
+            from .api import languages
+
             close = difflib.get_close_matches(name.lower(), sorted({*languages(), *aliases()}), n=1)
             guess = f"did you mean {close[0]!r}? " if close else ""
             parser.error(f"unknown language {name!r}; {guess}demangle --list-languages lists them")
@@ -617,12 +635,21 @@ def _expand_read(name, arguments, limits):
             return _scheme_of(name, arguments, limits)
         if isinstance(arguments.language, str):
             return arguments.language
+        from .api import detect
+
         return detect(name, language=arguments.language) or "-"
     if arguments.types:
+        from .api import demangle_type, parse_type
+        from .core.errors import DemanglingError
+
         try:
             if arguments.json or arguments.tree:
                 node = parse_type(name, language=arguments.language, style=arguments.style, limits=limits)
-                return json.dumps(node.to_dict()) if arguments.json else "\n".join(_dump(node))
+                if arguments.json:
+                    import json
+
+                    return json.dumps(node.to_dict())
+                return "\n".join(_dump(node))
             return demangle_type(name, language=arguments.language, style=arguments.style, limits=limits)
         except DemanglingError:
             # The bargain `demangle()` makes, which `demangle_type()` leaves to its caller.
@@ -630,14 +657,22 @@ def _expand_read(name, arguments, limits):
                 raise
             return name
     if arguments.json:
+        import json
+
+        from .api import parse
+
         return json.dumps(parse(name, language=arguments.language, style=arguments.style, limits=limits).to_dict())
     if arguments.tree:
+        from .api import parse
+
         return "\n".join(_dump(parse(name, language=arguments.language, style=arguments.style, limits=limits)))
     if _selects_a_part(arguments):
         return _part_of(name, arguments, limits)
     if arguments.strict:
+        from .api import demangle_strict
+
         return demangle_strict(name, language=arguments.language, style=arguments.style, limits=limits)
-    return demangle(name, language=arguments.language, style=arguments.style, limits=limits)
+    return _demangle_fn()(name, language=arguments.language, style=arguments.style, limits=limits)
 
 
 def _scheme_of(name, arguments, limits):
@@ -647,15 +682,21 @@ def _scheme_of(name, arguments, limits):
     limits rather than the defaults, so that `--relaxed --detect --strict` names the
     scheme `--relaxed` reads a deep name with.
     """
+    from .api import _read
+    from .core.style import get_style
+
     resolved = get_style(arguments.style)
     return _read(name, resolved.spelling_builder, arguments.language, resolved, limits)[0].name
 
 
-#: What `--signature` adds to a record, in `Signature`'s order: every field but the two a
-#: record carries already.
-_SIGNATURE_FIELDS = tuple(
-    field.name for field in dataclasses.fields(Signature) if field.name not in ("language", "demangled")
-)
+@functools.cache
+def _signature_fields():
+    """What `--signature` adds to a record, in `Signature`'s order: every field but the two a record carries already."""
+    import dataclasses
+
+    from ._signature import Signature
+
+    return tuple(field.name for field in dataclasses.fields(Signature) if field.name not in ("language", "demangled"))
 
 
 def _record(name, arguments, limits):
@@ -672,6 +713,8 @@ def _record(name, arguments, limits):
     escape and most readers then replace with U+FFFD, so it alone cannot give the name
     back.
     """
+    from .core.errors import DemanglingError
+
     stripped = arguments.strip_underscore and name.startswith("_")
     read = name[1:] if stripped else name
     parts = None
@@ -679,10 +722,15 @@ def _record(name, arguments, limits):
     # parts -- and a second only under --no-return-type and --ret-postfix.
     try:
         if arguments.signature or _selects_a_part(arguments):
+            from ._signature import signature
+
             parts = signature(read, language=arguments.language, style=arguments.style, limits=limits)
             scheme = parts.language
             demangled = _part_from(read, parts, arguments, limits) if _selects_a_part(arguments) else parts.demangled
         else:
+            from .api import _read
+            from .core.style import get_style
+
             resolved = get_style(arguments.style)
             builder = resolved.spelling_builder
             plugin, handle = _read(read, builder, arguments.language, resolved, limits)
@@ -697,17 +745,22 @@ def _record(name, arguments, limits):
     record = {"mangled": name}
     raw = _undecodable(name)
     if raw is not None:
+        import base64
+
         record["mangled_bytes"] = base64.b64encode(raw).decode("ascii")
     record["demangled"] = demangled
     raw = _undecodable(demangled) if demangled != name else None
     if raw is not None:
+        import base64
+
         record["demangled_bytes"] = base64.b64encode(raw).decode("ascii")
     record["language"] = scheme
     if arguments.signature:
+        signature_fields = _signature_fields()
         if parts is not None:
-            record.update((field, getattr(parts, field)) for field in _SIGNATURE_FIELDS)
+            record.update((field, getattr(parts, field)) for field in signature_fields)
         else:
-            record.update(dict.fromkeys(_SIGNATURE_FIELDS))
+            record.update(dict.fromkeys(signature_fields))
     return record
 
 
@@ -734,6 +787,9 @@ def _part_of(name, arguments, limits):
     unchanged -- the same bargain `demangle` makes, because a filter over a symbol table
     meets far more names that are not mangled than names that are.
     """
+    from ._signature import signature
+    from .core.errors import DemanglingError
+
     try:
         parts = signature(name, language=arguments.language, style=arguments.style, limits=limits)
     except DemanglingError:
@@ -748,6 +804,8 @@ def _part_from(name, parts, arguments, limits):
     if arguments.base_name:
         return parts.base_name
     if arguments.no_params:
+        from ._signature import _labelled
+
         # What `c++filt -p` prints: the scoped name without signature or qualifiers.
         return f"{_labelled(parts)}{parts.decoration}"
     without = _without_return_type(name, arguments, limits, parts)
@@ -769,6 +827,9 @@ def _without_return_type(name, arguments, limits, parts):
     the return type was. `libiberty`'s own `DMGL_RET_DROP` agrees.
     """
     if parts.return_type:
+        from .api import parse
+        from .core.ast import Function
+
         try:
             tree = parse(name, language=arguments.language, style=arguments.style, limits=limits)
         except Exception:  # the cut below is the answer when there is no tree
@@ -828,9 +889,16 @@ def _answerer(arguments, limits):
             or arguments.tree
             or _selects_a_part(arguments)
         ):
-            read = demangle_strict if arguments.strict else demangle
+            if arguments.strict:
+                from .api import demangle_strict as read
+            else:
+                read = _demangle_fn()
             return functools.partial(read, language=arguments.language, style=arguments.style, limits=limits)
         return functools.partial(_expand, arguments=arguments, limits=limits)
+
+    import json
+
+    from .core.cache import MISSING, BoundedCache
 
     cache = BoundedCache(
         max_size=_REMEMBERED,
@@ -925,6 +993,8 @@ def _complaint(name, exc):
     The name is the input's and the line is for a terminal, so its control characters
     are written as escapes, as the error after it already writes them.
     """
+    from .core.errors import LimitExceeded
+
     name = name.translate(_VISIBLE)
     if isinstance(exc, LimitExceeded):
         flag = _BOUND_FLAGS.get(exc.limit_name)
@@ -979,6 +1049,14 @@ def _run_stream(batches, arguments, answer):
     Line by line rather than all at once, so `demangle` in a pipe stays a pipe: someone
     watching `nm ... | demangle` should not have to wait for the input to end.
     """
+    from .filter import _ASCII_TOKEN, _MARKER_AND_NAME, TOKEN, TOKEN_MUST_HOLD, _says_only_what_the_word_says
+
+    json_loads = None
+    if arguments.json_lines:
+        import json
+
+        json_loads = json.loads
+
     status = 0
     out = sys.stdout
     substitute = not (arguments.only_demangled or arguments.json_lines or arguments.detect)
@@ -986,7 +1064,7 @@ def _run_stream(batches, arguments, answer):
     def replace(match):
         nonlocal status
         word = match.group()
-        if word.isalnum() or not _TOKEN_MUST_HOLD.search(word):
+        if word.isalnum() or not TOKEN_MUST_HOLD.search(word):
             return word
         try:
             expanded = answer(word)
@@ -1002,11 +1080,11 @@ def _run_stream(batches, arguments, answer):
 
     for batch in batches:
         for line in batch:
-            if not _TOKEN_MUST_HOLD.search(line):
+            if not TOKEN_MUST_HOLD.search(line):
                 if not (arguments.only_demangled or arguments.json_lines):
                     out.write(line)
                 continue
-            token = _ASCII_TOKEN if line.isascii() else _TOKEN
+            token = _ASCII_TOKEN if line.isascii() else TOKEN
             if substitute:
                 out.write(token.sub(replace, line))
                 continue
@@ -1014,7 +1092,7 @@ def _run_stream(batches, arguments, answer):
             end = 0
             for match in token.finditer(line):
                 word = match.group()
-                if word.isalnum() or not _TOKEN_MUST_HOLD.search(word):
+                if word.isalnum() or not TOKEN_MUST_HOLD.search(word):
                     continue
                 try:
                     expanded = answer(word)
@@ -1025,12 +1103,13 @@ def _run_stream(batches, arguments, answer):
                     status = 1
                     continue
                 if arguments.json_lines:
+                    assert json_loads is not None
                     # A record for each word the filter would rewrite, and none for the text.
                     language, text = expanded
                     if (
                         word[0] in "@."
                         and _MARKER_AND_NAME.fullmatch(word)
-                        and _says_only_what_the_word_says(word, json.loads(text)["demangled"])
+                        and _says_only_what_the_word_says(word, json_loads(text)["demangled"])
                     ):
                         continue
                     if language is not None:

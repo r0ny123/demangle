@@ -21,12 +21,12 @@ Serving both from one function -- with a sentinel, or a flag -- makes the common
 carry the uncommon one's error handling, so they are two functions.
 """
 
+import sys
 from collections.abc import Iterable, Iterator, Sequence
-from typing import Any, NoReturn, TypeGuard
+from typing import TYPE_CHECKING, Any, NoReturn, TypeGuard
 
 from .core import registry as _registry
 from .core import style as _style_module
-from .core.ast import Node, builder_for
 from .core.cache import MISSING, BoundedCache, CacheStats, clear_memos
 from .core.decorations import VERSION_SEPARATOR, split_decorations
 from .core.errors import (
@@ -40,6 +40,9 @@ from .core.errors import (
 from .core.limits import DEFAULT_LIMITS, Limits, has_control_character
 from .core.registry import candidates, canonical, get, load_plugins, names
 from .core.style import DEFAULT_STYLE, Style, available_styles, get_style
+
+if TYPE_CHECKING:
+    from .core.ast import Node
 
 __all__ = [
     "cache_clear",
@@ -212,7 +215,13 @@ def _printable(mangled, builder, handle, plugin):
     or punycode has been decoded. Asked of the spelling, not the name: Objective-C block
     descriptors hold `\x01`, and none of it is spelled.
     """
-    if isinstance(handle, Node) and plugin.spells_what_it_reads and not has_control_character(mangled):
+    ast_module = sys.modules.get("demangle.core.ast")
+    if (
+        ast_module is not None
+        and isinstance(handle, ast_module.Node)
+        and plugin.spells_what_it_reads
+        and not has_control_character(mangled)
+    ):
         # Spelling a whole tree to look costs `parse()` a quarter of its time.
         return handle
     try:
@@ -459,7 +468,7 @@ def parse(
     language: str | Sequence[str] | None = None,
     style: str | Style | None = DEFAULT_STYLE,
     limits: Limits = DEFAULT_LIMITS,
-) -> Node:
+) -> "Node":
     """Parse `mangled` into a tree.
 
     Use this when the *parts* matter -- the namespace, the template arguments, the
@@ -469,6 +478,8 @@ def parse(
     Raises the same errors as `demangle_strict`. Which kinds of node a tree can hold
     differs from scheme to scheme; see `node_kinds()`.
     """
+    from .core.ast import builder_for
+
     resolved = get_style(style)
     return _read(mangled, builder_for(resolved), language, resolved, limits)[1]
 
@@ -524,12 +535,14 @@ def parse_type(
     language: str,
     style: str | Style | None = DEFAULT_STYLE,
     limits: Limits = DEFAULT_LIMITS,
-) -> Node:
+) -> "Node":
     """Parse a bare *type* encoding into a tree.
 
     `demangle_type()` is to `demangle_strict()` as this is to `parse()`: same input,
     same required `language`, same errors -- a `core.ast.Node` instead of a string.
     """
+    from .core.ast import builder_for
+
     resolved = get_style(style)
     return _parse_type_handle(mangled, builder_for(resolved), language, resolved, limits)
 
@@ -848,7 +861,7 @@ def parseb(
     language: str | Sequence[str] | None = None,
     style: str | Style | None = DEFAULT_STYLE,
     limits: Limits = DEFAULT_LIMITS,
-) -> Node:
+) -> "Node":
     """`parse()` over bytes. The tree it returns spells `str`, as every tree does."""
     return parse(_decode(mangled), language=language, style=style, limits=limits)
 
@@ -878,7 +891,7 @@ def parseb_type(
     language: str,
     style: str | Style | None = DEFAULT_STYLE,
     limits: Limits = DEFAULT_LIMITS,
-) -> Node:
+) -> "Node":
     """`parse_type()` over bytes. The tree it returns spells `str`, as every tree does."""
     return parse_type(_decode(mangled), language=language, style=style, limits=limits)
 

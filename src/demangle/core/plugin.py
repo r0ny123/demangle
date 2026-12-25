@@ -9,11 +9,11 @@ understanding the rest of the codebase, which is the point: the project should b
 approachable to a contributor who knows one ABI well and nothing else about it.
 """
 
+import sys
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field
 from typing import Any
 
-from .ast import Node
 from .errors import LimitExceeded, NotMangledError
 from .limits import Limits
 
@@ -144,7 +144,10 @@ def wants_structure(builder: Any) -> bool:
     cls = type(builder)
     answer = _STRUCTURED.get(cls)
     if answer is None:
-        answer = _STRUCTURED[cls] = isinstance(builder.raw(""), Node)
+        ast_module = sys.modules.get("demangle.core.ast")
+        if ast_module is None:
+            return False
+        answer = _STRUCTURED[cls] = isinstance(builder.raw(""), ast_module.Node)
     return answer
 
 

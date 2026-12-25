@@ -13,7 +13,6 @@ and a tree can never disagree with the fast path. It also means a new output for
 JSON, HTML, a token stream -- is a builder, not a second traversal to keep in sync.
 """
 
-import inspect
 import sys
 from collections.abc import Iterable, Iterator
 from typing import Any, ClassVar, TypeVar, overload
@@ -510,6 +509,8 @@ def _match_args(cls):
     so a class with one gets no positional matching at all rather than a misleading
     tuple; `Literal`'s `type_` is the one such parameter here, and loses its underscore.
     """
+    import inspect
+
     try:
         parameters = list(inspect.signature(cls.__init__).parameters)[1:]
     except (TypeError, ValueError):  # pragma: no cover - a builtin or C-level __init__
