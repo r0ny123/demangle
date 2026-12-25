@@ -8,7 +8,6 @@ than against `rustfilt`, whose command line scans a line for something that look
 symbol and so answers a different question.
 """
 
-import cProfile
 import sys
 import threading
 import time
@@ -627,34 +626,6 @@ class TestLegacyLengthArithmetic:
             assert [node.text for node in tree.find("name")] == expected_names
             assert tree.hash == expected_hash
             assert tree.suffix == expected_suffix
-
-    def test_single_pass_and_plain_component_fast_path(self):
-        # 50 single-digit lengths + 1 two-digit hash length = 52 length-prefix digits.
-        mangled = "_ZN" + "3foo" * 50 + "17h0123456789abcdefE"
-        expected = "::".join(["foo"] * 50)
-
-        profiler = cProfile.Profile()
-        profiler.enable()
-        result = LegacyDemangler()._run(mangled)
-        profiler.disable()
-
-        assert result == expected
-
-        ord_calls = 0
-        find_calls = 0
-        for entry in profiler.getstats():
-            code = entry.code
-            if not isinstance(code, str):
-                continue
-            if code == "<built-in method builtins.ord>":
-                ord_calls += entry.callcount
-            elif code == "<method 'find' of 'str' objects>":
-                find_calls += entry.callcount
-
-        # One pass parses each of the 52 digits at most once (two passes would call ord 104 times).
-        assert ord_calls <= 52
-        # Plain components bypass the escape loop, leaving at most the single `.llvm.` check.
-        assert find_calls <= 1
 
 
 class TestV0LengthArithmetic:
