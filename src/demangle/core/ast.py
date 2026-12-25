@@ -131,7 +131,7 @@ class Node:
         per level. A real symbol from the Rust toolchain costs seconds and hundreds
         of megabytes that way, and there is no bound on how much worse it can get.
         """
-        return rendered(lambda: _emit(self, _shared_nodes(self), {}))
+        return rendered(lambda: _to_dict(self))
 
     def build(self, builder: Builder) -> Any:
         """Re-emit this subtree into `builder`, returning its handle."""
@@ -432,72 +432,88 @@ def _hash_node_iterative(root):
     return hashes[id(root)]
 
 
-def _nodes_in(value):
-    """Every node a field's value holds, directly or inside a sequence."""
-    if isinstance(value, Node):
-        return (value,)
-    if not isinstance(value, (list, tuple)):
-        return ()
-    nodes = []
-    for item in value:
-        if isinstance(item, Node):
-            nodes.append(item)
-        elif isinstance(item, (list, tuple)):
-            nodes.extend(_nodes_in(item))
-    return nodes
+_SCALAR_TYPES = frozenset((str, type(None), bool, int))
 
 
-def _shared_nodes(root):
-    """The nodes `to_dict` will reach more than once, by identity.
-
-    Visits each distinct node's fields once, so this is linear in the graph however
-    badly the expansion of it would blow up.
-    """
-    visited = set()
-    shared = set()
-    stack = [root]
-    while stack:
-        node = stack.pop()
-        key = id(node)
-        if key in visited:
-            shared.add(key)
-            continue
-        visited.add(key)
-        for field in node._fields():
-            value = getattr(node, field, None)
-            if isinstance(value, Node):
-                stack.append(value)
-            elif isinstance(value, (list, tuple)):
-                for item in value:
-                    if isinstance(item, Node):
-                        stack.append(item)
-                    elif isinstance(item, (list, tuple)):
-                        stack.extend(_nodes_in(item))
-    return shared
+def _serialize_sequence(
+    seq,
+    emitted,
+    refs,
+    _scalar_types=_SCALAR_TYPES,
+    _node_type=Node,
+    _seq_types=(list, tuple),
+):
+    """Convert a sequence field value to plain data."""
+    result = []
+    append = result.append
+    for item in seq:
+        if type(item) in _scalar_types:
+            append(item)
+        elif isinstance(item, _node_type):
+            append(_serialize_node(item, emitted, refs))
+        elif isinstance(item, _seq_types):
+            append(_serialize_sequence(item, emitted, refs))
+        else:
+            append(item)
+    return result
 
 
-def _emit(node, shared, ids):
-    """One node as plain data, writing a repeat as a reference to its first appearance."""
+def _serialize_node(
+    node,
+    emitted,
+    refs,
+    _scalar_types=_SCALAR_TYPES,
+    _node_type=Node,
+    _seq_types=(list, tuple),
+):
+    """Serialize one node in a single DFS pass, deferring shared-node IDs."""
     key = id(node)
-    if key in ids:
-        return {"$ref": ids[key]}
-    out = {"kind": node.kind}
-    if key in shared:
-        # Registered first, so a node that reaches itself writes a reference.
-        ids[key] = len(ids)
-        out["id"] = ids[key]
-    for field in node._fields():
-        out[field] = _plain(getattr(node, field, None), shared, ids)
+    if key in emitted:
+        placeholder: dict[str, Any] = {"$ref": None}
+        bucket = refs.get(key)
+        if bucket is None:
+            refs[key] = [placeholder]
+        else:
+            bucket.append(placeholder)
+        return placeholder
+    out: dict[str, Any] = {"kind": node.kind}
+    # Record before descending so a self-referential node terminates with a reference.
+    emitted[key] = out
+    cls = type(node)
+    owner, fields = cls._node_fields
+    if owner is not cls:
+        fields = _node_type._fields(cls)
+    for field in fields:
+        value = getattr(node, field, None)
+        if type(value) in _scalar_types:
+            out[field] = value
+        elif isinstance(value, _node_type):
+            out[field] = _serialize_node(value, emitted, refs)
+        elif isinstance(value, _seq_types):
+            out[field] = _serialize_sequence(value, emitted, refs)
+        else:
+            out[field] = value
     return out
 
 
-def _plain(value, shared, ids):
-    """A field value as plain data, converting nodes and sequences of them."""
-    if isinstance(value, Node):
-        return _emit(value, shared, ids)
-    if isinstance(value, (list, tuple)):
-        return [_plain(item, shared, ids) for item in value]
-    return value
+def _to_dict(root):
+    """Serialize a node graph in one DFS pass, patching shared nodes only when needed."""
+    emitted: dict[int, dict[str, Any]] = {}
+    refs: dict[int, list[dict[str, Any]]] = {}
+    result = _serialize_node(root, emitted, refs)
+    if refs:
+        next_id = 0
+        for key, out in emitted.items():
+            if key in refs:
+                for ref in refs[key]:
+                    ref["$ref"] = next_id
+                items = list(out.items())
+                out.clear()
+                out["kind"] = items[0][1]
+                out["id"] = next_id
+                out.update(items[1:])
+                next_id += 1
+    return result
 
 
 def _match_args(cls):

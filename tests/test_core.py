@@ -1190,6 +1190,73 @@ class TestClassFieldCacheOwnership:
         assert reference() is None
 
 
+class TestToDictSerialization:
+    def test_shared_node_ids_follow_first_visit_dfs_order_even_when_second_repeats_first(self):
+        from demangle.core.ast import Name, Node, Qualified
+
+        first = Name("first")
+        second = Name("second")
+        data = Qualified([first, second, second, first]).to_dict()
+        assert data == {
+            "kind": "qualified",
+            "parts": [
+                {"kind": "name", "id": 0, "text": "first"},
+                {"kind": "name", "id": 1, "text": "second"},
+                {"$ref": 1},
+                {"$ref": 0},
+            ],
+        }
+        assert list(data["parts"][0].keys()) == ["kind", "id", "text"]
+        assert list(data["parts"][1].keys()) == ["kind", "id", "text"]
+
+        class SelfRef(Node):
+            __slots__ = ("child", "label")
+            kind = "self_ref"
+
+            def __init__(self, label, child=None):
+                self.label = label
+                self.child = child
+
+        cycle = SelfRef("root")
+        cycle.child = cycle
+        cycle_data = cycle.to_dict()
+        assert cycle_data == {"kind": "self_ref", "id": 0, "child": {"$ref": 0}, "label": "root"}
+        assert list(cycle_data.keys()) == ["kind", "id", "child", "label"]
+
+    def test_to_dict_traverses_a_non_shared_tree_in_a_single_pass(self):
+        from demangle.core.ast import Node
+
+        reads = 0
+
+        class Tracked(Node):
+            __slots__ = ("child", "label")
+            kind = "tracked"
+
+            def __init__(self, label, child=None):
+                self.label = label
+                self.child = child
+
+            def __getattribute__(self, name):
+                nonlocal reads
+                if name in ("child", "label"):
+                    reads += 1
+                return super().__getattribute__(name)
+
+        tree = Tracked("root", Tracked("mid", Tracked("leaf")))
+        data = tree.to_dict()
+        assert data == {
+            "kind": "tracked",
+            "child": {
+                "kind": "tracked",
+                "child": {"kind": "tracked", "child": None, "label": "leaf"},
+                "label": "mid",
+            },
+            "label": "root",
+        }
+        # Three nodes with two fields each: a single DFS pass reads each field once.
+        assert reads == 6
+
+
 @pytest.mark.parametrize(
     ("scheme", "reader", "mangled"),
     [
