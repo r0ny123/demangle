@@ -315,3 +315,27 @@ class TestBounds:
     def test_the_empty_name_is_refused(self):
         with pytest.raises(DemanglingError):
             demangle.demangle_strict("", language="codewarrior")
+
+    @pytest.mark.parametrize(
+        ("mangled", "expected"),
+        [
+            ("a__FPCc", "a(const char*)"),
+            ("a__FCPc", "a(char* const)"),
+            ("a__FVPc", "a(char* volatile)"),
+            ("a__FVRc", "a(char& volatile)"),
+            ("a__FCVPURc", "a(char& unsigned* const volatile)"),
+            ("a__FPPCc", "a(const char**)"),
+            ("a__FUi", "a(unsigned int)"),
+            ("a__FSc", "a(signed char)"),
+        ],
+    )
+    def test_qualifier_whitespace_and_ordering_are_preserved(self, mangled, expected):
+        assert demangle.demangle_strict(mangled, language="codewarrior") == expected
+
+    def test_a_qualifier_run_past_max_output_is_refused(self):
+        large = "a__F" + "VP" * 32000 + "i"
+        with pytest.raises(demangle.LimitExceeded, match="output length"):
+            demangle.demangle_strict(large, language="codewarrior")
+        assert demangle.demangle(large, language="codewarrior") == large
+        with pytest.raises(DemangleFailure):
+            demangle_codewarrior("a__FVPc", max_output=5)

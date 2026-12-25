@@ -602,6 +602,48 @@ class TestBoundsAreEnforcedWhileWorking:
             tracemalloc.stop()
         assert peak < 64 << 20, f"peaked at {peak >> 20} MB"
 
+    def test_a_long_codewarrior_qualifier_run_is_bounded_and_linear(self):
+        """Each `P`/`R` qualifier was prepended by copying `post` without checking `max_output`."""
+        small = "a__F" + "VP" * 4000 + "i"
+        large = "a__F" + "VP" * 32000 + "i"
+
+        started = time.perf_counter()
+        with pytest.raises(demangle.LimitExceeded, match="output length"):
+            demangle.demangle_strict(large, language="codewarrior")
+        assert time.perf_counter() - started < 2.0
+
+        with pytest.raises(demangle.LimitExceeded, match="output length"):
+            demangle.parse(large, language="codewarrior")
+        assert demangle.demangle(large, language="codewarrior") == large
+
+        started = time.perf_counter()
+        spelled_small = demangle.demangle_strict(small, language="codewarrior", limits=demangle.RELAXED_LIMITS)
+        t_small = time.perf_counter() - started
+        started = time.perf_counter()
+        spelled_large = demangle.demangle_strict(large, language="codewarrior", limits=demangle.RELAXED_LIMITS)
+        t_large = time.perf_counter() - started
+        assert spelled_small == "a(int" + "* volatile" * 4000 + ")"
+        assert spelled_large == "a(int" + "* volatile" * 32000 + ")"
+        assert t_large < 2.0
+        assert t_large / max(t_small, 1e-6) < 20.0
+
+    def test_a_long_codewarrior_cvus_qualifier_run_is_bounded(self):
+        """Repeated `C`/`V`/`U`/`S` qualifiers without `P`/`R` also respect `max_output`."""
+        mangled = "a__F" + "V" * 32000 + "i"
+        started = time.perf_counter()
+        with pytest.raises(demangle.LimitExceeded, match="output length"):
+            demangle.demangle_strict(mangled, language="codewarrior")
+        assert time.perf_counter() - started < 2.0
+        assert demangle.demangle(mangled, language="codewarrior") == mangled
+
+    def test_a_codewarrior_name_detection_read_is_held_to_a_tighter_max_output(self):
+        """`detect` reads under the defaults and hands its reading on; a caller with a lower
+        `max_output` gets the name read again under it."""
+        mangled = "destroy<PUi>__4rstlFPUiPUi"
+        assert demangle.detect(mangled) == "codewarrior"
+        with pytest.raises(demangle.LimitExceeded, match="output length limit of 4"):
+            demangle.demangle_strict(mangled, language="codewarrior", limits=Limits(max_output=4))
+
 
 class TestNothingEverAnswersWithNothing:
     """`demangle()` returns the spelling or the name. The empty string is neither.

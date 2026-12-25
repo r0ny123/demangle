@@ -112,15 +112,26 @@ class _TooDeep(DemangleFailure):
     """A name nested past the caller's `max_depth`. The reference has no bound."""
 
 
+class _TooLong(DemangleFailure):
+    """A spelling grew past the caller's `max_output`. The reference has no bound."""
+
+
 class _Options:
-    """The reference's `DemangleOptions`, plus the depth counter the port needs."""
+    """The reference's `DemangleOptions`, plus the depth and output bounds the port needs."""
 
-    __slots__ = ("depth", "max_depth", "mw_extensions", "omit_empty_parameters")
+    __slots__ = ("depth", "max_depth", "max_output", "mw_extensions", "omit_empty_parameters")
 
-    def __init__(self, omit_empty_parameters=True, mw_extensions=False, max_depth=DEFAULT_LIMITS.max_depth):
+    def __init__(
+        self,
+        omit_empty_parameters=True,
+        mw_extensions=False,
+        max_depth=DEFAULT_LIMITS.max_depth,
+        max_output=DEFAULT_LIMITS.max_output,
+    ):
         self.omit_empty_parameters = omit_empty_parameters
         self.mw_extensions = mw_extensions
         self.max_depth = max_depth
+        self.max_output = max_output
         self.depth = 0
 
 
@@ -147,42 +158,61 @@ def _fail(message="not a CodeWarrior symbol"):
     raise DemangleFailure(message)
 
 
-def parse_qualifiers(text):
+def parse_qualifiers(text, options):
     """The `PRCVUS` run in front of a type: `(pre, post, rest)`.
 
     `pre` is what goes before the type and `post` after it, which is how `PCc` becomes
     `const char*` and `CPc` becomes `char* const`: a `P` seen while `pre` is non-empty
     moves what `pre` holds behind the star.
     """
-    pre = ""
-    post = ""
+    pre_parts = []
+    pre_len = 0
+    post_parts = []
+    post_len = 0
+    max_output = options.max_output
     at = 0
     while at < len(text):
         character = text[at]
         if character == "P":
-            if not pre:
-                post = "*" + post
+            if not pre_parts:
+                post_parts.append("*")
+                post_len += 1
             else:
-                post = f"* {pre.rstrip()}" + post
-                pre = ""
+                part = f"* {''.join(pre_parts).rstrip()}"
+                post_parts.append(part)
+                post_len += len(part)
+                pre_parts.clear()
+                pre_len = 0
         elif character == "R":
-            if not pre:
-                post = "&" + post
+            if not pre_parts:
+                post_parts.append("&")
+                post_len += 1
             else:
-                post = f"& {pre.rstrip()}" + post
-                pre = ""
+                part = f"& {''.join(pre_parts).rstrip()}"
+                post_parts.append(part)
+                post_len += len(part)
+                pre_parts.clear()
+                pre_len = 0
         elif character == "C":
-            pre += "const "
+            pre_parts.append("const ")
+            pre_len += 6
         elif character == "V":
-            pre += "volatile "
+            pre_parts.append("volatile ")
+            pre_len += 9
         elif character == "U":
-            pre += "unsigned "
+            pre_parts.append("unsigned ")
+            pre_len += 9
         elif character == "S":
-            pre += "signed "
+            pre_parts.append("signed ")
+            pre_len += 7
         else:
             break
+        if pre_len + post_len > max_output:
+            raise _TooLong("output too long")
         at += 1
-    return pre, post.rstrip(), text[at:]
+    pre = "".join(pre_parts) if pre_parts else ""
+    post = "".join(reversed(post_parts)).rstrip() if post_parts else ""
+    return pre, post, text[at:]
 
 
 def parse_digits(text):
@@ -264,7 +294,7 @@ def _demangle_arg(text, options):
         value, rest = parse_digits(text[1:])
         return f"-{value}", "", rest
 
-    pre, post, text = parse_qualifiers(text)
+    pre, post, text = parse_qualifiers(text, options)
     result = pre
 
     if text[:1].isdigit():
@@ -433,7 +463,7 @@ def _function_name(name, options):
     if len(name) > 1 and name[0] == "Q" and name[1].isdigit():
         try:
             _bare, qualified, rest = demangle_qualified_name(name, options)
-        except _TooDeep:
+        except (_TooDeep, _TooLong):
             raise
         except DemangleFailure:
             pass
@@ -444,9 +474,15 @@ def _function_name(name, options):
     return f"{base}{args}"
 
 
-def demangle_codewarrior(mangled, omit_empty_parameters=True, mw_extensions=False, max_depth=DEFAULT_LIMITS.max_depth):
+def demangle_codewarrior(
+    mangled,
+    omit_empty_parameters=True,
+    mw_extensions=False,
+    max_depth=DEFAULT_LIMITS.max_depth,
+    max_output=DEFAULT_LIMITS.max_output,
+):
     """Read one CodeWarrior symbol. Raises `DemangleFailure` where it is not one."""
-    options = _Options(omit_empty_parameters, mw_extensions, max_depth)
+    options = _Options(omit_empty_parameters, mw_extensions, max_depth, max_output)
     try:
         return _demangle(mangled, options)
     except RecursionError as error:
