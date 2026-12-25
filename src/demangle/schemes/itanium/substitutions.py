@@ -147,16 +147,49 @@ class DeferredProduction:
         return f"DeferredProduction({self.start}:{self.end})"
 
 
+class _LazyPrefix:
+    """A recorded interior `<prefix>` awaiting materialisation on back-reference.
+
+    Calling `builder.qualified(parts)` at every interior component of a nested name of
+    depth `k` is O(k^2) in both time and memory even when no `S<seq-id>_` ever names
+    that interior prefix. Recording the shared `parts` list, the prefix length `count`,
+    and the `tail` handle at `parts[count - 1]` takes O(1) time.
+
+    Keeping `tail` explicitly protects the entry when `prefix_component()` later
+    replaces `parts[-1]` in place with a template specialisation (`I`): the
+    unspecialised prefix still sees its original `tail`, while the specialised prefix
+    recorded after `I` carries the new `parts[-1]` and `specialised=True`.
+
+    Held opaque by the table; `ItaniumParser.substitution()` materialises it once on
+    first lookup, caches the resulting handle back in `subs._entries[index]` to
+    preserve identity, and records it in `_specialised_handles` when `specialised` is
+    true.
+    """
+
+    __slots__ = ("count", "parts", "specialised", "tail")
+
+    def __init__(self, parts: list[Any], count: int, tail: Any, specialised: bool = False) -> None:
+        self.parts = parts
+        self.count = count
+        self.tail = tail
+        self.specialised = specialised
+
+    def __repr__(self):  # pragma: no cover - debugging aid
+        return f"_LazyPrefix(count={self.count}, specialised={self.specialised})"
+
+
 class SubstitutionTable:
     """The `S_` dictionary for one mangled name.
 
     One instance per parse. Most entries hold builder handles, so what is stored depends
-    on which builder is driving -- the table itself is deliberately ignorant of that. Two
-    kinds of entry are not handles at all: `ParameterReference` and
+    on which builder is driving -- the table itself is deliberately ignorant of that.
+    Three kinds of entry are not handles at all: `ParameterReference` and
     `DeferredProduction`, which stand for a component whose spelling depends on the
-    template scope it is *read* under rather than the one it was written under. The table
-    holds them opaquely; it is the parser that owns the scope, so it is the parser that
-    turns one back into a handle.
+    template scope it is *read* under rather than the one it was written under, and
+    `_LazyPrefix`, which defers `builder.qualified()` assembly for an interior
+    `<prefix>` until a back-reference actually names it. The table holds them opaquely;
+    it is the parser that owns the scope and builder, so it is the parser that turns
+    one back into a handle.
 
     **On not deduplicating.** The specification says "No entity is added to the dictionary
     twice", which reads like an instruction to deduplicate. For a *demangler* it is the

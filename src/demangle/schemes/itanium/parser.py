@@ -30,6 +30,7 @@ from .substitutions import (
     SubstitutionOverrun,
     SubstitutionTable,
     TemplateArgumentTable,
+    _LazyPrefix,
     spell_substitution,
 )
 from .tables import (
@@ -1114,17 +1115,16 @@ class ItaniumParser:
             specialised = self._specialised_handles = {}
         specialised[id(handle)] = handle
 
-    def _spend_prefix(self, combined):
-        """Charge a recorded prefix against the budget, or refuse the name.
+    def _spend_prefix(self, size):
+        """Charge a recorded prefix size against the budget, or refuse the name.
 
         See `_PREFIX_BUDGET`. Reported as the output bound because that is what it
         bounds -- the characters this name may cause to be built -- and it is the one a
         caller raises to allow more, the same way `_spend_rework` reports it.
         """
-        self._prefixes -= self._size(combined)
+        self._prefixes -= size
         if self._prefixes < 0:
             raise LimitExceeded(self._mangled, "output length", self._max_output)
-        return combined
 
     def _spend_built(self, handle):
         """Charge what a back-reference stands for; see `_BUILT_BUDGET`."""
@@ -1270,6 +1270,7 @@ class ItaniumParser:
                 ref_qualifier = "&&"
 
         parts = []
+        prefix_size = 0
         is_template = False
         module = ""
         outer_ctor_dtor = self._ctor_dtor
@@ -1335,6 +1336,8 @@ class ItaniumParser:
                         following = text[pos] if pos < end else ""
                     component = builder.name(name)
                     parts.append(component)
+                    comp_size = self._size(component)
+                    prefix_size = comp_size if len(parts) == 1 else prefix_size + 2 + comp_size
                     self._prefix_bare = component
                     self._prefix_bare_has_no_base_name = False
                     self._prefix_has_args = False
@@ -1345,16 +1348,15 @@ class ItaniumParser:
                         self._closure_prefix_seen = True
                         if not self._closure_prefix_substitutes:
                             continue
-                    combined = parts[0] if len(parts) == 1 else builder.qualified(parts)
-                    self._prefixes -= self._size(combined)
+                    self._prefixes -= prefix_size
                     if self._prefixes < 0:
                         raise LimitExceeded(self._mangled, "output length", self._max_output)
                     if subs.recording:
-                        # `SubstitutionTable.remember(combined, "prefix")`, inlined.
+                        # `SubstitutionTable.remember(..., "prefix")`, inlined.
                         entries = subs._entries
                         if len(entries) >= subs._limit:
                             raise LimitExceeded(self._mangled, "substitution", subs._limit)
-                        entries.append(combined)
+                        entries.append(parts[0] if len(parts) == 1 else _LazyPrefix(parts, len(parts), component))
                     if following == "M":
                         self._closure_prefix_entries = self._note_entry(self._closure_prefix_entries)
                     elif following == "I":
@@ -1364,7 +1366,7 @@ class ItaniumParser:
                 if depth > max_depth:
                     raise LimitExceeded(self._mangled, "recursion depth", max_depth)
                 try:
-                    is_template, module = self.prefix_component(parts, as_type, module)
+                    is_template, module, prefix_size = self.prefix_component(parts, prefix_size, as_type, module)
                 finally:
                     self._depth = depth - 1
 
@@ -1417,13 +1419,15 @@ class ItaniumParser:
         if parts:
             raise ParseError(self._mangled, self.reader.pos, f"{what} after the start of a nested name")
 
-    def prefix_component(self, parts, as_type=False, module=""):
+    def prefix_component(self, parts, prefix_size, as_type=False, module=""):
         """One component of a `<prefix>`, appended to `parts`.
 
-        Returns `(is-template-specialisation, module)`. Only the first answer for the
-        final component reaches the caller, and this is where it is known. The second is
-        a C++20 module name this component turned out to be rather than contain, which
-        decorates the component *after* it.
+        Returns `(is-template-specialisation, module, prefix-size)`. Only the first
+        answer for the final component reaches the caller, and this is where it is
+        known. The second is a C++20 module name this component turned out to be rather
+        than contain, which decorates the component *after* it. The third is the
+        running character size of `parts` as a qualified name, maintained in O(1) so
+        `_PREFIX_BUDGET` is enforced without eagerly calling `builder.qualified(parts)`.
 
         Every `<prefix>` is a substitution candidate (5.1.10) *except* the last, which is
         an `<unqualified-name>` -- and function and operator names are explicitly excluded.
@@ -1449,14 +1453,14 @@ class ItaniumParser:
                     # A module name, not a scope: it belongs to the component that
                     # follows, and it decorates that component wherever it stands. The
                     # position rule below is about a substitution used as a *scope*.
-                    return False, named
+                    return False, named, prefix_size
                 if parts:
                     self._only_a_base_production(parts, "a substitution")
                 self._prefix_ended_on = "a substitution"
                 self._prefix_bare = None
                 self._prefix_has_args = bool(self._specialised_handles and id(component) in self._specialised_handles)
                 parts.append(component)
-                return False, module
+                return False, module, self._size(component)
 
             if char == "I":
                 # <template-prefix> <template-args>: the arguments attach to the component
@@ -1471,6 +1475,7 @@ class ItaniumParser:
                 # Captured before the arguments are read: an argument may be a nested
                 # name of its own, and reading it moves `_prefix_bare` on.
                 bare = parts[-1]
+                old_size = self._size(bare)
                 bare_is_conversion = self._prefix_bare_has_no_base_name
                 arguments = self.template_arguments(install_scope=True)
                 angle_space = not self._trailing_empty_pack
@@ -1478,32 +1483,38 @@ class ItaniumParser:
                     bare = parts[-1] = builder.name(self._reread_conversion(pending))
                 self._prefix_bare = bare
                 self._prefix_bare_has_no_base_name = bare_is_conversion
-                parts[-1] = builder.template(parts[-1], arguments, angle_space)
-                combined = parts[0] if len(parts) == 1 else builder.qualified(parts)
+                specialised = builder.template(parts[-1], arguments, angle_space)
+                parts[-1] = specialised
+                prefix_size += self._size(specialised) - old_size
                 self._prefix_has_args = True
-                self._record_specialised(parts[-1])
-                self._record_specialised(combined)
+                self._record_specialised(specialised)
                 # Only an interior <template-prefix> <template-args> is a separate
                 # candidate. Before the closing `E` the enclosing <type> records it, and
                 # recording twice shifts every index.
                 if reader.peek() != "E":
-                    self.subs.remember(self._spend_prefix(combined), "prefix")
-                return True, module
+                    self._spend_prefix(prefix_size)
+                    self.subs.remember(
+                        parts[0] if len(parts) == 1 else _LazyPrefix(parts, len(parts), specialised, True),
+                        "prefix",
+                    )
+                return True, module, prefix_size
 
             if char == "T":
                 self._only_a_base_production(parts, "a template parameter")
                 self._prefix_bare = None
                 component, reference = self.template_param_binding()
-                parts.append(self._spend_built(component))
+                bound = self._spend_built(component)
+                parts.append(bound)
                 self.subs.remember(reference if reference is not None else component, "template-template-param")
                 self._note_template_template_param()
-                return False, module
+                return False, module, self._size(bound)
 
             if char == "D" and reader.ahead(1) in ("t", "T"):
                 self._only_a_base_production(parts, "a decltype")
                 self._prefix_bare = None
-                parts.append(self.decltype_())
-                return False, module
+                component = self.decltype_()
+                parts.append(component)
+                return False, module, self._size(component)
 
             if char == "M":
                 # <closure-prefix> / <data-member-prefix> terminator; carries no spelling
@@ -1516,7 +1527,7 @@ class ItaniumParser:
                 reader.take()
                 self._prefix_ended_on = "a data member or closure prefix"
                 self._prefix_bare = None
-                return False, module
+                return False, module, prefix_size
 
             # A <nested-name> has no requires-clause: `Q` falls through to
             # `unqualified_name`, which refuses it, as both references refuse
@@ -1524,6 +1535,8 @@ class ItaniumParser:
 
         component = self.unqualified_name(scope=parts, module=module)
         parts.append(component)
+        comp_size = self._size(component)
+        prefix_size = comp_size if len(parts) == 1 else prefix_size + 2 + comp_size
         self._prefix_bare = component
         self._prefix_bare_has_no_base_name = self._component_has_no_base_name
         self._prefix_has_args = False
@@ -1536,18 +1549,20 @@ class ItaniumParser:
                 # `ItaniumOptions.closure_prefix_substitution`.
                 self._closure_prefix_seen = True
                 if not self._closure_prefix_substitutes:
-                    return False, ""
-            combined = parts[0] if len(parts) == 1 else builder.qualified(parts)
+                    return False, "", prefix_size
             # `_spend_prefix`, inlined.
-            self._prefixes -= self._size(combined)
+            self._prefixes -= prefix_size
             if self._prefixes < 0:
                 raise LimitExceeded(self._mangled, "output length", self._max_output)
-            self.subs.remember(combined, "prefix")
+            self.subs.remember(
+                parts[0] if len(parts) == 1 else _LazyPrefix(parts, len(parts), component),
+                "prefix",
+            )
             if following == "M":
                 self._closure_prefix_entries = self._note_entry(self._closure_prefix_entries)
             elif following == "I":
                 self._template_name_entries = self._note_entry(self._template_name_entries)
-        return False, ""
+        return False, "", prefix_size
 
     def _note_entry(self, entries):
         """Mark the entry just recorded as one of `entries`, where one was recorded.
@@ -2339,6 +2354,14 @@ class ItaniumParser:
                 # The same, for a component built *over* a parameter. See
                 # `DeferredProduction`.
                 return self._pack_aware(self._reread(index, entry))
+            if kind is _LazyPrefix:
+                slice_parts = entry.parts[: entry.count]
+                slice_parts[-1] = entry.tail
+                handle = self.builder.qualified(slice_parts)
+                entries[index] = handle
+                if entry.specialised:
+                    self._record_specialised(handle)
+                return handle
             if self.builder.members(entry) is None and (
                 not self._expansion_handles or id(entry) not in self._expansion_handles
             ):
