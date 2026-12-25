@@ -609,16 +609,15 @@ def _split_arguments(spelled):
     reference's, built whole.
     """
     depth = 0
-    current = ""
-    for character in spelled:
+    start = 0
+    for index, character in enumerate(spelled):
         if character in "<([":
             depth += 1
         elif character in ">)]":
             depth -= 1
         if character == "," and depth == 0:
-            yield current.strip()
-            current = ""
-        else:
-            current += character
-    if current.strip():
-        yield current.strip()
+            yield spelled[start:index].strip()
+            start = index + 1
+    tail = spelled[start:].strip()
+    if tail:
+        yield tail
