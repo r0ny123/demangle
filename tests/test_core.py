@@ -1256,6 +1256,25 @@ class TestToDictSerialization:
         # Three nodes with two fields each: a single DFS pass reads each field once.
         assert reads == 6
 
+    def test_a_tree_does_not_depend_on_what_was_parsed_before_it(self):
+        """The shared leaf table is emptied between calls, never in the middle of one.
+
+        Emptied mid-parse, the `int` read before it and the `int` read after it are two
+        nodes, so `to_dict` writes no `$ref` for the second.
+        """
+        from demangle.core.ast import builder_for
+
+        mangled = "_Z1fici"
+        fresh = demangle.parse(mangled).to_dict()
+        builder = builder_for("llvm")
+        builder._builtins.clear()
+        try:
+            for i in range(builder.MAX_LEAVES - 1):
+                builder.builtin(f"t{i}")
+            assert demangle.parse(mangled).to_dict() == fresh
+        finally:
+            builder._builtins.clear()
+
 
 @pytest.mark.parametrize(
     ("scheme", "reader", "mangled"),

@@ -954,7 +954,8 @@ class AstBuilder(Builder):
     __slots__ = ("_builtins", "_names", "_raws", "_style")
 
     #: Bound on distinct leaves held, so a tool walking unrelated binaries cannot
-    #: accumulate without end. Cleared wholesale when full.
+    #: accumulate without end. A full table is emptied by `trim`, which `builder_for`
+    #: calls before every parse; code driving `AST_BUILDER` itself calls it between names.
     MAX_LEAVES = 4096
 
     def __init__(self, style=None):
@@ -965,12 +966,21 @@ class AstBuilder(Builder):
         # one-off style object. See `builder_for`.
         self._style = style
 
+    def trim(self):
+        """Empty any leaf table that has filled up.
+
+        Only ever between calls. Emptied in the middle of one, a leaf read before and
+        after would be two nodes, and the tree -- what `to_dict` writes as `$ref` --
+        would depend on what was parsed before it.
+        """
+        for table in (self._builtins, self._names, self._raws):
+            if len(table) >= self.MAX_LEAVES:
+                table.clear()
+
     def builtin(self, spelling):
         found = self._builtins.get(spelling)
         if found is not None:
             return found
-        if len(self._builtins) >= self.MAX_LEAVES:
-            self._builtins.clear()
         node = Builtin(spelling)
         node.size = len(spelling)
         self._builtins[spelling] = node
@@ -980,8 +990,6 @@ class AstBuilder(Builder):
         found = self._names.get(text)
         if found is not None:
             return found
-        if len(self._names) >= self.MAX_LEAVES:
-            self._names.clear()
         node = Name(text)
         node.size = len(text)
         self._names[text] = node
@@ -991,8 +999,6 @@ class AstBuilder(Builder):
         found = self._raws.get(text)
         if found is not None:
             return found
-        if len(self._raws) >= self.MAX_LEAVES:
-            self._raws.clear()
         node = Raw(text)
         node.size = len(text)
         self._raws[text] = node
@@ -1212,4 +1218,5 @@ def builder_for(style):
     found = _BUILDERS.get(style)
     if found is None:
         found = _BUILDERS.setdefault(style, AstBuilder(style))
+    found.trim()
     return found
