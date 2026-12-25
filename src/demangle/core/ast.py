@@ -432,88 +432,49 @@ def _hash_node_iterative(root):
     return hashes[id(root)]
 
 
-_SCALAR_TYPES = frozenset((str, type(None), bool, int))
+def _to_dict(root):
+    """`root` as plain data, writing a repeat as a reference to its first appearance.
 
-
-def _serialize_sequence(
-    seq,
-    emitted,
-    refs,
-    _scalar_types=_SCALAR_TYPES,
-    _node_type=Node,
-    _seq_types=(list, tuple),
-):
-    """Convert a sequence field value to plain data."""
-    result = []
-    append = result.append
-    for item in seq:
-        if type(item) in _scalar_types:
-            append(item)
-        elif isinstance(item, _node_type):
-            append(_serialize_node(item, emitted, refs))
-        elif isinstance(item, _seq_types):
-            append(_serialize_sequence(item, emitted, refs))
-        else:
-            append(item)
+    One walk: whether a node needs an `id` is only known once something refers back to
+    it, so ids are added afterwards, numbered in the order the nodes were first met.
+    """
+    emitted = {}
+    refs = {}
+    result = _emit(root, emitted, refs)
+    next_id = 0
+    for key, out in emitted.items():
+        if key in refs:
+            for ref in refs[key]:
+                ref["$ref"] = next_id
+            fields = list(out.items())
+            out.clear()
+            out.update(fields[:1], id=next_id)
+            out.update(fields[1:])
+            next_id += 1
     return result
 
 
-def _serialize_node(
-    node,
-    emitted,
-    refs,
-    _scalar_types=_SCALAR_TYPES,
-    _node_type=Node,
-    _seq_types=(list, tuple),
-):
-    """Serialize one node in a single DFS pass, deferring shared-node IDs."""
+def _emit(node, emitted, refs):
+    """One node as plain data, or a reference to be numbered if it was met before."""
     key = id(node)
     if key in emitted:
-        placeholder: dict[str, Any] = {"$ref": None}
-        bucket = refs.get(key)
-        if bucket is None:
-            refs[key] = [placeholder]
-        else:
-            bucket.append(placeholder)
-        return placeholder
-    out: dict[str, Any] = {"kind": node.kind}
-    # Record before descending so a self-referential node terminates with a reference.
-    emitted[key] = out
-    cls = type(node)
-    owner, fields = cls._node_fields
-    if owner is not cls:
-        fields = node._fields()
-    for field in fields:
-        value = getattr(node, field, None)
-        if type(value) in _scalar_types:
-            out[field] = value
-        elif isinstance(value, _node_type):
-            out[field] = _serialize_node(value, emitted, refs)
-        elif isinstance(value, _seq_types):
-            out[field] = _serialize_sequence(value, emitted, refs)
-        else:
-            out[field] = value
+        ref = {"$ref": None}
+        refs.setdefault(key, []).append(ref)
+        return ref
+    # Recorded before descending, so a node that reaches itself writes a reference.
+    out = emitted[key] = {"kind": node.kind}
+    for field in node._fields():
+        out[field] = _plain(getattr(node, field, None), emitted, refs)
     return out
 
 
-def _to_dict(root):
-    """Serialize a node graph in one DFS pass, patching shared nodes only when needed."""
-    emitted: dict[int, dict[str, Any]] = {}
-    refs: dict[int, list[dict[str, Any]]] = {}
-    result = _serialize_node(root, emitted, refs)
-    if refs:
-        next_id = 0
-        for key, out in emitted.items():
-            if key in refs:
-                for ref in refs[key]:
-                    ref["$ref"] = next_id
-                items = list(out.items())
-                out.clear()
-                out["kind"] = items[0][1]
-                out["id"] = next_id
-                out.update(items[1:])
-                next_id += 1
-    return result
+def _plain(value, emitted, refs):
+    """A field value as plain data, converting nodes and sequences of them."""
+    if isinstance(value, Node):
+        return _emit(value, emitted, refs)
+    if isinstance(value, (list, tuple)):
+        return [_plain(item, emitted, refs) for item in value]
+    return value
 
 
 def _match_args(cls):
