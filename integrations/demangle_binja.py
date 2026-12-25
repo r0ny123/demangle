@@ -137,6 +137,7 @@ def label_symbols(bv, task):
         style=STYLE,
         max_length=MAX_LENGTH,
         leading_underscore=bv.view_type == "Mach-O" if LEADING_UNDERSCORE is None else bool(LEADING_UNDERSCORE),
+        include_short=(FORM == "short"),
     )
     entries, symbols, crowded = collect(bv)
 
