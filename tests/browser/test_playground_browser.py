@@ -495,7 +495,7 @@ def test_landmarks_headings_and_groups_are_exposed_and_emoji_are_not(context, si
         "Mangled Symbol Input",
         "Demangled Output",
         "Structured Signature Decomposition",
-        "Syntax Tree and AST",
+        "Syntax Tree",
     )
     for name in expected_h2s:
         assert page.get_by_role("heading", level=2, name=name).is_visible()
