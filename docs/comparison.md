@@ -17,7 +17,7 @@ repeated name cost under half a microsecond.
 
 ## What each one covers
 
-| | `demangle` | `llvm-demangle-fxti` | `cpp-demangle` | `itanium_demangler` |
+| Feature | `demangle` | `llvm-demangle-fxti` | `cpp-demangle` | `itanium_demangler` |
 |---|---|---|---|---|
 | Version measured | `main` a few commits after 0.9.5, pure Python and compiled | 1.0.0 | 0.1.3 | 1.1 |
 | Written in | Python | C++: LLVM's Demangle library, vendored; LLVM 11 to 21 selectable | Rust: the [`cpp_demangle`](https://github.com/gimli-rs/cpp_demangle) crate, through PyO3 | Python |

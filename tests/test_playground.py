@@ -288,6 +288,64 @@ def test_the_docs_build_catches_text_a_browser_would_swallow_as_a_tag(build):
     assert build.stray_tags(page) == ["encoding"]
 
 
+def test_the_docs_build_catches_empty_table_headers(build):
+    valid = (
+        "<table><thead><tr>"
+        "<th>Metric</th>"
+        "<th><code>demangle</code></th>"
+        '<th aria-label="Status"></th>'
+        '<th><img alt="Icon" src="icon.png"></th>'
+        "</tr></thead></table>"
+    )
+    assert build.empty_table_headers(valid) == 0
+
+    invalid = (
+        "<table><thead><tr><th></th><th>Tree</th><th>   </th><th>&nbsp;</th><th><span></span></th></tr></thead></table>"
+    )
+    assert build.empty_table_headers(invalid) == 4
+
+
+def test_the_docs_build_catches_skipped_heading_levels(build):
+    valid = "<h1>Title</h1><h2>Section</h2><h3>Subsection</h3><h2>Next</h2><h3>Sub</h3><h4>Detail</h4>"
+    assert build.heading_order_skips(valid) == []
+
+    invalid = "<h1>Title</h1><h2>Section</h2><h4>Skipped</h4><h6>Skipped again</h6><h3>Reset</h3><h5>Skip</h5>"
+    assert build.heading_order_skips(invalid) == [(2, 4), (4, 6), (3, 5)]
+
+
+def test_check_pages_enforces_semantic_lint_scoped_to_article(tmp_path, build):
+    # Decorative or chrome markup outside <article> is ignored.
+    clean = tmp_path / "clean" / "index.html"
+    clean.parent.mkdir(parents=True)
+    clean.write_text(
+        "<html><body>"
+        "<nav><table><tr><th></th></tr></table><h2>Nav</h2><h4>Skip</h4></nav>"
+        "<article><h1>Page</h1><h2>Table</h2><table><thead><tr><th>Metric</th></tr></thead></table></article>"
+        "</body></html>",
+        encoding="utf-8",
+    )
+    assert build.check_pages(tmp_path) == []
+
+    bad_table = tmp_path / "bad-table" / "index.html"
+    bad_table.parent.mkdir(parents=True)
+    bad_table.write_text(
+        "<html><body><article><h1>Page</h1><table><thead><tr><th></th><th>Tree</th></tr></thead></table></article></body></html>",
+        encoding="utf-8",
+    )
+
+    bad_headings = tmp_path / "bad-headings" / "index.html"
+    bad_headings.parent.mkdir(parents=True)
+    bad_headings.write_text(
+        "<html><body><article><h1>Page</h1><h2>Scheme</h2><h4>Skipped</h4></article></body></html>",
+        encoding="utf-8",
+    )
+
+    assert build.check_pages(tmp_path) == [
+        "bad-headings/index.html: skipped heading level (<h2> -> <h4>)",
+        "bad-table/index.html: 1 empty table header (<th>)",
+    ]
+
+
 def test_the_site_is_built_on_the_runtimes_python_so_it_ships_bytecode(build):
     workflows = ROOT / ".github" / "workflows"
     if not workflows.is_dir():
