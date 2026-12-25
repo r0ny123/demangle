@@ -482,7 +482,7 @@ def _serialize_node(
     cls = type(node)
     owner, fields = cls._node_fields
     if owner is not cls:
-        fields = _node_type._fields(cls)
+        fields = node._fields()
     for field in fields:
         value = getattr(node, field, None)
         if type(value) in _scalar_types:
