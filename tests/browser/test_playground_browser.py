@@ -370,6 +370,42 @@ def test_native_radio_and_batch_keyboard_controls_have_focus_and_result_announce
     assert page.locator(".output-container").get_attribute("aria-busy") == "false"
 
 
+@pytest.mark.parametrize(
+    ("color_scheme", "expected_color"),
+    [
+        ("light", "rgb(25, 103, 210)"),
+        ("dark", "rgb(138, 180, 248)"),
+    ],
+)
+def test_textarea_tab_focus_shows_compliant_outline_in_light_and_dark_themes(
+    context, site_server, color_scheme, expected_color
+):
+    page = open_playground(context, site_server)
+    page.emulate_media(color_scheme=color_scheme)
+    wait_ready(page)
+    page.locator("#playground-batch-mode").focus()
+    page.keyboard.press("Tab")
+    field = page.locator("#playground-input-symbol")
+    assert field.evaluate("node => document.activeElement === node")
+    styles = field.evaluate(
+        """node => {
+          const style = getComputedStyle(node);
+          return {
+            outlineStyle: style.outlineStyle,
+            outlineWidth: style.outlineWidth,
+            outlineOffset: style.outlineOffset,
+            outlineColor: style.outlineColor,
+            boxShadow: style.boxShadow,
+          };
+        }"""
+    )
+    assert styles["outlineStyle"] == "solid"
+    assert styles["outlineWidth"] == "2px"
+    assert styles["outlineOffset"] == "2px"
+    assert styles["outlineColor"] == expected_color
+    assert styles["boxShadow"] == "none"
+
+
 def test_every_preset_sends_its_symbol_scheme_and_style_to_the_worker(context, site_server):
     page = open_playground(context, site_server)
     wait_ready(page)
@@ -487,12 +523,77 @@ def test_theme_follows_system_until_overridden_and_persists(context, site_server
     assert page.get_by_role("button", name="Dark", exact=True).is_visible()
 
 
+def _contrast_ratio(foreground: str, background: str) -> float:
+    def luminance(rgb: str) -> float:
+        channels = [int(value) / 255 for value in re.findall(r"\d+", rgb)[:3]]
+        linear = [c / 12.92 if c <= 0.04045 else ((c + 0.055) / 1.055) ** 2.4 for c in channels]
+        return 0.2126 * linear[0] + 0.7152 * linear[1] + 0.0722 * linear[2]
+
+    lighter, darker = sorted((luminance(foreground), luminance(background)), reverse=True)
+    return (lighter + 0.05) / (darker + 0.05)
+
+
+@pytest.mark.parametrize("dark_source", ["system", "toggle"])
+def test_dark_mode_status_pill_meets_contrast_in_idle_and_batch_states(context, site_server, dark_source):
+    page = open_playground(context, site_server)
+    page.emulate_media(color_scheme="dark" if dark_source == "system" else "light")
+    wait_ready(page)
+    if dark_source == "toggle":
+        page.locator("#btn-theme-toggle").click()
+        assert page.locator('meta[name="color-scheme"]').get_attribute("content") == "dark"
+
+    indicator = page.locator("#output-status-indicator")
+    assert indicator.inner_text() == "Idle"
+    idle_colors = indicator.evaluate(
+        "node => { const s = getComputedStyle(node); return {color: s.color, background: s.backgroundColor}; }"
+    )
+    assert idle_colors == {"color": "rgb(203, 213, 225)", "background": "rgb(51, 65, 85)"}
+    assert _contrast_ratio(idle_colors["color"], idle_colors["background"]) >= 4.5
+
+    page.locator("#playground-batch-mode").check()
+    page.locator("#playground-input-symbol").fill("first\ninvalid")
+    page.wait_for_function(
+        "document.querySelector('#output-status-indicator').textContent === '2 lines: 1 parsed, 1 failed, 0 blank'"
+    )
+    batch_colors = indicator.evaluate(
+        "node => { const s = getComputedStyle(node); return {color: s.color, background: s.backgroundColor}; }"
+    )
+    assert batch_colors == {"color": "rgb(203, 213, 225)", "background": "rgb(51, 65, 85)"}
+    assert _contrast_ratio(batch_colors["color"], batch_colors["background"]) >= 4.5
+
+
 def test_landmarks_headings_and_groups_are_exposed_and_emoji_are_not(context, site_server):
     page = open_playground(context, site_server)
     wait_ready(page)
+    primary_nav = page.get_by_role("navigation", name="Primary")
+    assert primary_nav.is_visible()
+    assert primary_nav.get_by_role("link", name="Documentation").is_visible()
+    assert primary_nav.get_by_role("link", name="GitHub").is_visible()
     assert page.get_by_role("heading", level=1, name="demangle Playground").is_visible()
-    for name in ("Mangled Symbol Input", "Demangled Output", "Structured Signature Decomposition"):
+    expected_h2s = (
+        "Mangled Symbol Input",
+        "Demangled Output",
+        "Structured Signature Decomposition",
+        "Syntax Tree",
+    )
+    for name in expected_h2s:
         assert page.get_by_role("heading", level=2, name=name).is_visible()
+    assert page.get_by_role("heading").count() == 1 + len(expected_h2s)
+    sig_cells = page.locator("#playground-signature-panel dl.sig-grid > div.sig-cell")
+    assert sig_cells.count() == 8
+    assert sig_cells.locator("> dt.sig-label").count() == 8
+    assert sig_cells.locator("> dd").count() == 8
+    for sig_id in (
+        "sig-qualified",
+        "sig-base",
+        "sig-namespace",
+        "sig-params",
+        "sig-return",
+        "sig-calling-conv",
+        "sig-qualifiers",
+        "sig-special",
+    ):
+        assert page.locator(f"#playground-signature-panel dl.sig-grid #{sig_id}").count() == 1
     for name in ("Formatting Style", "Output View"):
         assert page.get_by_role("group", name=name).is_visible()
     assert page.get_by_role("region", name="Demangled Output").is_visible()
