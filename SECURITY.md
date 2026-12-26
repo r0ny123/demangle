@@ -68,11 +68,12 @@ Apart from the one case below, nothing is superlinear. The worst shape in the pa
 is a Swift name at the longest the default `max_input` allows (64K characters), and
 it's linear in the input.
 
-The exception is quadratic, and bounded. Every Itanium `<prefix>` is a substitution
-candidate and each entry holds the whole prefix, so N components record O(N²)
-characters without any single one crossing `max_output`. The characters the table
-records are capped at sixteen times the output bound, a hundred times what the largest
-of the 217,730 Itanium symbols in a stock Ubuntu 24.04 records.
+The exception is quadratic, and bounded. Every Itanium `<prefix>` and `<type>` is a
+substitution candidate and each entry holds its whole spelling, so N components record
+O(N²) characters without any single one crossing `max_output`. The characters the table's
+prefixes record are capped at sixteen times the output bound, a hundred times what the
+largest of the 217,730 Itanium symbols in a stock Ubuntu 24.04 records, and its types'
+at as much again.
 
 The fuzzers ([Fuzzing and the reference
 demanglers](https://r0ny123.github.io/demangle/testing/)) check on each name that

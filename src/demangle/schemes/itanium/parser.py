@@ -223,10 +223,11 @@ _COMPLEX_WORDS = (
 #: O(N^2). 16x is ~100x the largest real symbol's need.
 _PREFIX_BUDGET = 16
 
-#: Cap on the characters one name's back-references may stand for, as a multiple of
-#: `max_output`. A type is held to `max_output` by itself, but a list of them is not
-#: until it has been joined, and `S_` or `T_` is a type of any size again for two
-#: characters: four thousand of those after a 49K type were 780 MB.
+#: Cap on the characters one name's types may build, as a multiple of `max_output`. A
+#: type is held to `max_output` by itself, but a list of them is not until it has been
+#: joined, and `S_` or `T_` is a type of any size again for two characters: four thousand
+#: of those after a 49K type were 780 MB. The longest real names, near `max_output`
+#: themselves, need a quarter of it.
 _BUILT_BUDGET = 16
 
 #: What opens a `<prefix>` component other than an `<unqualified-name>`: substitution,
@@ -254,10 +255,6 @@ _MEASURING_A_TYPE = frozenset({"st", "at", "ti"})
 #: A callee GNU c++filt leaves unbracketed: an identifier, a `::` path of them, or a
 #: function parameter. It wraps anything else.
 _PLAIN_CALLEE = re.compile(r"(?:[A-Za-z_]\w*(?:::[A-Za-z_]\w*)*|\{parm#\d+\})\Z")
-
-#: Trailing ABI tags, which a constructor's repeated class name drops:
-#: `failure[abi:cxx11]::failure`.
-_ABI_TAGS_AT_END = re.compile(r"(?:\[abi:[^]]*\])+\Z")
 
 _OBJC_PROTOCOL = "objcproto"
 _OBJC_OBJECT = "objc_object"
@@ -347,6 +344,21 @@ def detect(name):
         or name.startswith(_ALLOC_TOKEN)
         or name.startswith(_IMPORT_THUNK_OPENINGS)
     )
+
+
+def _without_abi_tags(name):
+    """`name` without the ABI tags at its end, as a constructor repeats it.
+
+    `failure[abi:cxx11]::failure`. One tag at a time from the end: a source name may hold
+    any characters, and a search for the whole run starts again at every `[abi:` in it.
+    """
+    end = len(name)
+    while name.endswith("]", 0, end):
+        tag = name.find("[abi:", name.rfind("]", 0, end - 1) + 1, end)
+        if tag < 0:
+            break
+        end = tag
+    return name[:end]
 
 
 def _drops_out(builder, handle):
@@ -1133,7 +1145,7 @@ class ItaniumParser:
         return combined
 
     def _spend_built(self, handle):
-        """Charge what a back-reference stands for; see `_BUILT_BUDGET`."""
+        """Charge the text of one more type; see `_BUILT_BUDGET`."""
         self._built -= self._size(handle)
         if self._built < 0:
             raise LimitExceeded(self._mangled, "output length", self._max_output)
@@ -1165,7 +1177,7 @@ class ItaniumParser:
                 reader.pos = start
                 self.subs.restore_from(mark, [])
                 self._pack_index = index
-                members.append(read())
+                members.append(self._spend_built(read()))
                 self._spend_rework(self._productions - spent)
         finally:
             self._pack_index = outer_index
@@ -1197,9 +1209,9 @@ class ItaniumParser:
         self._try_template_args = False
         # The arguments now in scope are the operator's own, so whether an expansion in
         # the type has a pack to expand is decided by them.
-        self._scope_has_pack = bool(
-            self._pack_ids and any(id(argument) in self._pack_ids for argument in self.targs.outer())
-        )
+        arguments = self.targs.outer()
+        self._spend_rework(len(arguments))
+        self._scope_has_pack = bool(self._pack_ids and any(id(argument) in self._pack_ids for argument in arguments))
         self.subs.restore_from(mark, [])
         reader.pos = start
         spent = self._productions
@@ -1939,7 +1951,7 @@ class ItaniumParser:
         if bare is not None:
             # The component before its template arguments; cutting the spelling at `<` breaks
             # operator-named classes (`_ZNssC1Ev`).
-            spelled = _ABI_TAGS_AT_END.sub("", self.builder.spell(bare))
+            spelled = _without_abi_tags(self.builder.spell(bare))
         else:
             # A scope not from an <unqualified-name> (substitution, `<template-param>`,
             # `<decltype>`): the arguments and tags come off the spelling, which has no
@@ -2065,7 +2077,7 @@ class ItaniumParser:
             if module or partition:
                 module += ":" if partition else "."
             module += subname
-            handle = self.builder.raw(module)
+            handle = self._spend_prefix(self.builder.raw(module))
             # Strong reference plus identity, as for packs.
             modules = self._modules
             module_names = self._module_names
@@ -2387,12 +2399,15 @@ class ItaniumParser:
         expansion over an empty pack is a different thing -- `DpT_` spells nothing on
         purpose -- and is left alone.
         """
-        if self._reading_pattern:
-            return inner
         members = self.builder.members(inner)
+        if members is None:
+            return inner
+        # The modifier walks every member, and `&` on a `&` or a repeated `const` leaves
+        # nothing in the spelling to show for it.
+        self._spend_rework(len(members))
         if (
-            members is not None
-            and not members
+            not members
+            and not self._reading_pattern
             and (not self._expansion_handles or id(inner) not in self._expansion_handles)
         ):
             raise ParseError(self._mangled, self.reader.pos, "a type built over an empty parameter pack")
@@ -2624,11 +2639,11 @@ class ItaniumParser:
             size = self._size(result)
             if size > self._max_output:
                 raise LimitExceeded(self._mangled, "output length", self._max_output)
-            if char == "S" or char == "T":
-                # `_spend_built`, inlined.
-                self._built -= size
-                if self._built < 0:
-                    raise LimitExceeded(self._mangled, "output length", self._max_output)
+            # `_spend_built`, inlined. For every type and not only `S_` and `T_`: the table
+            # keeps them all, and `PPPS_` is three more of whatever `S_` stands for.
+            self._built -= size
+            if self._built < 0:
+                raise LimitExceeded(self._mangled, "output length", self._max_output)
             # A template parameter was resolved here, so this production's entry (the
             # last one) must be re-read under a later back-reference's scope; see
             # `DeferredProduction`. The tests are ordered by how often each is false.
@@ -3951,7 +3966,7 @@ class ItaniumParser:
             self.subs.remember(reference if reference is not None else component, "unresolved-type")
             return builder.spell(self._spend_built(component))
         if reader.peek() == "D":
-            return builder.spell(self.subs.remember(self.decltype_(), "unresolved-type"))
+            return builder.spell(self.subs.remember(self._spend_built(self.decltype_()), "unresolved-type"))
         return builder.spell(self._spend_built(self.substitution()))
 
     def simple_id(self):
