@@ -1191,6 +1191,23 @@ def test_stream_preserves_annotations_and_version_markers(capsys, monkeypatch, o
         assert out == "@Override @@Base @GLIBCXX_3.4 f()\n"
 
 
+@pytest.mark.parametrize(
+    ("options", "expected"),
+    [
+        ([], "call 1050 <foo()+0x10>\n"),
+        (["--strict"], "call 1050 <foo()+0x10>\n"),
+        (["--base-name"], "call 1050 <foo+0x10>\n"),
+        (["--both"], "call 1050 <_ZN3fooEv ==> foo()+0x10>\n"),
+        (["--only-demangled"], "foo()\n"),
+        (["--detect"], "call 1050 <itanium+0x10>\n"),
+        (["--json-lines"], '{"mangled": "_ZN3fooEv", "demangled": "foo()", "language": "itanium"}\n'),
+    ],
+)
+def test_stream_keeps_a_code_offset_off_its_symbol_in_every_mode(capsys, monkeypatch, options, expected):
+    status, out, err = run(capsys, options, stdin="call 1050 <_ZN3fooEv+0x10>\n", monkeypatch=monkeypatch)
+    assert (status, out, err) == (0, expected, "")
+
+
 def test_explicit_annotation_argument_can_still_be_read(capsys):
     assert run(capsys, ["@Override"])[1] == "Override\n"
 

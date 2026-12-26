@@ -64,11 +64,7 @@ from .core.cache import MISSING, BoundedCache
 from .core.errors import DemanglingError, LimitExceeded
 from .core.limits import DEFAULT_LIMITS, RELAXED_LIMITS, Limits
 from .core.style import get_style
-from .filter import _ASCII_TOKEN, _MARKER_AND_NAME, TOKEN, TOKEN_MUST_HOLD, _says_only_what_the_word_says
-
-_TOKEN = TOKEN
-_TOKEN_MUST_HOLD = TOKEN_MUST_HOLD
-
+from .filter import _MARKER_AND_NAME, _candidates, _says_only_what_the_word_says
 
 _DESCRIPTION = """\
 Demangle C++, Rust, Swift, MSVC and other symbol names.
@@ -943,7 +939,7 @@ def _run_names(batches, arguments, answer):
     Objective-C method or a Go symbol has spaces and slashes in it. Under `--types` it
     could not be otherwise: a type encoding is not symbol-shaped -- `Pi`, `H`, `Si` are
     ordinary words -- so picking them out of mixed text would turn `I like Pi` into
-    `I like int*`, which is the very thing `_TOKEN_MUST_HOLD` exists to prevent.
+    `I like int*`, which is the very thing `filter.TOKEN_MUST_HOLD` exists to prevent.
     """
     status = 0
     out = sys.stdout
@@ -981,41 +977,11 @@ def _run_stream(batches, arguments, answer):
     """
     status = 0
     out = sys.stdout
-    substitute = not (arguments.only_demangled or arguments.json_lines or arguments.detect)
-
-    def replace(match):
-        nonlocal status
-        word = match.group()
-        if word.isalnum() or not _TOKEN_MUST_HOLD.search(word):
-            return word
-        try:
-            expanded = answer(word)
-        except BrokenPipeError:
-            raise
-        except Exception as exc:
-            print(_complaint(word, exc), file=sys.stderr)
-            status = 1
-            return word
-        if expanded == word or (word[0] in "@." and _says_only_what_the_word_says(word, expanded)):
-            return word
-        return f"{word} ==> {expanded}" if arguments.both else expanded
-
     for batch in batches:
         for line in batch:
-            if not _TOKEN_MUST_HOLD.search(line):
-                if not (arguments.only_demangled or arguments.json_lines):
-                    out.write(line)
-                continue
-            token = _ASCII_TOKEN if line.isascii() else _TOKEN
-            if substitute:
-                out.write(token.sub(replace, line))
-                continue
             pieces = []
             end = 0
-            for match in token.finditer(line):
-                word = match.group()
-                if word.isalnum() or not _TOKEN_MUST_HOLD.search(word):
-                    continue
+            for start, word in _candidates(line):
                 try:
                     expanded = answer(word)
                 except BrokenPipeError:
@@ -1036,21 +1002,16 @@ def _run_stream(batches, arguments, answer):
                     if language is not None:
                         out.write(text + "\n")
                     continue
-                if expanded == word and not arguments.detect:
-                    continue
-                if not arguments.detect and word[0] in "@." and _says_only_what_the_word_says(word, expanded):
+                if not arguments.detect and (expanded == word or _says_only_what_the_word_says(word, expanded)):
                     continue
                 replacement = f"{word} ==> {expanded}" if arguments.both else expanded
                 if arguments.only_demangled:
                     out.write(replacement + "\n")
                     continue
-                pieces.append(line[end : match.start()])
-                pieces.append(replacement)
-                end = match.end()
-            if arguments.only_demangled or arguments.json_lines:
-                continue
-            pieces.append(line[end:])
-            out.write("".join(pieces))
+                pieces += line[end:start], replacement
+                end = start + len(word)
+            if not (arguments.only_demangled or arguments.json_lines):
+                out.write("".join(pieces) + line[end:])
         out.flush()
     return status
 
