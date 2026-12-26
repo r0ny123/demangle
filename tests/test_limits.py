@@ -440,6 +440,22 @@ def test_itanium_local_names_count_toward_max_depth(deep):
 
 
 @pytest.mark.parametrize(
+    "deep",
+    [
+        "_Z1f" + "U1a" * 20 + "i",
+        "_Z1fI" + "J" * 20 + "i" + "E" * 20 + "Evv",
+        "_Z1f" + "Ua9enable_ifIL_Z1f" * 20 + "v" + "EEv" * 20,
+    ],
+    ids=["vendor-qualifiers", "packs", "enable-if"],
+)
+def test_itanium_nesting_outside_a_type_counts_toward_max_depth(deep):
+    """A qualifier on a qualifier, a pack in a pack, and a function a condition names."""
+    demangle.demangle_strict(deep)
+    with pytest.raises(demangle.LimitExceeded, match="recursion depth limit of 8"):
+        demangle.demangle_strict(deep, limits=Limits(max_depth=8))
+
+
+@pytest.mark.parametrize(
     ("mangled", "max_output"),
     [
         ("_Z1fIJ" + "i" * 100 + "EEvDp" + "R" * 70 + "T_", 1200),
