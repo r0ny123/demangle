@@ -161,36 +161,33 @@ PRECEDENCE = {
     "gt": 10,
     "le": 10,
     "ge": 10,
-    "ss": 10,
-    "ls": 11,
-    "rs": 11,
-    "pl": 12,
-    "mi": 12,
-    "ml": 13,
-    "dv": 13,
-    "rm": 13,
-    "pm": 14,
-    "pt": 14,
-    "ds": 14,
+    "ss": 11,
+    "ls": 12,
+    "rs": 12,
+    "pl": 13,
+    "mi": 13,
+    "ml": 14,
+    "dv": 14,
+    "rm": 14,
+    "pm": 15,
+    "pt": 15,
+    "ds": 15,
 }
-
-#: Postfix and subscript expressions bind tighter than any prefix operator.
-POSTFIX_PRECEDENCE = 16
 
 #: Decides which side needs brackets at equal precedence.
 RIGHT_ASSOCIATIVE = frozenset({"aS", "pL", "mI", "mL", "dV", "rM", "aN", "oR", "eO", "lS", "rS", "qu"})
 
-#: Precedence of a unary prefix operator, and of anything that needs no brackets at all.
-UNARY_PRECEDENCE = 15
-PRIMARY_PRECEDENCE = 17
+#: Precedence of a unary prefix operator, a postfix one, and of anything that needs no
+#: brackets at all. A prefix `++` stands between: `*++x` and `-(-x)`, but `(++x).m`.
+UNARY_PRECEDENCE = 16
+INCREMENT_PRECEDENCE = 17
+POSTFIX_PRECEDENCE = 18
+PRIMARY_PRECEDENCE = 19
 
 #: GNU c++filt's `d_print_subexpr` brackets every operand except a name, qualified name,
 #: braced init list or function parameter (`(1)+(2)` but `std::x+(2)`); those get this.
 #: Under llvm style it behaves as `PRIMARY_PRECEDENCE`.
-SIMPLE_PRECEDENCE = 18
-
-#: `throw x` only: always bracketed as an operand (LLVM's `Precedence::Default`).
-LOOSEST_PRECEDENCE = 0
+SIMPLE_PRECEDENCE = 20
 
 # -- 5.1.10 Abbreviations -----------------------------------------------------
 

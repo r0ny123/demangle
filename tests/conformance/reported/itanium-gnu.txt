@@ -43,3 +43,5 @@ _ZZN1AcvPT_IiEEvENKUlS1_T0_E_clIcdEEDaS1_S3_	auto A::operator int*<int>()::{lamb
 _ZZ2f1I3VeciEDaT_IT0_ES2_ENKUlTtTyETyS3_PS2_E_cvPFDaS3_S4_EI1QcEEv	f1<Vec, int>(Vec<int>, int)::{lambda<template<typename> class $TT0, typename $T1>($TT0<$T1>, $T1*)#1}::operator auto (*)(Q<char>, char*)<Q, char>() const
 _Z2r5IiEPFvPFvvEET_Qaa1CIS4_E1DIS4_E	void (*r5<int>(int))(void (*)()) requires (C<int>)&&(D<int>)
 _ZZ3lamIiEDaT_ENKUlS0_E_clIiEEPFvvES0_Q1CIDtfp_EE	void (*lam<int>(int)::{lambda(auto:1)#1}::operator()<int>(int) const)() requires C<decltype ({parm#1})>
+_Z1fIiEvPDTclgs2cvIXsr1nE1xEELi1EEE	void f<int>(decltype ((::cv<n::x>)(1))*)
+_Z3cm1IiEDTcl1gcmfp_Li1EEET_	decltype (g({parm#1},(1))) cm1<int>(int)
