@@ -539,8 +539,8 @@ class TestRefusesWhatItShould:
 
 class TestAVendorExtendedTypeTakesOneTypeArgument:
     """`u <source-name> I <type> E`, as `llvm-cxxfilt` reads it: a type transformation
-    over one type, spelled as a call. The ABI writes `[<template-args>]`, but no compiler
-    emits anything else there, `llvm-cxxfilt` refuses `u7__decayIllE` outright and
+    over one type, spelled as a call. The ABI writes `[<template-args>]`, but only Clang's
+    matrix types hold anything else, `llvm-cxxfilt` refuses `u7__decayIllE` outright and
     `c++filt` 2.42 refuses the whole form. Reading a full argument list would spell
     `__decay(long, long, ...)` for a name neither reads; `tools/mutate.py --seed 3`."""
 
@@ -559,6 +559,24 @@ class TestAVendorExtendedTypeTakesOneTypeArgument:
     @pytest.mark.parametrize("mangled", ["_Z2f5IiEvu7__decayIllE", "_Z1fu3fooIiiE", "_Z1fu3fooILi1EE"])
     def test_anything_else_is_refused(self, mangled):
         assert demangle.demangle(mangled) == mangled
+
+    @pytest.mark.parametrize(
+        ("mangled", "expected"),
+        [
+            (
+                "_Z2h1u11matrix_typeILm4ELm4EfES_P1APS_S0_",
+                "h1(matrix_type<4ul, 4ul, float>, matrix_type<4ul, 4ul, float>, A*, matrix_type<4ul, 4ul, float>*, A)",
+            ),
+            (
+                "_Z2h2IiLj5EEvu11matrix_typeIXT0_ELi3ET_EP1APS1_3BoxIS0_E",
+                "void h2<int, 5u>(matrix_type<5u, 3, int>, A*, matrix_type<5u, 3, int>*, Box<int>)",
+            ),
+        ],
+    )
+    def test_but_a_matrix_type_takes_its_dimensions_as_well(self, mangled, expected):
+        """Clang's `__attribute__((matrix_type(4, 4)))`, which neither reference reads."""
+        assert demangle.demangle(mangled) == expected
+        assert demangle.demangle(mangled, style="gnu") == expected
 
 
 class TestAFloatingPointLiteral:
