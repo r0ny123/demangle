@@ -1,6 +1,6 @@
 {
   "cold": {
-    "names": 14101,
+    "names": 14067,
     "seconds": 0.648513,
     "per_second": 21744,
     "microseconds_each": 45.991,
@@ -8,14 +8,14 @@
     "relative_to_pivot": 123.19
   },
   "warm": {
-    "names": 42303,
+    "names": 42201,
     "seconds": 0.015793,
     "per_second": 2678592,
     "microseconds_each": 0.373,
     "normalised": 10.792
   },
   "negative": {
-    "names": 14101,
+    "names": 14067,
     "seconds": 0.011647,
     "per_second": 1210698,
     "microseconds_each": 0.826,
