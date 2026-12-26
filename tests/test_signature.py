@@ -121,6 +121,18 @@ class TestItanium:
     def test_a_function_taking_nothing_has_an_empty_parameter_list(self):
         assert signature("_Z1fv").parameters == ()
 
+    @pytest.mark.parametrize(
+        ("mangled", "parameters"),
+        [
+            ("_Z1fIJicEEviDpRKT_", ("int", "int const&", "char const&")),
+            ("_Z1fIJicEEvDpFvT_iE", ("void (int, int)", "void (char, int)")),
+            ("_Z1fIJicEEvPFvDpT_E", ("void (*)(int, char)",)),
+            ("_Z1fIJEEvDpT_", ()),
+        ],
+    )
+    def test_each_member_of_an_expanded_pack_is_a_parameter(self, mangled, parameters):
+        assert signature(mangled).parameters == parameters
+
     def test_trailing_qualifiers(self):
         parts = signature("_ZNKO3Foo3barEv")
         assert parts.qualifiers == ("const", "&&")

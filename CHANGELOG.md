@@ -143,6 +143,8 @@ the reference demanglers, and a **Performance** section.
   called.** `VMT_$for_$$_T` parsed to `virtual method table for.T`: the text in front of
   the unit was found by looking for the unit's name. A variable called `$plus` came back
   as `operator +`.
+- **`signature()` gives a variadic function's parameters one by one.** `f<int, char>(int,
+  char)`, declared as `f(T...)`, had the single parameter `'int, char'`.
 
 ## [0.9.9] - 2026-12-17
 
