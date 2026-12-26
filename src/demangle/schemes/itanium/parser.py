@@ -2242,8 +2242,12 @@ class ItaniumParser:
             return self.builder.raw(f"{{lambda{signature}#{number}}}")
         return self.builder.raw(f"'lambda{index}'{signature}")
 
-    def operator_name(self):
-        """`<operator-name>`, including conversions and literal operators."""
+    def operator_name(self, declared=True):
+        """`<operator-name>`, including conversions and literal operators.
+
+        `declared` says the name is an entity's own. An expression only mentions one, and
+        a conversion operator there has no arguments to come that would bind its type.
+        """
         reader = self.reader
         code = reader.peek2()
 
@@ -2260,14 +2264,16 @@ class ItaniumParser:
             # The one reading that may resolve a template parameter with nothing in
             # scope; `_reread_conversion` redoes it once the arguments are. See
             # `bind_template_param`.
-            self._reading_conversion_type = True
-            self._conversion_unbound = False
+            if declared:
+                self._reading_conversion_type = True
+                self._conversion_unbound = False
             try:
                 spelled = "operator " + self.builder.spell(self.type_())
             finally:
                 self._reading_conversion_type = was_reading
                 self._try_template_args = was_trying
-            self._pending_conversion = (start, mark)
+            if declared:
+                self._pending_conversion = (start, mark)
             # Only the entity's own name suppresses a return type, not a conversion
             # operator inside an expression (`&A::operator int` as a template argument).
             if self._naming:
@@ -4031,7 +4037,7 @@ class ItaniumParser:
         # The `on` marker is optional: `srT_pl` names `T::operator+` with nothing to say
         # so, and the reference reads the operator code either way.
         reader.eat("on")
-        text = self.operator_name()
+        text = self.operator_name(declared=False)
         # c++filt brackets an operator name on its own, `&(operator&)`; under an `sr`
         # scope it is a qualified name, `&A::operator&`, unless arguments follow:
         # `&(A::operator&<int>)`.
