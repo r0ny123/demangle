@@ -401,7 +401,6 @@ class ItaniumParser:
         "_closure_prefix_seen",
         "_closure_prefix_substitutes",
         "_component_has_no_base_name",
-        "_constrained_placeholder_recorded",
         "_conversion_unbound",
         "_ctor_dtor",
         "_declaration_after_a_pack",
@@ -652,10 +651,6 @@ class ItaniumParser:
         #: llvm-cxxfilt refuses inside an expression. Read by tools/enumerate.py. See
         #: `expr_primary`.
         self._bare_entity_prefix_used = False
-        #: Whether a `Dk`/`DK` placeholder was recorded as a candidate (it is a
-        #: `<type>`, 5.1.10); llvm-cxxfilt 18 records nothing for it. Read by
-        #: tools/enumerate.py. See `type_`.
-        self._constrained_placeholder_recorded = False
         #: Whether a lambda declared a template parameter after a pack, which no
         #: compiler writes -- a pack must be last -- and where `c++filt` 2.42 stops the
         #: list rather than refusing the name. Read by tools/enumerate.py.
@@ -2672,15 +2667,11 @@ class ItaniumParser:
             self._built -= size
             if self._built < 0:
                 raise LimitExceeded(self._mangled, "output length", self._max_output)
-            # A template parameter was resolved here, so this production's entry (the
-            # last one) must be re-read under a later back-reference's scope; see
-            # `DeferredProduction`. The tests are ordered by how often each is false.
-            if (
-                self._parameter_uses != uses
-                and subs.recording
-                and len(subs._entries) > entries
-                and type(subs.last) is not ParameterReference
-            ):
+            # A template parameter was resolved here, so this production's entry (the last
+            # one, unless it is a parameter's own or a constrained `auto` took none) must be
+            # re-read under a later back-reference's scope; see `DeferredProduction`. The
+            # tests are ordered by how often each is false.
+            if self._parameter_uses != uses and subs.recording and len(subs._entries) > entries and subs.last is result:
                 subs.defer_last(start, reader.pos, result if self._in_constraint else None)
             return result
         finally:
@@ -2967,13 +2958,11 @@ class ItaniumParser:
             # <type> ::= Dk <type-constraint>   # `C auto`
             #          | DK <type-constraint>   # `C decltype(auto)`
             #
-            # A <type>, so a candidate; llvm-cxxfilt 18 does not record it. See
-            # `_constrained_placeholder_recorded`.
+            # Clang writes these, and counts them as it does `auto`.
             placeholder = "auto" if pair == "Dk" else "decltype(auto)"
             reader.pos += 2
-            constraint = builder.spell(self.name()[0])
-            self._constrained_placeholder_recorded = True
-            return self.subs.remember(builder.raw(f"{constraint} {placeholder}"), "type")
+            constrained = builder.raw(f"{builder.spell(self.name()[0])} {placeholder}")
+            return self.subs.remember(constrained, "type") if self._auto_substitutes else constrained
 
         if pair == "Dy":
             # <type> ::= Dy <pack> <index> -- C++26 pack indexing.
@@ -5047,9 +5036,9 @@ class ItaniumParser:
         raise self._refusal(reader.pos + 1, "unrecognised expression", reader.pos)
 
 
-#: The two spellings of an undeduced placeholder type, which Apple's clang counts as
-#: substitution candidates and no other compiler does.
-_UNDEDUCED_AUTO = ("Da", "Dc")
+#: The spellings of an undeduced placeholder type, bare and constrained, which Apple's
+#: clang counts as substitution candidates and no other compiler does.
+_UNDEDUCED_AUTO = ("Da", "Dc", "Dk", "DK")
 
 
 def parse(mangled, builder, limits=DEFAULT_LIMITS, options=DEFAULT_OPTIONS):

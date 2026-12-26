@@ -67,8 +67,8 @@ class ItaniumOptions:
     """
 
     undeduced_auto_substitution: bool | None = None
-    """Count an undeduced `auto` -- `Da`, and `decltype(auto)`, `Dc` -- as a substitution
-    candidate, the way Apple's clang does.
+    """Count an undeduced `auto` -- `Da`, `decltype(auto)`, `Dc`, and either one with a
+    constraint -- as a substitution candidate, the way Apple's clang does.
 
     Not a spelling but a numbering. The ABI leaves builtin types out of the substitution
     table, and GCC and upstream clang leave `auto` out with them; Clang through 6.0

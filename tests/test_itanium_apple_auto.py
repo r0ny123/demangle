@@ -64,6 +64,11 @@ class TestTheRule:
             == "decltype(auto) n::transfer<int>(int*, n::S<int>*, n::S<int>*)"
         )
 
+    def test_a_constrained_auto_counts_too(self):
+        """It is an `AutoType` as well. Upstream clang ends this one in `S3_`."""
+        name = "_Z2fcIiEDkN2ns4LikeIT_EES2_PS2_S4_"
+        assert read("_" + name) == read(name) == "ns::Like<int> auto fc<int>(int, int*, int*)"
+
 
 class TestTheRetry:
     """A back-reference past the table under one rule is read again under the other,

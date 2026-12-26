@@ -69,6 +69,9 @@ the reference demanglers, and a **Performance** section.
 - **A decltype that opens a nested name can be referred back to.** After
   `typename decltype(t)::type`, a second `decltype(t)` printed as the whole of the first
   type, or the name was refused.
+- **A constrained `auto` takes no place in the substitution table.** Clang writes one for
+  a function template that returns `C auto`, and every later back-reference in the name
+  meant the type before the right one. Under Apple's rule it still counts, as `auto` does.
 
 ## [0.9.9] - 2026-12-17
 
