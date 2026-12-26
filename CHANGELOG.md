@@ -13,9 +13,10 @@ the reference demanglers, and a **Performance** section.
 - **Swift reads the `_AnyReference` layout constraint.** Upstream added it as `O` after
   `Rl`, and a name carrying it came back undemangled. The Swift reference build moves to
   swiftlang/swift `main` @ `3d3bd1c7`.
-- **Itanium local names count toward `max_depth`.** A name local to a function that is
-  itself local to another added nothing to the depth, so a caller's bound never stopped
-  one, as it stops nested types and scopes.
+- **Every level of an Itanium name counts toward `max_depth`.** A name local to a function
+  that is itself local to another added nothing to the depth, so a caller's bound never
+  stopped one, as it stops nested types and scopes. Nor did a vendor qualifier on another,
+  a pack in a pack, or a function that an `enable_if` condition names.
 - **An Itanium name is charged for all of the text it builds.** A pointer or a function
   type over a back-reference, each prefix of a module name and the members of a pack
   expansion were left out of the total, so a 40 KB name could take a gigabyte. The same
