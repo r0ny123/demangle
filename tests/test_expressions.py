@@ -1452,6 +1452,32 @@ class TestAnAutoBelongsToTheLambdasOwnLevel:
     def test_what_the_compiler_writes_still_reads(self, mangled, expected):
         assert demangle.demangle(mangled) == expected
 
+    @pytest.mark.parametrize(
+        ("mangled", "expected"),
+        [
+            ("_Z4callIN1n1gMUlT_E_EEDaS2_", "auto call<n::g::'lambda'(auto)>(n::g::'lambda'(auto))"),
+            # As GCC 12 numbers it. The second needs its numbering for the `X*` before the `auto`.
+            ("_Z4callIN1n1gMUlT_E_EEDaS1_", "auto call<n::g::'lambda'(auto)>(n::g::'lambda'(auto))"),
+            (
+                "_Z4callIN1n1gMUl1XPS1_T_E_EEDaS3_",
+                "auto call<n::g::'lambda'(X, X*, auto)>(n::g::'lambda'(X, X*, auto))",
+            ),
+            (
+                "_Z3putIlN1n1gMUlT_T0_E_EEvS2_S3_",
+                "void put<long, n::g::'lambda'(auto, auto)>(long, n::g::'lambda'(auto, auto))",
+            ),
+        ],
+    )
+    def test_a_lambda_held_in_a_variable_stands_on_no_other_level(self, mangled, expected):
+        """llvm-cxxfilt refuses these, and c++filt reads them. A style must not decide."""
+        assert demangle.demangle_strict(mangled) == expected
+
+    def test_one_written_in_a_signature_does(self):
+        """libcxxabi's own name, in the style that reads `T_` as the lambda's where it can."""
+        assert demangle.demangle_strict("_ZN1C1fIiEEvDTtlNS_UlT_TL0__E_EEE", style="gnu") == (
+            "void C::f<int>(decltype (C::{lambda(int, auto:1)#1}{}))"
+        )
+
 
 class TestAnExpansionOverAnEmptyPack:
     """`sp` over a pack with no members produces no argument, not an empty one.

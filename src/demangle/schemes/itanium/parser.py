@@ -449,6 +449,8 @@ class ItaniumParser:
         "_in_special_name",
         "_inherited_base_seen",
         "_inherited_base_substitutes",
+        "_lambda_parameter_missed",
+        "_lambdas_stand_alone",
         "_last_entry_index",
         "_last_source_name",
         "_legacy_pack_nested",
@@ -501,7 +503,9 @@ class ItaniumParser:
         "targs",
     )
 
-    def __init__(self, mangled, builder, limits=DEFAULT_LIMITS, options=DEFAULT_OPTIONS, after=None) -> None:
+    def __init__(
+        self, mangled, builder, limits=DEFAULT_LIMITS, options=DEFAULT_OPTIONS, lambdas_stand_alone=None, after=None
+    ) -> None:
         if len(mangled) > limits.max_input:
             raise LimitExceeded(mangled, "input length", limits.max_input)
         self._mangled = mangled
@@ -642,8 +646,8 @@ class ItaniumParser:
         if after is not None:
             # A name has one budget however often it is read, and reading its text again
             # comes out of it. `after` is the reading before this one.
-            self._prefixes, self._built = after._prefixes, after._built
-            self._rework = after._rework - len(mangled)
+            self._prefixes, self._built, self._rework = after._prefixes, after._built, after._rework
+            self._spend_rework(len(mangled))
         # Set for the function enclosing a local name, whose return type GNU c++filt omits:
         # parsed, then discarded.
         self._drop_return = False
@@ -683,6 +687,13 @@ class ItaniumParser:
         # parameters are unbound `<template-param>`s (ABI 5.1.8). See `bind_template_param`.
         self._reading_closure_signature = False
         self._closure_level: int | None = None
+        # Whether the `T_` of a lambda held in a variable or a class is its own `auto`, as
+        # the compilers mean it and c++filt reads it. llvm-cxxfilt looks among the arguments
+        # around the lambda, and refuses the name if there aren't enough. A lambda written
+        # in a signature has levels around it that it does refer to, as `TL0__` shows. So a
+        # reading that finds no parameter gives way to the other one; see `_read`.
+        self._lambdas_stand_alone = options.gnu_closure_spelling if lambdas_stand_alone is None else lambdas_stand_alone
+        self._lambda_parameter_missed = False
         #: Whether an argument pack was read from the pre-`J` form, `I <template-arg>* E`.
         #: Read by tools/enumerate.py, which knows `llvm-cxxfilt` refuses that form.
         self._legacy_pack_used = False
@@ -2224,7 +2235,7 @@ class ItaniumParser:
             saved_counts = self._parameter_counts
             saved_scope = self.targs.snapshot()
             self._parameter_counts = {}
-            if self._naming:
+            if self._naming or (self._lambdas_stand_alone and not lambda_expression):
                 # A lambda that is the named entity starts from nothing. One inside a
                 # type or expression keeps the levels around it with its own on top, so
                 # `TL0__` reaches the lambda while `T_` reaches the enclosing function's
@@ -2621,6 +2632,7 @@ class ItaniumParser:
         if level and level >= self.targs.depth():
             # A level not in scope at all (`TL8_1_`): the reference refuses it. Inside a
             # requires-clause it takes the symbolic branch above.
+            self._lambda_parameter_missed = self._reading_closure_signature
             raise ParseError(self._mangled, reader.pos, f"no template parameter level {level} in scope")
 
         if not (self._reading_closure_signature or self._reading_conversion_type):
@@ -2634,6 +2646,7 @@ class ItaniumParser:
         elif level != self._closure_level:
             # A lambda's `auto` is a parameter of its own level (ABI 5.1.8):
             # llvm-cxxfilt refuses `_Z1fIEvDTLUlT_E_EE` and `_Z1fIiEvDTLUlT0_E_EE`.
+            self._lambda_parameter_missed = True
             raise ParseError(
                 self._mangled, reader.pos, "template parameter with no argument at a level that is not the lambda's"
             )
@@ -5149,9 +5162,9 @@ def parse(mangled, builder, limits=DEFAULT_LIMITS, options=DEFAULT_OPTIONS):
     return _read(mangled, builder, limits, options, ItaniumParser.parse)
 
 
-def _read(mangled, builder, limits, options, read):
+def _read(mangled, builder, limits, options, read, lambdas_stand_alone=None, after=None):
     """`read(parser)` over `mangled`, and again under each rule `parse` retries."""
-    parser = ItaniumParser(mangled, builder, limits, options)
+    parser = ItaniumParser(mangled, builder, limits, options, lambdas_stand_alone, after)
     try:
         return read(parser)
     except ParseError as error:
@@ -5185,18 +5198,23 @@ def _read(mangled, builder, limits, options, read):
             rules.append({"_old_discriminators": True})
         if parser._ambiguous_unresolved_name:
             rules.append({"_old_unresolved_names": True})
+        missed = parser._lambda_parameter_missed
         last = parser
         for overrides in rules:
-            last = retry = ItaniumParser(mangled, builder, limits, options, last)
-            if retry._rework < 0:
-                break
-            for attribute, value in overrides.items():
-                setattr(retry, attribute, value)
             try:
-                return read(retry)
+                last = ItaniumParser(mangled, builder, limits, options, lambdas_stand_alone, last)
+                for attribute, value in overrides.items():
+                    setattr(last, attribute, value)
+                return read(last)
             except (ParseError, LimitExceeded):
-                continue
-        raise
+                missed |= last._lambda_parameter_missed
+        if not missed or lambdas_stand_alone is not None:
+            raise
+        try:
+            # With the numbering rules to try again, which GCC 12's names need.
+            return _read(mangled, builder, limits, options, read, not parser._lambdas_stand_alone, last)
+        except (ParseError, LimitExceeded):
+            raise error from None
 
 
 def parse_type(mangled, builder, limits=DEFAULT_LIMITS, options=DEFAULT_OPTIONS):
