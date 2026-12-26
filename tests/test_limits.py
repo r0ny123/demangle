@@ -378,6 +378,18 @@ def test_d_keeps_the_callers_bounds():
 
 @pytest.mark.parametrize(
     "deep",
+    ["_Z" + "Z" * 20 + "1fv" + "E1gv" * 20, "_Z" + "Z1fvE" * 20 + "1gv"],
+    ids=["enclosing-function", "entity"],
+)
+def test_itanium_local_names_count_toward_max_depth(deep):
+    """Types and scopes did, and a name local to a name local to a name did not."""
+    assert demangle.demangle_strict(deep).endswith("::g()")
+    with pytest.raises(demangle.LimitExceeded, match="recursion depth limit of 8"):
+        demangle.demangle_strict(deep, limits=Limits(max_depth=8))
+
+
+@pytest.mark.parametrize(
+    "deep",
     ["_D" + "__T" * 20 + "1a" + "Z" * 20 + "v", "_D__T1fVAi" + "A1" * 20 + "i1Z1av"],
     ids=["template-instance", "array-literal"],
 )

@@ -13,6 +13,9 @@ the reference demanglers, and a **Performance** section.
 - **Swift reads the `_AnyReference` layout constraint.** Upstream added it as `O` after
   `Rl`, and a name carrying it came back undemangled. The Swift reference build moves to
   swiftlang/swift `main` @ `3d3bd1c7`.
+- **Itanium local names count toward `max_depth`.** A name local to a function that is
+  itself local to another added nothing to the depth, so a caller's bound never stopped
+  one, as it stops nested types and scopes.
 
 ## [0.9.9] - 2026-12-17
 
