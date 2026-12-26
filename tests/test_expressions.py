@@ -777,6 +777,11 @@ class TestALiteralsValueIsANumber:
     def test_a_number(self, mangled, expected):
         assert demangle.demangle(mangled) == expected
 
+    def test_it_is_as_long_as_its_type_is_wide(self):
+        """`f<(unsigned _BitInt(256))1 << 200>()` as clang writes it, which neither
+        reference reads at any width."""
+        assert demangle.demangle(f"_Z1fILDU256_{1 << 200}EEvv") == f"void f<(unsigned _BitInt(256)){1 << 200}>()"
+
     @pytest.mark.parametrize("mangled", ["_Z1fILi4JEEvv", "_Z1fILinEEvv", "_Z1fIXtl1Edi1nLi4JEEEEvv", "_Z1fILi4xEEvv"])
     def test_anything_else_is_refused(self, mangled):
         assert demangle.demangle(mangled) == mangled

@@ -168,19 +168,20 @@ class Reader:
             raise TruncatedError(self.text, pos, f"expected {literal!r}")
         raise ParseError(self.text, pos, f"expected {literal!r}")
 
-    def digits(self) -> str:
+    def digits(self, limit: int = MAX_NUMBER_DIGITS) -> str:
         """Consume a run of decimal digits and return it, or raise if there are none.
 
         Bounded: an unbounded run would reach `int()`, which CPython refuses above 4300
         digits with a `ValueError` -- not this package's error type, and so not something
-        a caller of `parse()` can be expected to catch.
+        a caller of `parse()` can be expected to catch. Only a caller that leaves the
+        digits as text may raise the `limit`.
         """
         start = self.pos
         text, length = self.text, self.length
         pos = start
         while pos < length and text[pos] in DIGITS:
             pos += 1
-            if pos - start > MAX_NUMBER_DIGITS:
+            if pos - start > limit:
                 raise ParseError(text, start, "number too long")
         if pos == start:
             raise (TruncatedError if pos == length else ParseError)(text, start, "expected a number")

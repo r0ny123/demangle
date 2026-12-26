@@ -85,6 +85,8 @@ the reference demanglers, and a **Performance** section.
   the two apart hid what follows it: `f()::A::g() const` lost its `const`, `&` or `&&`,
   and a class right after the number, as a parameter or a template argument, had the name
   refused or read as something else.
+- **A template argument can be a number of any length.** One of more than twenty digits
+  had the name refused, and an `__int128` runs to 39. Clang's `_BitInt` has no limit.
 
 ## [0.9.9] - 2026-12-17
 
