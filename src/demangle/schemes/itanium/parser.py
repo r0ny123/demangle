@@ -256,10 +256,6 @@ _MEASURING_A_TYPE = frozenset({"st", "at", "ti"})
 #: function parameter. It wraps anything else.
 _PLAIN_CALLEE = re.compile(r"(?:[A-Za-z_]\w*(?:::[A-Za-z_]\w*)*|\{parm#\d+\})\Z")
 
-#: Trailing ABI tags, which a constructor's repeated class name drops:
-#: `failure[abi:cxx11]::failure`.
-_ABI_TAGS_AT_END = re.compile(r"(?:\[abi:[^]]*\])+\Z")
-
 _OBJC_PROTOCOL = "objcproto"
 _OBJC_OBJECT = "objc_object"
 #: `id` and `Class` as clang spells the builtins, which enter no substitution.
@@ -348,6 +344,21 @@ def detect(name):
         or name.startswith(_ALLOC_TOKEN)
         or name.startswith(_IMPORT_THUNK_OPENINGS)
     )
+
+
+def _without_abi_tags(name):
+    """`name` without the ABI tags at its end, as a constructor repeats it.
+
+    `failure[abi:cxx11]::failure`. One tag at a time from the end: a source name may hold
+    any characters, and a search for the whole run starts again at every `[abi:` in it.
+    """
+    end = len(name)
+    while name.endswith("]", 0, end):
+        tag = name.find("[abi:", name.rfind("]", 0, end - 1) + 1, end)
+        if tag < 0:
+            break
+        end = tag
+    return name[:end]
 
 
 def _drops_out(builder, handle):
@@ -1940,7 +1951,7 @@ class ItaniumParser:
         if bare is not None:
             # The component before its template arguments; cutting the spelling at `<` breaks
             # operator-named classes (`_ZNssC1Ev`).
-            spelled = _ABI_TAGS_AT_END.sub("", self.builder.spell(bare))
+            spelled = _without_abi_tags(self.builder.spell(bare))
         else:
             # A scope not from an <unqualified-name> (substitution, `<template-param>`,
             # `<decltype>`): the arguments and tags come off the spelling, which has no

@@ -22,6 +22,8 @@ the reference demanglers, and a **Performance** section.
   goes for the walks that leave no text: `&` or `const` written over a wide pack, and a
   conversion operator in the scope of many arguments. Past the bound they are a
   `LimitExceeded`. No name of the 1.6 million tried reads differently.
+- **A constructor drops its class's ABI tags in linear time.** They were looked for from
+  every bracket in the class's name.
 
 ## [0.9.9] - 2026-12-17
 

@@ -242,6 +242,8 @@ HOSTILE_NAMES = [
     ("itanium member pointer over two packs", "_Z1fIJ" + "i" * 2000 + "EEvDpMT_T_"),
     # An expansion was only measured once every member had been spelled.
     ("itanium wide expression expansion", "_Z1fIJ" + "i" * 5000 + "EEvDTcl1gspcv30000" + "a" * 30000 + "IT_Efp_EE"),
+    # The tags of a constructor's class were looked for from every bracket in its name.
+    ("itanium tagged class", "_Z1fIJ" + "i" * 100 + "EEvDpN24001" + "[abi:]" * 4000 + "xIT_EC1E"),
 ]
 
 
