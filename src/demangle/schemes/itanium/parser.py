@@ -3149,6 +3149,8 @@ class ItaniumParser:
             return subs.remember(self.member_pointer_type(), "type")
 
         if char == "U":
+            if reader.ahead(1) in ("l", "t"):
+                return subs.remember(self.unnamed_type_name(), "type")
             # <type> ::= U <source-name> [<template-args>] <type>  -- vendor qualifier
             if reader.text.startswith(_PARAMETER_QUALIFIERS, reader.pos):
                 return self.qualified_type()

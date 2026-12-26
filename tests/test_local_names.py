@@ -86,6 +86,38 @@ class TestALambdaSignatureIsNotEmpty:
         assert demangle.demangle("_ZN1S1fILb1EEEv1XILUlvE_EE") == "void S::f<true>(X<[](){...}>)"
 
 
+class TestALambdaInNoScope:
+    """`template<class T, auto Tag = []{}> struct Id` outside any namespace: g++ 14 and
+    clang++ 18 write the closure as a type with nothing around it. Of the references only
+    GNU c++filt 2.46 reads one, and the gnu spellings are its."""
+
+    @pytest.mark.parametrize(
+        ("mangled", "llvm", "gnu"),
+        [
+            (
+                "_ZN2IdIiXtlUlvE_EEE1mEiS1_",
+                "Id<int, 'lambda'(){}>::m(int, Id<int, 'lambda'(){}>)",
+                "Id<int, {lambda()#1}{}>::m(int, Id<int, {lambda()#1}{}>)",
+            ),
+            (
+                "_Z2a2IiUlvE4_UliE_EvT_T0_T1_S3_3BoxIS3_ES5_IS4_E",
+                "void a2<int, 'lambda4'(), 'lambda'(int)>"
+                "(int, 'lambda4'(), 'lambda'(int), 'lambda4'(), Box<'lambda4'()>, Box<'lambda'(int)>)",
+                "void a2<int, {lambda()#6}, {lambda(int)#1}>"
+                "(int, {lambda()#6}, {lambda(int)#1}, {lambda()#6}, Box<{lambda()#6}>, Box<{lambda(int)#1}>)",
+            ),
+            (
+                "_Z2a6I1XEDTcltlUlT_E_Efp_EES1_",
+                "decltype('lambda'(X){}(fp)) a6<X>(X)",
+                "decltype ({lambda(auto:1)#1}{}({parm#1})) a6<X>(X)",
+            ),
+        ],
+    )
+    def test_it_is_a_type_like_any_other(self, mangled, llvm, gnu):
+        assert demangle.demangle(mangled) == llvm
+        assert demangle.demangle(mangled, style="gnu") == gnu
+
+
 class TestAClosuresOwnParameterWrittenAsTheEnclosingTemplatesEntry:
     """`_ZZN1S1gIiEEvT_ENKUlS1_E_clIiEEDaS1_` is what g++ 13.3.0 and clang++ 18.1.3 both
     emit for `[](auto x)` inside `S::g<T>`: the closure's `auto` is written as `S1_`, the
