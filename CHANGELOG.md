@@ -26,6 +26,8 @@ the reference demanglers, and a **Performance** section.
   every bracket in the class's name.
 - **The type of an MSVC `auto` template argument counts toward the output bound.** Only
   the value is printed, so `$M` could name a long type thousands of times unseen.
+- **The dispatch table no longer grows with the text it filters.** It kept an entry for
+  every character a name was ever seen to start with; those no scheme lists share one.
 
 ## [0.9.9] - 2026-12-17
 

@@ -480,6 +480,10 @@ def _bucket(first):
         cache = _by_first
         if cache is None:
             cache = _by_first = {}
+        if not first.isascii() and not any(first in plugin.first_characters for plugin in ordered):
+            # One entry for all of these, under a key no character has: a text can begin
+            # its words with a million different ones. No opening starts with any.
+            first = "other"
         found = cache.get(first)
         if found is None:
             offered = tuple(
