@@ -154,35 +154,26 @@ def parse_qualifiers(text):
     `const char*` and `CPc` becomes `char* const`: a `P` seen while `pre` is non-empty
     moves what `pre` holds behind the star.
     """
-    pre = ""
-    post = ""
+    pre = []
+    post = []
     at = 0
     while at < len(text):
         character = text[at]
-        if character == "P":
-            if not pre:
-                post = "*" + post
-            else:
-                post = f"* {pre.rstrip()}" + post
-                pre = ""
-        elif character == "R":
-            if not pre:
-                post = "&" + post
-            else:
-                post = f"& {pre.rstrip()}" + post
-                pre = ""
+        if character == "P" or character == "R":
+            post.append(" ".join(["*" if character == "P" else "&", *pre]))
+            pre = []
         elif character == "C":
-            pre += "const "
+            pre.append("const")
         elif character == "V":
-            pre += "volatile "
+            pre.append("volatile")
         elif character == "U":
-            pre += "unsigned "
+            pre.append("unsigned")
         elif character == "S":
-            pre += "signed "
+            pre.append("signed")
         else:
             break
         at += 1
-    return pre, post.rstrip(), text[at:]
+    return "".join([f"{word} " for word in pre]), "".join(reversed(post)), text[at:]
 
 
 def parse_digits(text):
@@ -338,21 +329,18 @@ def _demangle_arg(text, options):
 
 def demangle_function_args(text, options):
     """The argument list, spelled, and whatever follows it."""
-    result = ""
+    spelled = []
     ellipsis = False
     while text:
         if ellipsis:
             # `...` ends the list: no declaration has a parameter after it.
             _fail("a parameter follows ...")
-        if result:
-            result += ", "
-        argument, argument_post, rest = demangle_arg(text, options)
-        result += argument + argument_post
+        argument, argument_post, text = demangle_arg(text, options)
+        spelled.append(argument + argument_post)
         ellipsis = argument_post == "" and argument.split()[-1:] == ["..."]
-        text = rest
         if text.startswith(("_", ",")):
             break
-    return result, text
+    return ", ".join(spelled), text
 
 
 def demangle_special_function(text, class_name, options):
@@ -584,16 +572,15 @@ def _split_arguments(spelled):
     reference's, built whole.
     """
     depth = 0
-    current = ""
-    for character in spelled:
+    start = 0
+    for at, character in enumerate(spelled):
         if character in "<([":
             depth += 1
         elif character in ">)]":
             depth -= 1
-        if character == "," and depth == 0:
-            yield current.strip()
-            current = ""
-        else:
-            current += character
-    if current.strip():
-        yield current.strip()
+        elif character == "," and depth == 0:
+            yield spelled[start:at].strip()
+            start = at + 1
+    last = spelled[start:].strip()
+    if last:
+        yield last
