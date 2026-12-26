@@ -26,7 +26,7 @@ Replayed by the test suite. No compiler and no reference demangler needed.
 | Purpose-built C++, llvm style | `llvm-cxxfilt` 18.1.3 | **318 / 318** |
 | Purpose-built C++, gnu style | GNU `c++filt` 2.42 | **311 / 311** |
 | Reported names, one file per scheme in `tests/conformance/reported/` | the reference each report cites | **every entry** |
-| Names a reference reads wrongly <sup>[17](#17-where-following-a-reference-would-be-the-defect)</sup> | the declaration | **65 / 65** |
+| Names a reference reads wrongly <sup>[17](#17-where-following-a-reference-would-be-the-defect)</sup> | the declaration | **71 / 71** |
 | Bare `<type>` encodings, llvm style | `llvm-cxxfilt --types` 18.1.3 | **1076 / 1076** |
 | Bare `<type>` encodings, gnu style | GNU `c++filt -t` 2.42 | **1076 / 1076** <sup>[3](#3-bare-types-under-both-references)</sup> |
 | Swift runtime + the compiler's own test corpus | `swift-demangle`, built from source <sup>[6](#6-the-swift-reference-is-built-here)</sup> | **8494 / 8494** |
@@ -341,17 +341,18 @@ mentions a local entity. Freezing it prints a type the source disproves:
 `llvm::BasicBlock*`, a generic lambda's `operator()<int>` taking `auto`, or a closure
 declared `[](auto x)` taking `int`.
 
-Settled against seventeen reduced sources compiled by g++ 13.3.0 and clang++ 18.1.3 —
+Settled against eighteen reduced sources, compiled by g++ 13.3.0 and clang++ 18.1.3 but
+for the last —
 `insort`, `insort_composite`, `insort_prefix`, `generic_lambda`,
 `member_template_lambda`, `prepare_execution`, `auto_marshall`, `value_init_new`,
 `division`, `closure_prefix`, `template_template_param`, `inheriting_constructor`,
-`class_in_its_constraints`, `objc_protocol_builtin`, `arc_blocks`, `calling_convention`
-and `object_size` — checked in under `tools/corpus_sources/reference_defects/`. They give
-53 of the 65 names in `tests/conformance/itanium-reference-defects.txt`; two more come
-from the general corpus sources and ten from shipped libraries and bottles. It is the
-Itanium corpus whose expected column comes from the declaration rather than from a
-demangler. `tools/generate_corpus.py` excludes those names, so a regeneration cannot
-record the wrong answer again.
+`class_in_its_constraints`, `objc_protocol_builtin`, `arc_blocks`, `calling_convention`,
+`object_size` and `target_types` — checked in under
+`tools/corpus_sources/reference_defects/`. They give 59 of the 71 names in
+`tests/conformance/itanium-reference-defects.txt`; two more come from the general corpus
+sources and ten from shipped libraries and bottles. It is the Itanium corpus whose expected
+column comes from the declaration rather than from a demangler. `tools/generate_corpus.py`
+excludes those names, so a regeneration cannot record the wrong answer again.
 
 `template_template_param` is a different defect in the same table, and about the *count*
 of entries rather than what one of them holds. `T_ I ... E` — a template template
@@ -401,6 +402,13 @@ what Clang says about a parameter or a result, `U13swift_context`, isn't entered
 
 In `object_size`, Clang writes Android's `pass_object_size` after the parameter that has it.
 Both references read it as a qualifier of the next one, and refuse the name if there is none.
+
+`target_types` is about the vendor types, all of them candidates by 5.1.10. g++ 14.2.0 and
+Clang enter Arm's scalable vectors, and neither enters `u9__ieee128`, the `long double` of
+64-bit PowerPC Linux, or Arm's `u6__bf16`. They write Arm's vectors of a fixed length like
+templates, `9__SVE_VLSIu11__SVInt32_tLj512EE`, and enter only the whole. Both references
+enter every type and every part. RISC-V's vectors count to g++ and not to Clang: a name that
+has one written out twice is read as Clang's, and any other as g++'s.
 
 `llvm-cxxfilt` 18.1.3 freezes a recorded `<template-param>`, which is why the llvm-style
 rows under [whole symbol tables](#whole-symbol-tables) are not 100%: over the 217,730

@@ -285,6 +285,13 @@ _PARAMETER_QUALIFIERS = (
 )
 #: What Clang writes after a parameter of a function, about that one and not the next.
 _OBJECT_SIZES = ("U17pass_object_size", "U25pass_dynamic_object_size")
+#: Vendor types that no compiler enters in the substitution table, and those that g++ does
+#: and Clang doesn't: RISC-V's and PowerPC's.
+_UNCOUNTED_TYPES = frozenset({"__bf16", "__ieee128", "__mfp8", "__pixel", "externref_t", "__amdgpu_buffer_rsrc_t"})
+_GNU_COUNTED_TYPES = ("__rvv_", "__vector_")
+#: Vectors of a fixed length and streaming functions, written like templates of the type
+#: they're about. Only the whole is entered.
+_WRAPPED_TYPES = ("9__SVE_VLSI", "9__RVV_VLSI", "11__SME_ATTRSI")
 
 _OBJC_PROTOCOL = "objcproto"
 _OBJC_OBJECT_QUALIFIERS = (_OBJC_PROTOCOL, "__kindof")
@@ -534,6 +541,7 @@ class ItaniumParser:
         "_template_template_shifted",
         "_trailing_empty_pack",
         "_try_template_args",
+        "_vendor_types",
         "builder",
         "options",
         "reader",
@@ -692,6 +700,8 @@ class ItaniumParser:
         # `id<...>`; tracked by identity like packs and module names.
         self._objc_ids: list[Any] | None = None
         self._objc_protocols: dict[int, Any] | None = None
+        #: Where each of `_GNU_COUNTED_TYPES` was entered, or None for Clang's reading.
+        self._vendor_types: dict[str, int] | None = {}
         # Types read so far, and how many this parse may re-read. Conversion-operator
         # types and pack patterns are re-read, and nested expansions multiply, so the
         # actual re-reading work is charged as it is spent, generously against
@@ -3035,6 +3045,12 @@ class ItaniumParser:
         # Arms ordered by how often each is taken over the Itanium symbols of Ubuntu
         # 24.04.
         if char in _CLASS_ENUM_START:
+            if reader.text.startswith(_WRAPPED_TYPES, reader.pos):
+                wrapper = builder.name(self.source_name())
+                mark = subs.mark()
+                arguments = self.template_arguments()
+                subs.drop_last(mark)
+                return subs.remember(builder.template(wrapper, arguments), "type")
             return subs.remember(self.class_enum_type(), "type")
 
         if char == "S":
@@ -3168,6 +3184,13 @@ class ItaniumParser:
                 # `u7__decayIllE`); c++filt 2.42 refuses the form.
                 spelled = f"{spelled}({builder.spell(self.type_())})"
                 reader.expect("E")
+            elif spelled in _UNCOUNTED_TYPES:
+                return builder.raw(spelled)
+            elif spelled.startswith(_GNU_COUNTED_TYPES):
+                if self._vendor_types is None:
+                    return builder.raw(spelled)
+                # g++ would have written the second one `S<n>_`.
+                self._misfits += self._vendor_types.setdefault(spelled, reader.pos) != reader.pos
             return subs.remember(builder.raw(spelled), "type")
 
         if char == "C" or char == "G":
@@ -3354,7 +3377,8 @@ class ItaniumParser:
                 raise ParseError(self._mangled, reader.pos, "a pixel vector of dimension 0")
             spelled = "pixel"
         else:
-            inner = self.type_()
+            # g++'s AltiVec `vector bool int` is `Dv4_U6__booli`, and it enters the vector alone.
+            inner = self.qualified_type() if reader.text.startswith("U6__bool", reader.pos) else self.type_()
             spelled = self.builder.spell(inner)
         if self.options.gnu_vector_spelling:
             # c++filt's `d_vector_type` prints the dimension's value: `Dv07_b` is
@@ -5491,7 +5515,7 @@ def _read(mangled, builder, limits, options, read, lambdas_stand_alone=None, inh
     best = None
     try:
         result = read(parser)
-        if not (parser._misfits and parser._concept_entries):
+        if not (parser._misfits and (parser._concept_entries or parser._vendor_types)):
             return result
         # Another compiler's numbering may fit better.
         best = parser._misfits, result
@@ -5500,7 +5524,7 @@ def _read(mangled, builder, limits, options, read, lambdas_stand_alone=None, inh
         # Numbering rules a second reading may apply, in order: each is one a compiler
         # is known to apply, tried only where the caller left it open and the name can
         # carry it.
-        rules = []
+        rules: list[dict[str, Any]] = []
         if isinstance(error, (SubstitutionOverrun, SubstitutionMisuse)):
             if options.closure_prefix_substitution is None and parser._closure_prefix_seen:
                 # See `ItaniumOptions.closure_prefix_substitution`.
@@ -5529,6 +5553,8 @@ def _read(mangled, builder, limits, options, read, lambdas_stand_alone=None, inh
                 # first reading omits; a g++ name then runs past the table. Not combined
                 # with the rules above: no corpus holds both shapes.
                 rules.append({"_inherited_base_substitutes": True})
+            if parser._vendor_types:
+                rules.append({"_vendor_types": None})
         if parser._ambiguous_discriminator:
             rules.append({"_old_discriminators": True})
         if parser._ambiguous_unresolved_name:

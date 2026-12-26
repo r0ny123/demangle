@@ -37,6 +37,7 @@ This directory is deliberately *not* swept by `tools/generate_corpus.py`, which 
 | `arc_blocks.mm` | clang++ 18.1.3, `-target arm64-apple-macos13 -fobjc-arc` | a count defect: clang enters a block and then the block ARC has qualified, and llvm-cxxfilt 18 and 21 only the second; GNU c++filt 2.42 correct |
 | `calling_convention.cpp` | g++ 13.3.0 with `-m32` for `stdcall`, clang++ 18.1.3 for `swiftcall` | a count defect: a function type and its calling convention are one entry, and two to llvm-cxxfilt 18 and 21 and GNU c++filt 2.42 and 2.46, which also enter the `swift_context` of a parameter |
 | `object_size.cpp` | clang++ 18.1.3 | both references give a parameter's `pass_object_size` to the next one, or refuse the name if there is none |
+| `target_types.cpp` | g++ 14.2.0 for `powerpc64le-linux-gnu` with `-mabi=ieeelongdouble` and for `aarch64-linux-gnu` with `-march=armv9-a+sve2+bf16 -msve-vector-bits=512`, clang++ 20.1.2 for the latter with `+sme` | a count defect: the compilers enter neither `long double` nor `__bf16`, and a vector of a fixed length once; both references enter the types and the parts |
 
 Rebuild a symbol with, for example:
 

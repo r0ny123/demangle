@@ -1300,6 +1300,45 @@ class TestProductionsTakenFromLibcxxabi:
     def test_an_object_size_is_about_the_parameter_before_it(self, mangled, expected, style):
         assert demangle.demangle(mangled, style=style) == expected
 
+    @pytest.mark.parametrize(
+        ("mangled", "expected"),
+        [
+            ("_Z1fDv8_u7__pixelS_R1AS1_", "f(__pixel vector[8], __pixel vector[8], A&, A&)"),
+            ("_Z1fu6__mfp8u6__mfp8R1AS0_", "f(__mfp8, __mfp8, A&, A&)"),
+            ("_Z1fu11externref_tu11externref_tR1AS0_", "f(externref_t, externref_t, A&, A&)"),
+            ("_Z1fu10__SVInt8_tS_R1AS1_", "f(__SVInt8_t, __SVInt8_t, A&, A&)"),
+            (
+                "_Z1f9__RVV_VLSIu15__rvv_int32m1_tLj128EES_P1APS_S0_",
+                "f(__RVV_VLS<__rvv_int32m1_t, 128u>, __RVV_VLS<__rvv_int32m1_t, 128u>, A*, "
+                "__RVV_VLS<__rvv_int32m1_t, 128u>*, A)",
+            ),
+        ],
+    )
+    def test_a_type_of_one_target_counts_as_its_compilers_count_it(self, mangled, expected):
+        """5.1.10 makes every vendor type a candidate, but g++ and Clang only some."""
+        assert demangle.demangle(mangled) == expected
+
+    @pytest.mark.parametrize(
+        ("mangled", "expected"),
+        [
+            # g++ 14
+            ("_Z1fu15__rvv_int32m1_tS_R1AS1_", "f(__rvv_int32m1_t, __rvv_int32m1_t, A&, A&)"),
+            (
+                "_Z1fIJicEEvDp3TwoIT_u15__rvv_int32m1_tER1AS5_",
+                "void f<int, char>(Two<int, __rvv_int32m1_t>, Two<char, __rvv_int32m1_t>, A&, A)",
+            ),
+            # clang++ 18
+            ("_Z1fu15__rvv_int32m1_tu15__rvv_int32m1_tR1AS0_", "f(__rvv_int32m1_t, __rvv_int32m1_t, A&, A&)"),
+            (
+                "_Z1fPu13__vector_quadS_Ru13__vector_quadS0_",
+                "f(__vector_quad*, __vector_quad*, __vector_quad&, __vector_quad&)",
+            ),
+        ],
+    )
+    def test_a_type_only_gcc_counts_is_not_written_twice(self, mangled, expected):
+        """Written out a second time, RISC-V's and PowerPC's vectors are Clang's."""
+        assert demangle.demangle(mangled) == expected
+
     def test_a_vendor_qualifier_goes_after_the_whole_declarator(self):
         """`void () block_pointer`, not `void block_pointer()`."""
         assert demangle.demangle("_Z1fU13block_pointerFvvE") == "f(void () block_pointer)"

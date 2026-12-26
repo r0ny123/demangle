@@ -1,7 +1,7 @@
 # Conformance corpus: names a reference demangler reads wrongly.
 #
 # Every other corpus here records what a reference demangler printed. These cannot, so
-# the expected column is derived from the *declaration* instead. Fifty-three of the 65
+# the expected column is derived from the *declaration* instead. Fifty-nine of the 71
 # entries have a source in tools/corpus_sources/reference_defects/: it is compiled with
 # the compiler named on the entry, the symbol is read out of the object file with `nm`,
 # and the spelling is what that source says the symbol's type is. Two more come from the
@@ -35,7 +35,7 @@
 #
 # style: llvm
 #
-# pairs: 65
+# pairs: 71
 #
 # tools/corpus_sources/reference_defects/insort.cpp, g++ 13.3.0.
 # `insort(I, I, C)`, so the first two parameters are `I` -- the first template argument,
@@ -344,3 +344,16 @@ _Z2c3PU9swiftcallFvP1AU13swift_contextP7ContextES2_S4_S0_	c3(void (A*, Context* 
 _Z2s1PcU17pass_object_size1mPKcz	s1(char* pass_object_size1, unsigned long, char const*, ...)
 _Z2s2PKcU17pass_object_size0	s2(char const* pass_object_size0)
 _Z2s3IiEvPT_U17pass_object_size0PKS0_U17pass_object_size0S1_	void s3<int>(int* pass_object_size0, int const* pass_object_size0, int*)
+#
+# tools/corpus_sources/reference_defects/target_types.cpp, g++ 14.2.0 for PowerPC and then
+# for Arm, and clang++ 20.1.2 for `run`.
+# The count of a target's own types. Neither compiler enters `long double`, `__bf16` or the
+# elements of a `vector bool int`, and a streaming function or a vector of a fixed length is
+# one entry. llvm-cxxfilt 18 and 21 and GNU c++filt 2.42 and 2.46 enter the first three, and
+# the parts of the others too.
+_Z8to_charsIu9__ieee128E6ResultPcS1_T_	Result to_chars<__ieee128>(char*, char*, __ieee128)
+_Z3sumPKu9__ieee128S0_R1AS2_	sum(__ieee128 const*, __ieee128 const*, A&, A&)
+_Z6selectDv4_U6__booliS_R1AS1_	select(int __bool vector[4], int __bool vector[4], A&, A&)
+_Z2bfPKu6__bf16S0_R1AS2_	bf(__bf16 const*, __bf16 const*, A&, A&)
+_Z3vec9__SVE_VLSIu11__SVInt32_tLj512EEPS_3BoxIS_ES0_	vec(__SVE_VLS<__SVInt32_t, 512u>, __SVE_VLS<__SVInt32_t, 512u>*, Box<__SVE_VLS<__SVInt32_t, 512u>>, __SVE_VLS<__SVInt32_t, 512u>*)
+_Z3runP11__SME_ATTRSIFv1AELj1EEPS_S1_	run(__SME_ATTRS<void (A), 1u>*, A*, __SME_ATTRS<void (A), 1u>*)
