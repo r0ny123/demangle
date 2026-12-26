@@ -672,6 +672,16 @@ class TestAQualifiedOperatorNameIsAPlainOperand:
         assert demangle.demangle_strict(mangled) == llvm
 
 
+def test_a_space_parts_an_operators_angle_from_its_arguments():
+    """`n::operator< <T>(w, t)` in a decltype, compiled by g++ 13 and Clang 18: without the
+    space it reads as `operator<<`."""
+    less = "_Z3op3IiEDTclsr1nEonltIT_Efp_fp0_EEN1n1WES0_"
+    assert demangle.demangle_strict(less, style="gnu") == (
+        "decltype ((n::operator< <int>)({parm#1}, {parm#2})) op3<int>(n::W, int)"
+    )
+    assert demangle.demangle_strict(less) == "decltype(n::operator<<int>(fp, fp0)) op3<int>(n::W, int)"
+
+
 class TestAPackExpansionInAnExpressionUnderTheGnuStyle:
     """The gnu side of `TestAPackExpansionInAnExpression`: an expanded pattern is its
     members, and an unexpanded one is bracketed by kind, `{parm#1}...` bare and
@@ -850,6 +860,12 @@ class TestAnEmptyPackIsAnEmptyEntryToCxxfilt:
             ("_Z1fIJEiEv1AIDpT_T0_E", "void f<, int>(A<, int>)", "void f<int>(A<int>)"),
             ("_Z1fIJEiEv1AIT0_DpT_E", "void f<, int>(A<int>)", "void f<int>(A<int>)"),
             ("_Z1fIJEiEv1AIDpT_E", "void f<, int>(A<>)", "void f<int>(A<>)"),
+            ("_Z1fIJEJiEEv1AIJDpT_DpT0_EE", "void f<, int>(A<, int>)", "void f<int>(A<int>)"),
+            # Where one ends the list, libiberty's last character is the space of the comma
+            # it took back, and `>>` gets none.
+            ("_Z1fI1BIiEJEEv1AIT_DpT0_E", "void f<B<int>>(A<B<int>>)", "void f<B<int>>(A<B<int>>)"),
+            ("_Z1fI1BIiEJEEv1AIJT_DpT0_EE", "void f<B<int>>(A<B<int>>)", "void f<B<int>>(A<B<int>>)"),
+            ("_Z1fI1BIiEJEEv1AIJT_EE", "void f<B<int>>(A<B<int> >)", "void f<B<int>>(A<B<int>>)"),
         ],
     )
     def test_both_styles(self, mangled, gnu, llvm):

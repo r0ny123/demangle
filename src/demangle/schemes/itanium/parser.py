@@ -904,7 +904,8 @@ class ItaniumParser:
             self._drop_return = False
             self._no_return_type = False
             self._explicit_object = False
-            self._entity_shape = ("data", name)
+            # A variable template's name is no plain name: `&(v<3>)` to c++filt.
+            self._entity_shape = ("template" if is_template else "data", name)
             return name
         return self.bare_function_type(name, quals, ref_qualifier, is_template)
 
@@ -3690,7 +3691,7 @@ class ItaniumParser:
                     # A <template-param-decl> or a requires-clause: neither prints nor
                     # occupies a slot.
                     continue
-                trailing_empty_pack = is_empty_pack
+                trailing_empty_pack = is_empty_pack or (char in "IJ" and self._trailing_empty_pack)
                 if not is_empty_pack or keep_empty:
                     arguments.append(argument)
                     if empties is not None:
@@ -3797,6 +3798,8 @@ class ItaniumParser:
             reader.take()
             members = []
             empty = True
+            trailing_empty_pack = False
+            keep_empty = self.options.gnu_empty_pack_spelling
             while True:
                 # `peek` answers `""` past the end, so one call decides between the
                 # closing `E`, another member, and a truncated name.
@@ -3810,8 +3813,13 @@ class ItaniumParser:
                     self._legacy_pack_nested = True
                 member, member_empty = self._level_down(self.template_arg) if next_char in "IJ" else self.template_arg()
                 if member is not None:
-                    members.append(member)
+                    # A pack in a pack is spliced, and an empty one would take its comma along.
+                    members.append(builder.raw("") if keep_empty and member_empty else member)
                     empty = empty and member_empty
+                    trailing_empty_pack = member_empty or (next_char in "IJ" and self._trailing_empty_pack)
+            if keep_empty:
+                self._drop_trailing_empties(members)
+            self._trailing_empty_pack = trailing_empty_pack
             self._scope_has_pack = True
             if char == "I":
                 self._legacy_pack_used = True
@@ -4292,6 +4300,8 @@ class ItaniumParser:
         # `&(A::operator&<int>)`.
         simple = qualified and reader.peek() != "I"
         if reader.peek() == "I":
+            if self.options.gnu_angle_spacing and text.endswith("<"):
+                text += " "
             text += self.spelled_template_arguments()
         self._simple_name = simple
         return text

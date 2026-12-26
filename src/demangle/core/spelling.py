@@ -179,8 +179,9 @@ def _wrap(inner, token, ref_kind="", tight_after_star=False, tight_before_group=
     `tight_after_star` is GNU c++filt's spacing for a function's group that follows a
     `*`: `d_print_function_type` writes the space before its `(` unless the last
     character printed is `(` or `*`, so a pointer to a function returning a pointer to
-    a function is `void (*(*)())()` to it and `void (* (*)())()` to llvm-cxxfilt, and a
-    `&` keeps its space either way: `int (& (*)()) [3]`. An array's group is
+    a function is `void (*(*)())()` to it and `void (* (*)())()` to llvm-cxxfilt. A `&`
+    before the group, and a pointer to member in it, keep the space either way:
+    `int (& (*)()) [3]`, `void (* (A::*)())()`. An array's group is
     `d_print_array_type`'s, which writes ` (` whatever came before, so a reference to an
     array of pointers stays `tree_node* (&) [3]`.
 
@@ -408,12 +409,7 @@ class SpellingBuilder(Builder):
             return pack_of(self.member_pointer(owner, member) for member in inner.members)
         token = f"{owner}::*"
         if inner.is_function or inner.is_array:
-            return _wrap(
-                inner,
-                token,
-                tight_after_star=self.tight_after_star,
-                tight_before_group=inner.is_array and self.tight_member_array,
-            )
+            return _wrap(inner, token, tight_before_group=inner.is_array and self.tight_member_array)
         # Always spaced, unlike a bare `*`: `int*A::*` would read as one token.
         left = inner.left
         joiner = "" if not left or left.endswith((" ", "(")) else " "

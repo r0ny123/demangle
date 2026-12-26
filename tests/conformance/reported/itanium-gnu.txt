@@ -45,3 +45,8 @@ _Z2r5IiEPFvPFvvEET_Qaa1CIS4_E1DIS4_E	void (*r5<int>(int))(void (*)()) requires (
 _ZZ3lamIiEDaT_ENKUlS0_E_clIiEEPFvvES0_Q1CIDtfp_EE	void (*lam<int>(int)::{lambda(auto:1)#1}::operator()<int>(int) const)() requires C<decltype ({parm#1})>
 _Z1fIiEvPDTclgs2cvIXsr1nE1xEELi1EEE	void f<int>(decltype ((::cv<n::x>)(1))*)
 _Z3cm1IiEDTcl1gcmfp_Li1EEET_	decltype (g({parm#1},(1))) cm1<int>(int)
+_Z3fp3M1GFPFivEiE	fp3(int (* (G::*)(int))())
+_Z3op3IiEDTclsr1nEonltIT_Efp_fp0_EEN1n1WES0_	decltype ((n::operator< <int>)({parm#1}, {parm#2})) op3<int>(n::W, int)
+_ZSt12__get_helperILm1ESt14default_deleteISt9once_flagEJEERT0_RSt11_Tuple_implIXT_EJS3_DpT1_EE	std::default_delete<std::once_flag>& std::__get_helper<1ul, std::default_delete<std::once_flag>>(std::_Tuple_impl<1ul, std::default_delete<std::once_flag>>&)
+_Z1f1SIXadL_Z2vaILi3EEEEE	f(S<&(va<3>)>)
+_Z2f3I1BIiEJEJiEEv1AIJDpT0_DpT1_EES2_IJS6_EET_	void f3<B<int>, , int>(A<, int>, A<int>, B<int>)
