@@ -133,6 +133,9 @@ class ItaniumOptions:
     refuses g++'s name outright, and g++'s rule reads clang's `S1_` as `C` where the
     declaration says `C::Kind`.
 
+    Where the constructor is a template, it goes for the constructor too: g++ enters that
+    as the template its arguments belong to, and clang doesn't.
+
     None, the default, is clang's rule with a retry under g++'s, which is the way round
     that catches the most: a g++ name refers to the base's entry as the highest index in
     use at that point, so under clang's rule that reference runs past the table and the

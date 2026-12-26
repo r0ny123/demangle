@@ -1,7 +1,7 @@
 # Conformance corpus: names a reference demangler reads wrongly.
 #
 # Every other corpus here records what a reference demangler printed. These cannot, so
-# the expected column is derived from the *declaration* instead. Thirty-one of the 43
+# the expected column is derived from the *declaration* instead. Thirty-five of the 47
 # entries have a source in tools/corpus_sources/reference_defects/: it is compiled with
 # the compiler named on the entry, the symbol is read out of the object file with `nm`,
 # and the spelling is what that source says the symbol's type is. Two more come from the
@@ -35,7 +35,7 @@
 #
 # style: llvm
 #
-# pairs: 43
+# pairs: 47
 #
 # tools/corpus_sources/reference_defects/insort.cpp, g++ 13.3.0.
 # `insort(I, I, C)`, so the first two parameters are `I` -- the first template argument,
@@ -273,6 +273,18 @@ _ZN1DCI21CENS0_4KindE	D::D(C::Kind)
 _ZN1DCI21CENS0_4KindES1_	D::D(C::Kind, C::Kind)
 _ZN1DCI21CEN1C4KindE	D::D(C::Kind)
 _ZN1DCI21CEN1C4KindES1_	D::D(C::Kind, C::Kind)
+#
+# The same source, g++ 13.3.0 and then clang++ 18.1.3 for each of two constructor
+# templates, where the two are two entries apart: g++ enters the constructor as the
+# template its arguments go with, and clang writes them as part of its name. In `E` the
+# list is the constructor's although it follows `Any`, a class that is no template.
+# llvm-cxxfilt 18 takes it for the base's and refuses g++'s name, and on clang's
+# prints `E::E(char, Late, char, Any*)` and `F::F<char, Late>(char, Late, Late*, char*)`.
+# GNU c++filt 2.42 refuses both of `E` and reads g++'s `F`.
+_ZN1ECI23AnyIcEET_4LateS3_PS2_	E::E(char, Late, Late, char*)
+_ZN1ECI23AnyIcEET_4LateS1_PS0_	E::E(char, Late, Late, char*)
+_ZN1FCI2N2ns3BoxIiEEIc4LateEET_T0_PS5_PS6_	F::F<char, Late>(char, Late, char*, Late*)
+_ZN1FCI2N2ns3BoxIiEEIc4LateEET_T0_PS3_PS4_	F::F<char, Late>(char, Late, char*, Late*)
 #
 # tools/corpus_sources/reference_defects/objc_protocol_builtin.mm, clang++ 18.1.3.
 # A count defect again. Under protocols clang writes `id` and `Class` as the builtins

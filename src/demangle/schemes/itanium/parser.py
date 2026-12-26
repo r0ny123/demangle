@@ -425,6 +425,7 @@ class ItaniumParser:
         "_bare_entity_prefix_used",
         "_bare_pack_used",
         "_bare_template_allowed",
+        "_before_own_list",
         "_built",
         "_closure_level",
         "_closure_prefix_entries",
@@ -449,6 +450,7 @@ class ItaniumParser:
         "_in_special_name",
         "_inherited_base_seen",
         "_inherited_base_substitutes",
+        "_inherited_list_is_own",
         "_lambda_parameter_missed",
         "_lambdas_stand_alone",
         "_last_entry_index",
@@ -504,7 +506,14 @@ class ItaniumParser:
     )
 
     def __init__(
-        self, mangled, builder, limits=DEFAULT_LIMITS, options=DEFAULT_OPTIONS, lambdas_stand_alone=None, after=None
+        self,
+        mangled,
+        builder,
+        limits=DEFAULT_LIMITS,
+        options=DEFAULT_OPTIONS,
+        lambdas_stand_alone=None,
+        inherited_list_is_own=False,
+        after=None,
     ) -> None:
         if len(mangled) > limits.max_input:
             raise LimitExceeded(mangled, "input length", limits.max_input)
@@ -602,6 +611,10 @@ class ItaniumParser:
         #: `ItaniumOptions.inherited_constructor_substitution`.
         self._inherited_base_seen = False
         self._inherited_base_substitutes = options.inherited_constructor_substitution is True
+        # Whether the argument list after that type is the constructor's own, and whether the
+        # type is being read just now, which then stops short of it. See `constructor_name`.
+        self._inherited_list_is_own = inherited_list_is_own
+        self._before_own_list = False
         # True while a special name's operand is read: a local entity there takes no function
         # type, and a template parameter is refused (both references refuse `_ZTVN1AIcT_EE`).
         # See `local_name` and `bind_template_param`.
@@ -1170,7 +1183,7 @@ class ItaniumParser:
                 if named is not None:
                     base = self.unqualified_name(module=named)
                     candidate = True
-            if reader.peek() == "I":
+            if reader.peek() == "I" and not self._before_own_list:
                 # An <unscoped-template-name> is a candidate (5.1.10), recorded before
                 # its arguments: in `_ZSt4sortIPiEvT_S_`, `S_` is `std::sort`. A
                 # <substitution> is not recorded again (llvm-cxxfilt refuses
@@ -1188,7 +1201,7 @@ class ItaniumParser:
             return base, (), "", False
 
         base = self.unqualified_name()
-        if reader.peek() == "I":
+        if reader.peek() == "I" and not self._before_own_list:
             self._remember_template_name(base, pos)
             specialised = self.apply_template_args(base)
             self._record_specialised(specialised)
@@ -1641,6 +1654,7 @@ class ItaniumParser:
             # `unqualified_name`, which refuses it, as both references refuse
             # `_ZN4llvm12_GLOBAL__N_1L1UQ13_SuperRegsSetE`.
 
+        start = pos
         component = self.unqualified_name(scope=parts, module=module)
         parts.append(component)
         self._prefix_bare = component
@@ -1656,6 +1670,10 @@ class ItaniumParser:
                 self._closure_prefix_seen = True
                 if not self._closure_prefix_substitutes:
                     return False, ""
+            elif following == "I" and char == "C" and text[start + 1] == "I" and not self._inherited_base_substitutes:
+                # An inheriting constructor's arguments, which clang writes as part of its
+                # name: the constructor itself takes no entry.
+                return False, ""
             combined = parts[0] if len(parts) == 1 else builder.qualified(parts)
             # `_spend_prefix`, inlined.
             self._prefixes -= self._size(combined)
@@ -2027,9 +2045,24 @@ class ItaniumParser:
             # `ItaniumOptions.inherited_constructor_substitution`.
             self._inherited_base_seen = True
             mark = self.subs.mark()
+            start = reader.pos
+            self._before_own_list = self._inherited_list_is_own
             self.type_()
+            self._before_own_list = False
             if not self._inherited_base_substitutes:
                 self.subs.drop_last(mark)
+            if reader.text[start] not in "NZ":
+                # In `1BIiE` the list may as well be the constructor's, inherited from a `B`
+                # that is no template. Then the signature can have a `T_`, and an ordinary
+                # constructor's can't. It finds nothing here, and `_read` reads the name
+                # again with the list for the constructor's. llvm-cxxfilt always takes it
+                # for the base's, so it isn't spelled.
+                if self._inherited_list_is_own and reader.peek() == "I":
+                    if self._inherited_base_substitutes:
+                        self._remember_template_name(self.builder.name(spelled), reader.pos)
+                    self.template_arguments(install_scope=True)
+                elif reader.text[reader.pos - 1] == "E":
+                    self.targs.clear()
             if reader.peek() == "B":
                 spelled += self.abi_tags()
             return self.builder.name(spelled)
@@ -2864,7 +2897,7 @@ class ItaniumParser:
                 # `S1_ 1A` is `A@FOO.BAR`: the pair is a <type> candidate; the module
                 # entry alone is not one a later `S<n>_` can mean.
                 component = subs.remember(self.unqualified_name(module=named), "type")
-            if reader.peek() == "I":
+            if reader.peek() == "I" and not self._before_own_list:
                 arguments = self.template_arguments()
                 return subs.remember(builder.template(component, arguments, not self._trailing_empty_pack), "type")
             return component
@@ -5185,9 +5218,9 @@ def parse(mangled, builder, limits=DEFAULT_LIMITS, options=DEFAULT_OPTIONS):
     return _read(mangled, builder, limits, options, ItaniumParser.parse)
 
 
-def _read(mangled, builder, limits, options, read, lambdas_stand_alone=None, after=None):
+def _read(mangled, builder, limits, options, read, lambdas_stand_alone=None, inherited_list_is_own=False, after=None):
     """`read(parser)` over `mangled`, and again under each rule `parse` retries."""
-    parser = ItaniumParser(mangled, builder, limits, options, lambdas_stand_alone, after)
+    parser = ItaniumParser(mangled, builder, limits, options, lambdas_stand_alone, inherited_list_is_own, after)
     try:
         return read(parser)
     except ParseError as error:
@@ -5225,17 +5258,24 @@ def _read(mangled, builder, limits, options, read, lambdas_stand_alone=None, aft
         last = parser
         for overrides in rules:
             try:
-                last = ItaniumParser(mangled, builder, limits, options, lambdas_stand_alone, last)
+                last = ItaniumParser(
+                    mangled, builder, limits, options, lambdas_stand_alone, inherited_list_is_own, last
+                )
                 for attribute, value in overrides.items():
                     setattr(last, attribute, value)
                 return read(last)
             except (ParseError, LimitExceeded):
                 missed |= last._lambda_parameter_missed
-        if not missed or lambdas_stand_alone is not None:
+        if missed and lambdas_stand_alone is None:
+            # With the numbering rules to try again, which GCC 12's names need.
+            lambdas_stand_alone = not parser._lambdas_stand_alone
+        elif parser._inherited_base_seen and not inherited_list_is_own:
+            # See `constructor_name`. Last, as `B<int>::B(...)` inherited is the likelier.
+            inherited_list_is_own = True
+        else:
             raise
         try:
-            # With the numbering rules to try again, which GCC 12's names need.
-            return _read(mangled, builder, limits, options, read, not parser._lambdas_stand_alone, last)
+            return _read(mangled, builder, limits, options, read, lambdas_stand_alone, inherited_list_is_own, last)
         except (ParseError, LimitExceeded):
             raise error from None
 

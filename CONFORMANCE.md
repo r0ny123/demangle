@@ -26,7 +26,7 @@ Replayed by the test suite. No compiler and no reference demangler needed.
 | Purpose-built C++, llvm style | `llvm-cxxfilt` 18.1.3 | **318 / 318** |
 | Purpose-built C++, gnu style | GNU `c++filt` 2.42 | **311 / 311** |
 | Reported names, one file per scheme in `tests/conformance/reported/` | the reference each report cites | **every entry** |
-| Names a reference reads wrongly <sup>[17](#17-where-following-a-reference-would-be-the-defect)</sup> | the declaration | **43 / 43** |
+| Names a reference reads wrongly <sup>[17](#17-where-following-a-reference-would-be-the-defect)</sup> | the declaration | **47 / 47** |
 | Bare `<type>` encodings, llvm style | `llvm-cxxfilt --types` 18.1.3 | **1076 / 1076** |
 | Bare `<type>` encodings, gnu style | GNU `c++filt -t` 2.42 | **1076 / 1076** <sup>[3](#3-bare-types-under-both-references)</sup> |
 | Swift runtime + the compiler's own test corpus | `swift-demangle`, built from source <sup>[6](#6-the-swift-reference-is-built-here)</sup> | **8494 / 8494** |
@@ -345,12 +345,12 @@ Settled against thirteen reduced sources compiled by g++ 13.3.0 and clang++ 18.1
 `insort`, `insort_composite`, `insort_prefix`, `generic_lambda`,
 `member_template_lambda`, `prepare_execution`, `auto_marshall`, `value_init_new`,
 `division`, `closure_prefix`, `template_template_param`, `inheriting_constructor` and
-`objc_protocol_builtin` — checked in under `tools/corpus_sources/reference_defects/`. They give 31 of the 43 names in
-`tests/conformance/itanium-reference-defects.txt`; two more come from the general corpus
-sources and ten from shipped libraries and bottles. It is the Itanium corpus whose
-expected column comes from the declaration rather than from a demangler.
-`tools/generate_corpus.py` excludes those names, so a regeneration cannot record the
-wrong answer again.
+`objc_protocol_builtin` — checked in under `tools/corpus_sources/reference_defects/`.
+They give 35 of the 47 names in `tests/conformance/itanium-reference-defects.txt`; two
+more come from the general corpus sources and ten from shipped libraries and bottles. It
+is the Itanium corpus whose expected column comes from the declaration rather than from a
+demangler. `tools/generate_corpus.py` excludes those names, so a regeneration cannot
+record the wrong answer again.
 
 `template_template_param` is a different defect in the same table, and about the *count*
 of entries rather than what one of them holds. `T_ I ... E` — a template template
@@ -372,6 +372,12 @@ g++'s outright; GNU `c++filt` 2.42 reads both parameter lists and then names the
 constructor after the base, `D::C`, which is neither compiler's declaration. This reads
 both, by clang's rule with a retry under g++'s, and
 `ItaniumOptions.inherited_constructor_substitution` forces either.
+
+A constructor template puts the two rules two entries apart: g++ enters the constructor
+as well, as the template its arguments go with, and clang writes those as part of its
+name. In `CI2 3Any I c E` they follow a base that is no template. `llvm-cxxfilt` takes
+them for the base's; this takes them for the constructor's where the signature has a `T_`,
+which an ordinary constructor's never does.
 
 `llvm-cxxfilt` 18.1.3 freezes a recorded `<template-param>`, which is why the llvm-style
 rows under [whole symbol tables](#whole-symbol-tables) are not 100%: over the 217,730
