@@ -24,6 +24,8 @@ the reference demanglers, and a **Performance** section.
   `LimitExceeded`. No name of the 1.6 million tried reads differently.
 - **A constructor drops its class's ABI tags in linear time.** They were looked for from
   every bracket in the class's name.
+- **The type of an MSVC `auto` template argument counts toward the output bound.** Only
+  the value is printed, so `$M` could name a long type thousands of times unseen.
 
 ## [0.9.9] - 2026-12-17
 

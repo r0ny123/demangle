@@ -1321,7 +1321,9 @@ class _Demangler:
             if not at_argument:
                 raise _Bail
             self.take()
-            self.type()
+            # Spelled only to be charged: a two-character back-reference in it can stand
+            # for the longest name there is, and nothing downstream sees it again.
+            self.rendered(self.type())
             if self.eat("0"):
                 self.simple = False
                 return Raw(self.templateInteger())
