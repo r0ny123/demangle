@@ -16,6 +16,12 @@ the reference demanglers, and a **Performance** section.
 - **Itanium local names count toward `max_depth`.** A name local to a function that is
   itself local to another added nothing to the depth, so a caller's bound never stopped
   one, as it stops nested types and scopes.
+- **An Itanium name is charged for all of the text it builds.** A pointer or a function
+  type over a back-reference, each prefix of a module name and the members of a pack
+  expansion were left out of the total, so a 40 KB name could take a gigabyte. The same
+  goes for the walks that leave no text: `&` or `const` written over a wide pack, and a
+  conversion operator in the scope of many arguments. Past the bound they are a
+  `LimitExceeded`. No name of the 1.6 million tried reads differently.
 
 ## [0.9.9] - 2026-12-17
 

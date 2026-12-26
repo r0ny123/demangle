@@ -240,6 +240,8 @@ HOSTILE_NAMES = [
     # Two packs in one member pointer were spelled as every pair before the expansion
     # threw all but the diagonal away.
     ("itanium member pointer over two packs", "_Z1fIJ" + "i" * 2000 + "EEvDpMT_T_"),
+    # An expansion was only measured once every member had been spelled.
+    ("itanium wide expression expansion", "_Z1fIJ" + "i" * 5000 + "EEvDTcl1gspcv30000" + "a" * 30000 + "IT_Efp_EE"),
 ]
 
 
@@ -250,6 +252,7 @@ MEMORY_HUNGRY = {
     "itanium repeated parameter",
     "itanium repeated initialiser",
     "itanium member pointer over two packs",
+    "itanium wide expression expansion",
     "itanium repeated scope",
     "itanium repeated template scope",
     "msvc repeated scope",
@@ -386,6 +389,30 @@ def test_itanium_local_names_count_toward_max_depth(deep):
     assert demangle.demangle_strict(deep).endswith("::g()")
     with pytest.raises(demangle.LimitExceeded, match="recursion depth limit of 8"):
         demangle.demangle_strict(deep, limits=Limits(max_depth=8))
+
+
+@pytest.mark.parametrize(
+    ("mangled", "max_output"),
+    [
+        ("_Z1fIJ" + "i" * 100 + "EEvDp" + "R" * 70 + "T_", 1200),
+        ("_Z1f100" + "a" * 100 + "P" * 200 + "S_", 1000),
+        ("_Z1f100" + "a" * 100 + "DTsr" * 60 + "S_" + "1aE" * 60, 1000),
+        ("_ZW100" + "a" * 100 + "W1b" * 200 + "1fv", 1000),
+        ("_Z1fI1AIJEE" + "i" * 300 + "Ev" + "NcviIiEE" * 30, 2200),
+    ],
+    ids=[
+        "itanium-modifiers-over-a-pack",
+        "itanium-pointers-to-a-back-reference",
+        "itanium-decltypes-over-a-back-reference",
+        "itanium-module-prefixes",
+        "itanium-conversion-operators",
+    ],
+)
+def test_work_that_leaves_no_text_is_charged(mangled, max_output):
+    """The name is short and so is what it prints, which was all that was measured."""
+    assert len(demangle.demangle_strict(mangled)) <= max_output
+    with pytest.raises(demangle.LimitExceeded, match="output length"):
+        demangle.demangle_strict(mangled, limits=Limits(max_output=max_output))
 
 
 @pytest.mark.parametrize(
