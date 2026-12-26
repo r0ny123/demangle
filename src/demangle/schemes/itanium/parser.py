@@ -694,6 +694,16 @@ class ItaniumParser:
     # and a call is two frames. The restore is absolute, `self._depth = depth - 1`,
     # because when the guard itself raises no `finally` has undone its increment.
 
+    def _level_down(self, production):
+        """`production()`, counted as a level: the guard, where a call is rare enough."""
+        depth = self._depth = self._depth + 1
+        if depth > self._max_depth:
+            raise LimitExceeded(self._mangled, "recursion depth", self._max_depth)
+        try:
+            return production()
+        finally:
+            self._depth = depth - 1
+
     def _refusal(self, needed, message, pos=None):
         """The error for a name that breaks off where the character at `needed` was due.
 
@@ -857,7 +867,7 @@ class ItaniumParser:
                         condition = self._element()
                         reader.expect("E")
                     else:
-                        condition, _ = self.template_arg()
+                        condition, _ = self._level_down(self.template_arg)
                     if condition is not None:
                         conditions.append(builder.spell(condition))
                 attributes = f" [enable_if:{', '.join(conditions)}]"
@@ -3090,7 +3100,7 @@ class ItaniumParser:
                 qualifier += self._angled(", ".join([builder.spell(argument) for argument in arguments]))
             mark = self.subs.mark()
             start = reader.pos
-            inner = self.qualified_type()
+            inner = self._level_down(self.qualified_type)
             if qualifier.startswith(_OBJC_PROTOCOL):
                 if self._mangled[start : reader.pos] in _OBJC_BUILTINS:
                     # Under protocols, clang writes `id` and `Class` as the builtin
@@ -3611,7 +3621,7 @@ class ItaniumParser:
                     raise TruncatedError(self._mangled, reader.pos, "unterminated argument pack")
                 if next_char == "I":
                     self._legacy_pack_nested = True
-                member, member_empty = self.template_arg()
+                member, member_empty = self._level_down(self.template_arg) if next_char in "IJ" else self.template_arg()
                 if member is not None:
                     members.append(member)
                     empty = empty and member_empty
