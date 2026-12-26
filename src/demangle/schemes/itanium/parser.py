@@ -1788,7 +1788,7 @@ class ItaniumParser:
         # already in `parts`, which `qualified` joins with `::`, so the marker decorates
         # the name that follows the last `::` -- see `_befriended` for where it goes.
         friend = False
-        if char == "F" and scope and not internal:
+        if char == "F" and not internal:
             # `F` before `L`, as `parseUnqualifiedName` reads them: llvm-cxxfilt refuses
             # `_ZN1ALF3fooEv`. Licensed by `peek`.
             reader.pos += 1
