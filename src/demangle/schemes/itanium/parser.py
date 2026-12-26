@@ -3679,7 +3679,8 @@ class ItaniumParser:
             reader.expect("E")
             if angled:
                 expression = builder.expression("paren", ["(", expression, ")"])
-            return expression, False
+            # `sp` over an empty pack: the end of `std::integer_sequence<int, I...>`.
+            return expression, builder.size(expression) == 0
 
         if char == "L":
             return builder.raw(self.expr_primary()), False

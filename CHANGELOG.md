@@ -90,6 +90,8 @@ the reference demanglers, and a **Performance** section.
 - **The constructor of a class nested in a specialisation has its own name.** Named
   through a back-reference, as a lambda in it does, `Outer<int>::Inner::Inner()` printed
   as `Outer<int>::Inner::Outer()`.
+- **An empty pack of values leaves no comma behind.** `std::integer_sequence<int, I...>`
+  over no values printed as `std::integer_sequence<int, >`.
 
 ## [0.9.9] - 2026-12-17
 
