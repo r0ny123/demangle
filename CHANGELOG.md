@@ -78,6 +78,10 @@ the reference demanglers, and a **Performance** section.
   substitution table, where Clang does neither, so a signature took the wrong types or the
   name was refused. The `operator<=>` of `std::optional` was one. `-> ns::Like<U>` in a
   requires-expression is written the same way.
+- **A second local class of the same name reads like the first.** The number that tells
+  the two apart hid what follows it: `f()::A::g() const` lost its `const`, `&` or `&&`,
+  and a class right after the number, as a parameter or a template argument, had the name
+  refused or read as something else.
 
 ## [0.9.9] - 2026-12-17
 

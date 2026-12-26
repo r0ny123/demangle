@@ -17,3 +17,6 @@ _ZTI1AIXadL_Z1gIiEvT_EEE	typeinfo for A<&(void g<int>(int))>
 _Z1fIidEvT_Q1CIXL_ZN1AIT0_T_E1gEEEE	void f<int, double>(int) requires C<A<double, int>::g>
 _Z1kIPiZ1hIiQ1CI3BoxIT_EEEvPS4_EUlvE_EvS5_T0_	void k<int*, h<int>(Box<int>*) requires C<Box<int> >::{lambda()#1}>(Box<int*>*, h<int>(Box<int>*) requires C<Box<int> >::{lambda()#1})
 _Z4wrapI3HasEvT_NDTcvS1__EE4typeEP3BoxIS2_E	void wrap<Has>(Has, decltype ((Has)())::type, Box<decltype ((Has)())>*)
+_ZZ1kvENR1A1lE_0v	k()::A::l() &
+_ZZ1fvENK1A1gE_10v	f()::A::g() const
+_Z1hIZ1fvE1A_11EvT_	void h<f()::A>(f()::A)

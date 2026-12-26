@@ -66,3 +66,11 @@ _Z2a2I3HasEvT_NDtfL0p_E4typeES2_S3_S1_	void a2<Has>(Has, decltype(fp)::type, dec
 _Z2a4I3HasiEvT_NDtfL0p_E2tmIT0_E2inES2_S5_S4_PS4_	void a4<Has, int>(Has, decltype(fp)::tm<int>::in, decltype(fp), decltype(fp)::tm<int>, int, int*)
 _Z2fcIiEDkN2ns4LikeIT_EES2_PS2_S3_	ns::Like<int> auto fc<int>(int, int*, int*)
 _Z2feIiEDKN2ns4LikeI3BoxIT_EEES3_PS4_S5_PS3_	ns::Like<Box<int>> decltype(auto) fe<int>(int, Box<int>*, Box<int>*, int*)
+_ZZ1kvENK1A1gE_01B	k()::A::g(B) const
+_ZZ1kvENK1A1gE_04json	k()::A::g(json) const
+_ZZ1kvENV1A1vE_0i	k()::A::v(int) volatile
+_ZZ1kvENO1A1rE_01B	k()::A::r(B) &&
+_ZZ1kvENK1AcviE_0v	k()::A::operator int() const
+_ZZ1kvENK1A2In1zE_01B	k()::A::In::z(B) const
+_Z1hIZ1fvE1A_01BEvT_T0_	void h<f()::A, B>(f()::A, B)
+_ZGVZZ1fvENK1A1mE__10_1BPS_E1y	guard variable for f()::A::m(B, A*) const::y

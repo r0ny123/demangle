@@ -387,6 +387,7 @@ class ItaniumParser:
     __slots__ = (
         "_abbrev",
         "_abbrev_expanded",
+        "_ambiguous_discriminator",
         "_ambiguous_unresolved_name",
         "_argument_constraint",
         "_ascii_input",
@@ -432,6 +433,7 @@ class ItaniumParser:
         "_no_return_type",
         "_objc_ids",
         "_objc_protocols",
+        "_old_discriminators",
         "_old_unresolved_names",
         "_pack_arity",
         "_pack_ids",
@@ -636,6 +638,8 @@ class ItaniumParser:
         self._conversion_unbound = False
         self._ambiguous_unresolved_name = False
         self._old_unresolved_names = False
+        self._ambiguous_discriminator = False
+        self._old_discriminators = False
         #: True while an expression is being read as a template argument under the
         #: llvm style and no bracket has opened since: where a `>` would be taken for
         #: the end of the list, and `BinaryExpr::printLeft` wraps one. See
@@ -1717,6 +1721,7 @@ class ItaniumParser:
             # `Z1gvEUlvE_S_` reads the next parameter as the lambda's signature.
             entity_is_type = as_type or reader.peek() == "U"
             inner, quals, ref_qualifier, is_template = self.name()
+            self.discriminator()
             # The signature is applied to the *combined* name, not to the entity alone:
             # a return type belongs at the front of the whole declaration, so a generic
             # lambda's `operator()` reads `auto f()::'lambda'<...>::operator()(...)` and
@@ -1729,10 +1734,8 @@ class ItaniumParser:
                 and not self._in_special_name
                 and not reader.eof
                 and reader.peek() not in ("E", "_", ".")
-                and not self._at_bare_discriminator()
             ):
                 combined = self.bare_function_type(combined, quals, ref_qualifier, is_template)
-            self.discriminator()
         finally:
             self._naming = outer_naming
             self.targs.restore(outer_scope)
@@ -1763,11 +1766,13 @@ class ItaniumParser:
         """Tells apart same-named entities in one function.
 
         ```
-        <discriminator> ::= _ <non-negative number> | __ <number> _
+        <discriminator> ::= _ <digit> | __ <number> _
         ```
 
-        Tells apart same-named entities in one function. It carries no spelling, but it
-        has to be consumed or it looks like trailing junk.
+        It carries no spelling, but it has to be consumed or it looks like trailing junk.
+        A digit after `_ <digit>` starts the next name's length: the second local `A` in
+        `f` has `_ZZ1fvENK1A1gE_01B` for its `g(B) const`. g++ 6 and older wrote longer
+        numbers this way too, `_10`, which `parse` tries where this reading fails.
         """
         reader = self.reader
         if reader.peek() != "_":
@@ -1784,8 +1789,11 @@ class ItaniumParser:
                 reader.pos = saved
             return
         if reader.ahead(1) in DIGITS:
-            reader.take()
-            reader.number(allow_negative=False)
+            reader.pos += 2
+            if reader.peek() in DIGITS:
+                self._ambiguous_discriminator = True
+                if self._old_discriminators:
+                    reader.number(allow_negative=False)
 
     # -- 5.1.2 unqualified names -----------------------------------------------
 
@@ -5100,7 +5108,8 @@ def parse(mangled, builder, limits=DEFAULT_LIMITS, options=DEFAULT_OPTIONS):
     Read again under the other numbering rule where a back-reference ran past the
     substitution table or named something no type can be: see
     `ItaniumOptions.undeduced_auto_substitution` and `closure_prefix_substitution`, and
-    `_type_constraint`. A caller who chose a rule is not second-guessed.
+    `_type_constraint`. A caller who chose a rule is not second-guessed. The last rule
+    tried is g++ 6's for a `discriminator`.
     """
     return _read(mangled, builder, limits, options, ItaniumParser.parse)
 
@@ -5137,6 +5146,8 @@ def _read(mangled, builder, limits, options, read):
                 # first reading omits; a g++ name then runs past the table. Not combined
                 # with the rules above: no corpus holds both shapes.
                 rules.append({"_inherited_base_substitutes": True})
+        if parser._ambiguous_discriminator:
+            rules.append({"_old_discriminators": True})
         for overrides in rules:
             retry = ItaniumParser(mangled, builder, limits, options)
             for attribute, value in overrides.items():
