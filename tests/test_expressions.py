@@ -1615,14 +1615,24 @@ class TestAFriendDeclaredInsideItsClass:
             ("_ZN1AFL1fEv", "A::friend f()", "A::f[friend]()"),
             ("_ZN1AF1fB3xyzEv", "A::friend f[abi:xyz]()", "A::f[abi:xyz][friend]()"),
             ("_ZN1AF1fIiEEvv", "void A::friend f<int>()", "void A::f[friend]<int>()"),
+            (
+                "_ZStFeqIiEbT_S0_",
+                "bool std::friend operator==<int>(int, int)",
+                "bool std::operator==[friend]<int>(int, int)",
+            ),
         ],
     )
     def test_both_references_are_pinned(self, mangled, llvm, gnu):
         assert demangle.demangle_strict(mangled, language="itanium", style="llvm") == llvm
         assert demangle.demangle_strict(mangled, language="itanium", style="gnu") == gnu
 
-    def test_the_marker_needs_a_class_to_be_a_friend_of(self):
-        """`F` outside a nested name is a type letter, not a friend marker."""
+    def test_a_friend_in_the_global_namespace(self):
+        """Clang writes it for a constrained friend, and llvm-cxxfilt refuses it: it takes
+        the marker under a scope only."""
+        assert demangle.demangle_strict("_ZF1fIiEvT_", style="llvm") == "void friend f<int>(int)"
+        assert demangle.demangle_strict("_ZF1fIiEvT_", style="gnu") == "void f[friend]<int>(int)"
+
+    def test_a_function_type_is_not_a_friend(self):
         assert demangle.demangle_strict("_Z1fFvvE", language="itanium") == "f(void ())"
 
     @pytest.mark.parametrize(

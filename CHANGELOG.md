@@ -53,6 +53,9 @@ the reference demanglers, and a **Performance** section.
   there is refused, as both references do.
 - **The typeinfo and vtable of a type made from a generic lambda are read.** Both came
   back undemangled, as did those of a template over the address of another, `A<&g<int>>`.
+- **A constrained friend of a class outside any namespace is read.** Clang marks a friend
+  template with `F` wherever the class is, and only a nested name was looked at for it, so
+  the `operator==` of `std::counted_iterator` was refused.
 
 ## [0.9.9] - 2026-12-17
 
