@@ -166,6 +166,11 @@ the reference demanglers, and a **Performance** section.
   of a function whose signature calls another one, as in `decltype(g(1), t)`. A constraint
   on the class's own parameter refused a member template called with an empty pack, and
   `sizeof...` of a pack the name doesn't identify was 0.
+- **g++ 14's constraints are told from Clang's.** Both write `St14convertible_toIiE` for a
+  concept in `std` or in no namespace, and only Clang counts it, so g++'s names had wrong
+  types after one: GCC 15's `operator<` for `std::variant` took a `variant<T...> const&`
+  and a `variant<T...> const`. A pack in the arguments, as in `St9invocableIJiEE`, is only
+  g++'s. Without one the name is read by g++'s numbers where Clang's make less sense of it.
 
 ## [0.9.9] - 2026-12-17
 

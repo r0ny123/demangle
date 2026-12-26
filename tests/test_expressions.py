@@ -1388,6 +1388,10 @@ class TestGccsTypeConstraints:
                 "_Z1dIiTk4LikeIT_EcTkN2ns4LikeEIS0_EsEvPS0_PT0_PT1_S6_S4_S2_",
                 "void d<int, char, short>(int*, char*, short*, short*, char*, int*)",
             ),
+            # template<std::invocable<int> F> void e(F*, F*); clang writes `St9invocableIiE`.
+            ("_Z1eITkSt9invocableIJiEE2FnEvPT_S2_", "void e<Fn>(Fn*, Fn*)"),
+            # template<class T, class U, class... Us> concept Some; template<Some<int> U> void f(U*, U*);
+            ("_Z1fITk4SomeIiJEEiEvPT_S1_", "void f<int>(int*, int*)"),
             # libstdc++'s own.
             (
                 "_ZStssIiTkSt25three_way_comparable_withIT_St16partial_orderingEiE"
@@ -1427,6 +1431,64 @@ class TestGccsTypeConstraints:
         assert demangle.demangle_strict(mangled) == (
             "decltype(Box<int>::x) h<int, char>(Box<int>*, char*, char*, Box<int>*)"
         )
+
+    @pytest.mark.parametrize(
+        ("style", "expected"),
+        [
+            ("llvm", "bool std::operator<<int, char>(std::variant<T...> const&, std::variant<T...> const&)"),
+            (
+                "gnu",
+                "bool std::operator< <int, char>(std::variant<int, char> const&, std::variant<int, char> const&) "
+                "requires ((requires (int const&, char const&) "
+                "{ {{parm#1}<{parm#1}} -> std::convertible_to<bool>; })&&...)",
+            ),
+        ],
+    )
+    def test_comparing_two_variants(self, style, expected):
+        """As GCC 15's `<variant>` declares it."""
+        mangled = "_ZStltIJicEQfraarQRKT__Xltfp_fp_RSt14convertible_toIbEEEbRKSt7variantIJDpS0_EES7_"
+        assert demangle.demangle_strict(mangled, style=style) == expected
+
+    @pytest.mark.parametrize("style", ["llvm", "gnu"])
+    @pytest.mark.parametrize(
+        ("mangled", "expected"),
+        [
+            # g++ 14's, each of a template<Like<int> U>.
+            ("_Z1aITk4LikeIiEiEvT_N1n3BoxIcEENS2_IlEE", "void a<int>(int, n::Box<char>, n::Box<long>)"),
+            ("_Z1bITk4LikeIiEiEvT_3VecIcES1_IlE", "void b<int>(int, Vec<char>, Vec<long>)"),
+            ("_Z1cITk4LikeIiEiEvT_3NumIcE3VecIcES3_IlE", "void c<int>(int, Num<char>, Vec<char>, Vec<long>)"),
+            ("_Z1dITk4LikeIiEiEvPT_N1K2InENS2_3OutE", "void d<int>(int*, K::In, K::Out)"),
+            ("_Z1eITk4LikeIiEiEvRKT_S2_", "void e<int>(int const&, int const&)"),
+            ("_Z1fITk4LikeIiEiEvT_3VecIcEN1n3BoxIS2_EE", "void f<int>(int, Vec<char>, n::Box<Vec<char>>)"),
+            (
+                "_Z1gITk4LikeIiEiEvT_3VecIcEQ4LikeIS2_iE",
+                "void g<int>(int, Vec<char>) requires Like<Vec<char>, int>",
+            ),
+            (
+                "_Z1hITk4LikeIiEiN1n3BoxIcEENS2_2InEEvT1_",
+                "void h<int, n::Box<char>, n::Box<char>::In>(n::Box<char>::In)",
+            ),
+            (
+                "_Z1iITk4LikeIiE3NumIiEEvT_N3VecINS3_IcE2InEE2InE",
+                "void i<Num<int>>(Num<int>, Vec<Vec<char>::In>::In)",
+            ),
+            ("_Z1jITk4LikeIiEiEDaT_N1n3BoxIcEEPS3_S3_", "auto j<int>(int, n::Box<char>, n::Box<char>*, n::Box<char>)"),
+            # clang 20's, where a template is an argument or `U` is `const int`.
+            ("_Z1kITk4LikeIiEi3VecIcES1_EvT0_2TTIT1_E", "void k<int, Vec<char>, Vec>(Vec<char>, TT<Vec>)"),
+            ("_Z1lITk4LikeIiEKiEvT_S2_", "void l<int const>(int const, int const)"),
+            (
+                "_Z1mITk4LikeIiEiEvT_3VecIcE2TTIS2_ENS3_2InE",
+                "void m<int>(int, Vec<char>, TT<Vec>, Vec<char>::In)",
+            ),
+        ],
+    )
+    def test_the_reading_that_makes_sense(self, mangled, expected, style):
+        """Both write `4LikeIiE` for a concept in no namespace. By Clang's numbers the first
+        would end in `n<long>`.
+        """
+        if style == "gnu":
+            expected = expected.replace(">>", "> >")
+        assert demangle.demangle_strict(mangled, style=style) == expected
 
 
 class TestAClassTemplateInItsOwnConstraints:
