@@ -365,6 +365,35 @@ def _without_abi_tags(name):
     return name[:end]
 
 
+#: What `_last_component` stops at: a separator, a bracket, and an operator whose name
+#: would pass for one.
+_SCOPE_MARKS = re.compile(r"::|\boperator[-<>=]+|[][<>(){}]")
+
+
+def _last_component(spelled):
+    """What follows the last `::` outside every bracket of `spelled`.
+
+    `Inner` of `Cmp<&A::operator<(A const&) const>::Inner`. The end of a bracket ends any
+    `<` left open inside it: `Less` of `decltype(fp < fp0) f<int>(int, int)::Less`.
+    """
+    opened: list[str] = []
+    start = 0
+    for found in _SCOPE_MARKS.finditer(spelled):
+        mark = found.group()
+        if mark == "::":
+            if not opened:
+                start = found.end()
+        elif mark in "<([{":
+            opened.append(mark)
+        elif mark == ">":
+            if opened and opened[-1] == "<":
+                opened.pop()
+        elif mark in ")]}":
+            while opened and opened.pop() == "<":
+                pass
+    return spelled[start:]
+
+
 def _drops_out(builder, handle):
     """Whether a parsed parameter spells to nothing and so is not a parameter at all.
 
@@ -2002,9 +2031,9 @@ class ItaniumParser:
             spelled = _without_abi_tags(self.builder.spell(bare))
         else:
             # A scope not from an <unqualified-name> (substitution, `<template-param>`,
-            # `<decltype>`): the arguments and tags come off the spelling, which has no
-            # `<` or `[` of its own.
-            spelled = self.builder.spell(scope[-1])
+            # `<decltype>`): the arguments and tags come off the spelling, whose last
+            # component has no `<` or `[` of its own.
+            spelled = _last_component(self.builder.spell(scope[-1]))
             cut = min((index for index in (spelled.find("<"), spelled.find("[")) if index > 0), default=-1)
             if cut > 0:
                 spelled = spelled[:cut]
