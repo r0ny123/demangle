@@ -42,6 +42,11 @@ the reference demanglers, and a **Performance** section.
 - **`to_dict()` writes the same `$ref`s whatever else is being parsed.** The table of
   shared leaves was emptied when it filled up, in the middle of another thread's parse if
   one was running, and a leaf that thread had already read came back as a second node.
+- **A template named in a lambda's parameters no longer stands in for the lambda's own.**
+  `[]<class... T>(std::tuple<T...>)` printed `std::tuple<auto...>`, and an `auto&&` after
+  a `std::vector<char>&` printed as `char&&`. A template in a Clang `enable_if` condition
+  did the same to the function's parameters, and a `>` in a condition had brackets it
+  doesn't need there.
 
 ## [0.9.9] - 2026-12-17
 

@@ -894,13 +894,30 @@ def _spelled_as_a_string(ours, first):
 
 
 def _llvm_left_a_lambda_parameter_unresolved(ours, first):
-    """Whether `first` is `ours` with `auto` or `$T<n>` where `ours` names a type."""
+    """Whether `first` is `ours` with `auto` or `$T<n>` where `ours` names a type.
+
+    Only outside the lambda's own parameter list, which declares the `auto`.
+    """
     if first is None or first == ours or "'lambda" not in first:
         return False
     pieces = re.split(r"\bauto\b|\$T\d*", first)
     if len(pieces) == 1:
         return False
+    if not _lambda_parameter_lists(first) <= _lambda_parameter_lists(ours):
+        return False
     return re.fullmatch(".+?".join(re.escape(piece) for piece in pieces), ours) is not None
+
+
+def _lambda_parameter_lists(text):
+    lists = set()
+    for name in re.finditer(r"'lambda\d*'", text):
+        depth = 0
+        for end in range(name.end(), len(text)):
+            depth += (text[end] in "(<") - (text[end] in ")>")
+            if depth == 0 and text[end] == ")":
+                lists.add(text[name.end() : end + 1])
+                break
+    return lists
 
 
 def _libiberty_dropped_a_return_scope_qualifier(ours, first):
