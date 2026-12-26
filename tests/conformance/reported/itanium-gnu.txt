@@ -31,3 +31,4 @@ _Z4callIN1n2g1MUlT_E_EEDaS2_	auto call<n::g1::{lambda(auto:1)#1}>(n::g1::{lambda
 _Z5take2IlN1n2g2MUlTyT_PS2_E_EEvS2_T0_S3_PS5_	void take2<long, n::g2::{lambda<typename $T0>($T0, $T0*)#1}>(long, n::g2::{lambda<typename $T0>($T0, $T0*)#1}, long*, n::g2::{lambda<typename $T0>($T0, $T0*)#1}*)
 _Z4callIN1n2g4MUlTpTyDpT_E_EEDaT_	auto call<n::g4::{lambda<typename... $T0>(($T0)...)#1}>(n::g4::{lambda<typename... $T0>(($T0)...)#1})
 _Z4callIN1n2g5MUlTyTnT_3BoxIS2_EDtT0_EE_EEDaS2_	auto call<n::g5::{lambda<typename $T0, $T0 $N1>(Box<$T0>, decltype ($N1))#1}>(n::g5::{lambda<typename $T0, $T0 $N1>(Box<$T0>, decltype ($N1))#1})
+_Z2x5IJicEEvDpNSt6vectorIT_SaIS1_EE8iteratorEDpRS3_	void x5<int, char>(std::vector<int, std::allocator<int> >::iterator, std::vector<char, std::allocator<char> >::iterator, std::vector<int, std::allocator<int> >&, std::vector<char, std::allocator<char> >&)

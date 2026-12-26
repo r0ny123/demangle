@@ -138,15 +138,17 @@ class DeferredProduction:
     There is nothing to freeze *or* to defer in the handle itself, because a handle is
     already-built output. What is kept instead is where the production was written, so
     the parser can read it again under the scope now in force. The span is a complete
-    `<type>`, and a `<type>` can only back-reference entries recorded before it, so
-    re-reading one terminates: each step moves strictly earlier in the table.
+    `<type>`, or a `<prefix>` from the `N` of its nested name on, and either can only
+    back-reference entries recorded before it, so re-reading one terminates: each step
+    moves strictly earlier in the table.
     """
 
-    __slots__ = ("end", "start", "symbolic")
+    __slots__ = ("end", "prefix", "start", "symbolic")
 
-    def __init__(self, start, end, symbolic=None):
+    def __init__(self, start, end, symbolic=None, prefix=False):
         self.start = start
         self.end = end
+        self.prefix = prefix
         #: As `ParameterReference.symbolic`, already spelled.
         self.symbolic = symbolic
 
@@ -211,7 +213,7 @@ class SubstitutionTable:
             entries.append(handle)
         return handle
 
-    def defer_last(self, start, end, symbolic=None):
+    def defer_last(self, start, end, symbolic=None, prefix=False):
         """Replace the entry just recorded with the span it was written at.
 
         Called by the production itself, once it knows a template parameter was resolved
@@ -219,7 +221,7 @@ class SubstitutionTable:
         the entry *is* changes.
         """
         if self._entries:
-            self._entries[-1] = DeferredProduction(start, end, symbolic)
+            self._entries[-1] = DeferredProduction(start, end, symbolic, prefix)
 
     def drop_last(self, mark):
         """Forget the entry a production just recorded, if it recorded one.
