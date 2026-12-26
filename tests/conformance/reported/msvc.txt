@@ -1,0 +1,5 @@
+# clang-cl's thunk of a conversion operator, and members that are qualified pointers.
+??BC@@W3AEHXZ	[thunk]: public: virtual int __thiscall C::operator int`adjustor{4}'(void)
+??BC2@@W7EBA_NXZ	[thunk]: public: virtual bool __cdecl C2::operator bool`adjustor{8}'(void) const
+?f1@@YAXPERM@@QEAH@Z	void __cdecl f1(int *const M::*)
+?gvv@@3PSM@@RAHS1@	int *volatile M::*gvv

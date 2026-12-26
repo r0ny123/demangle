@@ -397,6 +397,13 @@ MEMBER_DATA_POINTERS = [
     ("?m@@3PQfoo@@HQ1@", "int foo::*m"),
     ("?m@@3PRfoo@@DR1@", "char const foo::*m"),
     ("?m@@3PQfoo@@HR1@", "int const foo::*m"),
+    # a member that is a qualified pointer itself says how twice
+    ("?f1@@YAXPERM@@QEAH@Z", "void __cdecl f1(int *const M::*)"),
+    ("?f2@@YAXPSM@@RAH@Z", "void __cdecl f2(int *volatile M::*)"),
+    ("?f3@@YAXPETM@@SEAH@Z", "void __cdecl f3(int *const volatile M::*)"),
+    ("?f7@@YAXPERM@@Q6AHH@Z@Z", "void __cdecl f7(int (__cdecl *const M::*)(int))"),
+    ("?f8@@YAXPERM@@QEQ1@H@Z", "void __cdecl f8(int M::*const M::*)"),
+    ("?gv@@3PERM@@QEAHER1@", "int *const M::*gv"),
 ]
 
 
@@ -482,6 +489,8 @@ THUNKS_AND_ADDRESSES = [
         "??_EDerived@ns@@W?B@EAAPEAXI@Z",
         "[thunk]: public: virtual void * __cdecl ns::Derived::`vector deleting dtor'`adjustor{4294967295}'(unsigned int)",
     ),
+    ("??BC@@W3AEHXZ", "[thunk]: public: virtual int __thiscall C::operator int`adjustor{4}'(void)"),
+    ("??BC2@@W7EBA_NXZ", "[thunk]: public: virtual bool __cdecl C2::operator bool`adjustor{8}'(void) const"),
     # a vcall names no access and carries no parameters
     ("??_9Base@@$B7AA", "[thunk]: __cdecl Base::`vcall'{8, {flat}}"),
     # a conversion operator's name is its return type, in the vtordisp form too
@@ -1831,6 +1840,11 @@ class MsvcConversionInTemplateArgumentTestSuite(unittest.TestCase):
 
     def test_the_lenient_call_returns_the_name_unchanged(self):
         self.assertEqual(demangle.demangle(self.NAME), self.NAME)
+
+    def test_so_is_one_with_no_signature(self):
+        for mangled in ("??BFoo@@9", "??__E??BFoo@@9@@YAXXZ"):
+            with self.subTest(mangled=mangled), self.assertRaisesRegex(demangle.ParseError, "not a decorated name"):
+                demangle.demangle_strict(mangled, language="msvc")
 
     def test_a_conversion_operator_in_a_signature_still_reads(self):
         self.assertEqual(demangle.demangle("??BA@@QAEHXZ"), "public: int __thiscall A::operator int(void)")

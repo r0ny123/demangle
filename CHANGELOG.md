@@ -130,6 +130,9 @@ the reference demanglers, and a **Performance** section.
   address of a variable template, `operator< <int>` in an expression, `int (* (A::*)())()`
   for a member function that returns a function pointer, `A<B<int>>` where the argument
   pack ends in an empty expansion, and `A<, int>` where it starts with one.
+- **Two MSVC names that clang-cl writes are read.** The thunk of an `operator int()` that
+  overrides two bases, `??BC@@W3AEHXZ`, and a pointer to a member that is a `const` or
+  `volatile` pointer itself, `int *const A::*`.
 
 ## [0.9.9] - 2026-12-17
 

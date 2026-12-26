@@ -1473,13 +1473,13 @@ class _Demangler:
         class and what the member itself is qualified by, so "PRfoo@@D" is
         "char const foo::*".
         """
-        member_quals = _MEMBER_DATA_QUALS[self.take()] + unaligned
+        member_quals = _MEMBER_DATA_QUALS[self.take()]
         owner = self.qualifiedName()[0]
-        if self.peek() in ("Q", "R", "S") and self.text[self.pos + 1 : self.pos + 2] not in ("6", "8"):
-            # The reference drops a qualified member pointer's qualifiers ("PQfoo@@SAPEAX" is
-            # "void **foo::*"), and nothing says which is right.
+        if _POINTER_KINDS.get(self.peek(), ()) not in ((), member_quals):
+            # A pointer says again how it is qualified, "PRfoo@@QAH" for "int *const foo::*".
+            # Where the two differ the reference goes by the first, and nothing says which is right.
             raise _Bail
-        member = self.type(member_quals)
+        member = self.type(member_quals + unaligned)
         self.simple = False
         return Indirection(f"{owner}::{token}", own_quals, member)
 
@@ -1724,12 +1724,20 @@ class _Demangler:
         if char == "9":
             # a name with no signature at all: the linkage is what is being spelled
             self.take()
+            if _CONVERSION_MARK in name:
+                # which leaves nothing to call a conversion operator
+                raise _Bail
             if not self.nested and not self.eof():
                 raise _Bail
             return Raw(f'extern "C" {name}')
         if (special_form == "data") != (char in "67"):
             raise _Bail
-        if self.requires_signature and char not in "Y$" and char not in _FUNCTION_ACCESS:
+        if (
+            self.requires_signature
+            and char not in "Y$"
+            and char not in _FUNCTION_ACCESS
+            and char not in _ADJUSTOR_ACCESS
+        ):
             # this one runs code: a signature, never storage
             raise _Bail
         if char in "67":
