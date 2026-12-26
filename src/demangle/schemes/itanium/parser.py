@@ -836,23 +836,28 @@ class ItaniumParser:
         reader = self.reader
         attributes = ""
         pos = reader.pos
-        if pos < reader.length and reader.text[pos] == "U" and reader.startswith("Ua9enable_ifI"):
-            # `Ua <source-name> <template-arg>* E` is a vendor attribute; `enable_if` is
-            # the only one either reference spells, and it goes after the signature.
-            reader.pos += len("Ua9enable_ifI")
-            conditions = []
-            while not reader.eat("E"):
-                if reader.eof:
-                    raise TruncatedError(self._mangled, reader.pos, "unterminated enable_if attribute")
-                condition, _ = self.template_arg()
-                if condition is not None:
-                    conditions.append(builder.spell(condition))
-            attributes = f" [enable_if:{', '.join(conditions)}]"
         explicit_object = self._explicit_object
         self._explicit_object = False
         was_naming = self._naming
         self._naming = False
         try:
+            if pos < reader.length and reader.text[pos] == "U" and reader.startswith("Ua9enable_ifI"):
+                # `Ua <source-name> <template-arg>* E` is a vendor attribute; `enable_if` is
+                # the only one either reference spells, and it goes after the signature.
+                reader.pos += len("Ua9enable_ifI")
+                conditions = []
+                while not reader.eat("E"):
+                    if reader.eof:
+                        raise TruncatedError(self._mangled, reader.pos, "unterminated enable_if attribute")
+                    if reader.eat("X"):
+                        # `template_arg` would bracket a `>`, for the list it could end.
+                        condition = self._element()
+                        reader.expect("E")
+                    else:
+                        condition, _ = self.template_arg()
+                    if condition is not None:
+                        conditions.append(builder.spell(condition))
+                attributes = f" [enable_if:{', '.join(conditions)}]"
             if self._no_return_type:
                 # A conversion operator encodes no return type: `_ZN1ScviEiv` is
                 # `S::operator int(int, void)`.
@@ -2167,6 +2172,10 @@ class ItaniumParser:
             saw_pack = False
             was_reading_closure = self._reading_closure_signature
             self._reading_closure_signature = True
+            # The template a parameter's type names declares nothing here, so its
+            # arguments do not become the `T_` scope.
+            was_naming = self._naming
+            self._naming = False
             try:
                 while reader.peek2() in _PARAMETER_DECLARATIONS:
                     # A pack must be last; `c++filt` 2.42 stops the list at `Tp Ty Ty`
@@ -2199,6 +2208,7 @@ class ItaniumParser:
                     # references refuse `UlE_`.
                     raise ParseError(self._mangled, reader.pos, "a lambda signature with no parameter types")
             finally:
+                self._naming = was_naming
                 self._reading_closure_signature = was_reading_closure
                 self._closure_level = was_closure_level
                 self._parameter_counts = saved_counts

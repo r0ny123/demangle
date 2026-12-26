@@ -50,3 +50,5 @@ __imp__Z3foov	import thunk for foo()
 __imp___Z3foov	import thunk for foo()
 __imp__ZN2ns3barIiEEvT_	import thunk for void ns::bar<int>(int)
 __imp__ZNSt6vectorIiSaIiEE9push_backERKi	import thunk for std::vector<int, std::allocator<int>>::push_back(int const&)
+_Z4callIZ1fvEUlTpTySt5tupleIJDpT_EEE_EvT_	void call<f()::'lambda'<typename ...$T>(std::tuple<$T...>)>(f()::'lambda'<typename ...$T>(std::tuple<$T...>))
+_Z1fIcEUa9enable_ifIXgtst1BIiELi0EEEvT_	void f<char>(char) [enable_if:sizeof (B<int>) > 0]
