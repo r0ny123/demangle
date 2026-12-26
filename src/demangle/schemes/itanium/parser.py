@@ -401,6 +401,9 @@ class ItaniumParser:
         "_closure_prefix_seen",
         "_closure_prefix_substitutes",
         "_component_has_no_base_name",
+        "_concept_entries",
+        "_concepts_substitute",
+        "_constraint_at",
         "_conversion_unbound",
         "_ctor_dtor",
         "_declaration_after_a_pack",
@@ -492,6 +495,11 @@ class ItaniumParser:
         #: template names whose arguments must follow.
         self._closure_prefix_entries: set[int] | None = None
         self._template_name_entries: set[int] | None = None
+        #: Whether a concept with arguments and no scope is entered in the table, and where
+        #: those that were sit. See `_type_constraint`.
+        self._concepts_substitute = True
+        self._concept_entries: set[int] | None = None
+        self._constraint_at = -1
         #: The lowest table index a `<template-template-param>` took, and whether an `S<n>_`
         #: resolved at or after it. `T_ I ... E` records the parameter and its specialisation
         #: (5.1.10; g++ and clang agree, `T_IT0_Li3EES5_`); llvm-cxxfilt 18 records only the
@@ -1123,8 +1131,7 @@ class ItaniumParser:
                 # <substitution> is not recorded again (llvm-cxxfilt refuses
                 # `_ZSbIwEvS_`).
                 if candidate:
-                    self.subs.remember(base, "unscoped-template-name")
-                    self._template_name_entries = self._note_entry(self._template_name_entries)
+                    self._remember_template_name(base, pos)
                 specialised = self.apply_template_args(base)
                 self._record_specialised(specialised)
                 return specialised, (), "", True
@@ -1137,12 +1144,21 @@ class ItaniumParser:
 
         base = self.unqualified_name()
         if reader.peek() == "I":
-            self.subs.remember(base, "unscoped-template-name")
-            self._template_name_entries = self._note_entry(self._template_name_entries)
+            self._remember_template_name(base, pos)
             specialised = self.apply_template_args(base)
             self._record_specialised(specialised)
             return specialised, (), "", True
         return base, (), "", False
+
+    def _remember_template_name(self, base, start):
+        """Enter an <unscoped-template-name>, unless `_type_constraint` says not to."""
+        concept = start == self._constraint_at
+        if concept and not self._concepts_substitute:
+            return
+        self.subs.remember(base, "unscoped-template-name")
+        self._template_name_entries = self._note_entry(self._template_name_entries)
+        if concept:
+            self._concept_entries = self._note_entry(self._concept_entries)
 
     def _record_specialised(self, handle):
         specialised = self._specialised_handles
@@ -2371,6 +2387,8 @@ class ItaniumParser:
         index = reader.seq_id()
         if index >= self._template_template_param_floor:
             self._template_template_shifted = True
+        if self._concept_entries is not None and index in self._concept_entries and pos - 1 != self._constraint_at:
+            raise SubstitutionMisuse(self._mangled, pos, f"substitution {spell_substitution(index)} names a concept")
         entries = self.subs._entries
         entry = entries[index] if index < len(entries) else self.subs.lookup(index)
         kind = type(entry)
@@ -2971,7 +2989,7 @@ class ItaniumParser:
             # Clang writes these, and counts them as it does `auto`.
             placeholder = "auto" if pair == "Dk" else "decltype(auto)"
             reader.pos += 2
-            constrained = builder.raw(f"{builder.spell(self.name()[0])} {placeholder}")
+            constrained = builder.raw(f"{builder.spell(self._type_constraint())} {placeholder}")
             return self.subs.remember(constrained, "type") if self._auto_substitutes else constrained
 
         if pair == "Dy":
@@ -3346,7 +3364,7 @@ class ItaniumParser:
             self._in_constraint = True
             self._naming = False
             try:
-                concept = self.builder.spell(self.name()[0])
+                concept = self.builder.spell(self._type_constraint())
             finally:
                 self._in_constraint = outer
                 self._naming = outer_naming
@@ -3428,6 +3446,24 @@ class ItaniumParser:
         if self.options.gnu_closure_spelling:
             return f"${kind}{index}"
         return f"${kind}" + ("" if index == 0 else str(index - 1))
+
+    def _type_constraint(self):
+        """The concept a type is held to: `<type-constraint> ::= <name>`.
+
+        Clang writes it as it does any template, `N2ns4LikeIiEE`, and enters it in the
+        table. g++ 14 writes the arguments after the name, `N2ns4LikeEIiE`, and doesn't. A
+        concept with no scope to close is `4LikeIiE` to both, and is read as Clang's until
+        the name shows it isn't; `parse` then starts over.
+        """
+        reader = self.reader
+        self._constraint_at = reader.pos
+        concept, _, _, specialised = self.name()
+        if specialised or reader.peek() != "I":
+            return concept
+        if self._concept_entries:
+            raise SubstitutionMisuse(self._mangled, reader.pos, "a concept written both ways")
+        self._concepts_substitute = False
+        return self.builder.template(concept, self.template_arguments(), not self._trailing_empty_pack)
 
     def template_arguments(self, install_scope=False):
         """A template argument list.
@@ -4261,7 +4297,7 @@ class ItaniumParser:
                 # the expression is valid.
                 expression = self.expression()
                 no_throw = reader.eat("N")
-                constraint = self.name()[0] if reader.eat("R") else None
+                constraint = self._type_constraint() if reader.eat("R") else None
                 braced = no_throw or constraint is not None
                 parts += [" {", expression, "}"] if braced else [" ", expression]
                 if no_throw:
@@ -5063,8 +5099,8 @@ def parse(mangled, builder, limits=DEFAULT_LIMITS, options=DEFAULT_OPTIONS):
 
     Read again under the other numbering rule where a back-reference ran past the
     substitution table or named something no type can be: see
-    `ItaniumOptions.undeduced_auto_substitution` and `closure_prefix_substitution`. A
-    caller who chose a rule is not second-guessed.
+    `ItaniumOptions.undeduced_auto_substitution` and `closure_prefix_substitution`, and
+    `_type_constraint`. A caller who chose a rule is not second-guessed.
     """
     return _read(mangled, builder, limits, options, ItaniumParser.parse)
 
@@ -5091,6 +5127,11 @@ def _read(mangled, builder, limits, options, read):
                 # Both at once: upstream clang targeting Darwin counts the closure
                 # prefix and not the `auto`, the opposite of Apple's fork on both.
                 rules.append({**rules[0], **rules[1]})
+            if parser._concept_entries:
+                # g++ 14's, which leaves a concept out, with its `sr` as well as without.
+                # See `_type_constraint`.
+                rules.append({"_concepts_substitute": False, "_old_unresolved_names": True})
+                rules.append({"_concepts_substitute": False})
             if options.inherited_constructor_substitution is None and parser._inherited_base_seen:
                 # g++'s rule for an inheriting constructor's base type, which clang's
                 # first reading omits; a g++ name then runs past the table. Not combined

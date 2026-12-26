@@ -1317,6 +1317,68 @@ class TestTemplateParameterLevels:
         )
 
 
+class TestGccsTypeConstraints:
+    """g++ 14 closes a concept's scope before the arguments, `N2ns4LikeEIT_E`, and leaves
+    the concept out of the table. Clang writes `N2ns4LikeIT_EE` and enters it. No reference
+    demangler reads g++'s, so what is expected here is the declaration.
+    """
+
+    @pytest.mark.parametrize("style", ["llvm", "gnu"])
+    @pytest.mark.parametrize(
+        ("mangled", "expected"),
+        [
+            # template<class T, Like<T> U> void a(T*, U*, U*, T*);
+            ("_Z1aIiTk4LikeIT_EcEvPS0_PT0_S3_S1_", "void a<int, char>(int*, char*, char*, int*)"),
+            # template<class T, std::same_as<T> U> void b(T*, U*, U*, T*);
+            ("_Z1bIiTkSt7same_asIT_EcEvPS0_PT0_S3_S1_", "void b<int, char>(int*, char*, char*, int*)"),
+            # template<class T, ns::Like<T> U> void c(T*, U*, U*, T*);
+            ("_Z1cIiTkN2ns4LikeEIT_EcEvPS1_PT0_S4_S2_", "void c<int, char>(int*, char*, char*, int*)"),
+            # template<class T, Like<T> U, ns::Like<T> V> void d(T*, U*, V*, V*, U*, T*);
+            (
+                "_Z1dIiTk4LikeIT_EcTkN2ns4LikeEIS0_EsEvPS0_PT0_PT1_S6_S4_S2_",
+                "void d<int, char, short>(int*, char*, short*, short*, char*, int*)",
+            ),
+            # libstdc++'s own.
+            (
+                "_ZStssIiTkSt25three_way_comparable_withIT_St16partial_orderingEiE"
+                "NSt8__detail18__cmp3way_res_implIS0_T0_E4typeERKSt8optionalIS0_ERKS7_IS4_E",
+                "std::__detail::__cmp3way_res_impl<int, int>::type "
+                "std::operator<=><int, int>(std::optional<int> const&, std::optional<int> const&)",
+            ),
+        ],
+    )
+    def test_on_a_parameter(self, mangled, expected, style):
+        assert demangle.demangle_strict(mangled, style=style) == expected
+
+    @pytest.mark.parametrize(
+        ("mangled", "concept"),
+        [
+            # template<class T, class U> requires requires(T a) { {a + a} -> ns::Like<U>; }
+            # void e(T*, U*, U*, T*);
+            ("_Z1eIicQrQT__Xplfp_fp_RN2ns4LikeEIT0_EEEvPS0_PS2_S4_S3_", "ns::Like"),
+            ("_Z1eIicQrQT__Xplfp_fp_R4LikeIT0_EEEvPS0_PS1_S3_S2_", "Like"),
+        ],
+    )
+    def test_on_a_requirement(self, mangled, concept):
+        assert demangle.demangle_strict(mangled, style="gnu") == (
+            "void e<int, char>(int*, char*, char*, int*) "
+            f"requires requires (int) {{ {{{{parm#1}}+{{parm#1}}}} -> {concept}<char>; }}"
+        )
+
+    @pytest.mark.parametrize(
+        "mangled",
+        [
+            "_Z1hIiTk4LikeIT_EcEDtsr3BoxIS0_E1xEPS2_PT0_S6_S4_",
+            "_Z1hIiTkN2ns4LikeEIT_EcEDtsr3BoxIS1_E1xEPS3_PT0_S7_S5_",
+        ],
+    )
+    def test_beside_the_scope_gcc_writes(self, mangled):
+        """g++ 14 also still writes `sr3BoxIS0_E1x`, for `decltype(Box<T>::x)`."""
+        assert demangle.demangle_strict(mangled) == (
+            "decltype(Box<int>::x) h<int, char>(Box<int>*, char*, char*, Box<int>*)"
+        )
+
+
 class TestAnAutoBelongsToTheLambdasOwnLevel:
     """A reference that binds nothing is an `auto` only at the lambda's level.
 
