@@ -412,6 +412,16 @@ class TestFirstCharacterScreen:
         for name in ("anything at all", "_Z1fv", "?f@@YAXH@Z", "x"):
             assert plain in registry.candidates(name)
 
+    def test_first_characters_no_scheme_lists_share_an_entry(self, monkeypatch):
+        """A text can begin its words with a million different ones."""
+        greek = LanguagePlugin(name="greek", detect=lambda name: False, parse=lambda *args: None, first_characters="λ")
+        monkeypatch.setattr(registry, "_plugins", {**registry._plugins, "greek": greek})
+        monkeypatch.setattr(registry, "_ordered", None)
+        monkeypatch.setattr(registry, "_by_first", None)
+        for code in range(0x370, 0x400):
+            assert (greek in registry.candidates(chr(code) + "__f")) is (chr(code) == "λ")
+        assert len(registry._by_first or ()) == 2
+
 
 class TestDetectScreen:
     """`DETECT_SCREEN` lets the registry skip a scheme with no first character of its own
