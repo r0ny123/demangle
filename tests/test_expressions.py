@@ -1518,9 +1518,41 @@ class TestTheQualifiedFormOfAnUnresolvedName:
             "test7::int_c<test7::meta<int>::value + test7::meta<double>::value>::type*)"
         )
 
-    def test_the_arguments_are_not_part_of_the_substitution_the_type_records(self):
-        """The reference records the bare parameter, so a later `S_` names it alone."""
+    def test_the_type_takes_an_entry(self):
         assert demangle.demangle("_Z1fIiEvDTsrT_1xES0_") == "void f<int>(decltype(int::x), int)"
+
+    @pytest.mark.parametrize(
+        ("mangled", "expected"),
+        [
+            # template<template<class> class C, class T> void h(Num<C<T>::value>, A<T>, A<T>*)
+            (
+                "_Z1hI2IsiEv3NumIXsrT_IT0_E5valueEE1AIS3_EPS7_",
+                "void h<Is, int>(Num<Is<int>::value>, A<int>, A<int>*)",
+            ),
+            # void k(Num<C<T>::value>, C<T>*, T)
+            ("_Z1kI2IsiEv3NumIXsrT_IT0_E5valueEEPS4_S3_", "void k<Is, int>(Num<Is<int>::value>, Is<int>*, int)"),
+            # Clang's auto n(C<T>* p, A<T>, A<T>*) -> decltype(p->~C<T>())
+            (
+                "_Z1nI2IsiEDTclptfp_dnT_IT0_EEEPS3_1AIS2_EPS7_",
+                "decltype(fp->~Is<int>()) n<Is, int>(Is<int>*, A<int>, A<int>*)",
+            ),
+            # g++'s template<class T> void m(Num<Is<T>::value && !Is<A<T>>::value>, B<T>, B<T>*)
+            (
+                "_Z1mIiEv3NumIXaasr2IsIT_E5valuentsrS1_I1AIS2_EE5valueEE1BIS2_EPS9_",
+                "void m<int>(Num<Is<int>::value && !Is<A<int>>::value>, B<int>, B<int>*)",
+            ),
+            # The call operator of a []<template<class> class C, class T>(Num<C<T>::value>, C<T>*, T*)
+            # in a function with the same three in its signature.
+            (
+                "_ZZ1fI2IsiEDa3NumIXsrT_IT0_E5valueEEPS4_S3_ENKUlTtTyETyS5_S6_PS3_E_clIS0_cEEDaS5_S6_S7_",
+                "auto auto f<Is, int>(Num<Is<int>::value>, Is<int>*, int)::'lambda'<template<typename $T> typename $TT, "
+                "typename $T0>(Num<$TT<$T0>::value>, $TT<$T0>*, $T0*)::operator()<Is, char>"
+                "(Num<Is<char>::value>, Is<char>*, char*) const",
+            ),
+        ],
+    )
+    def test_and_so_does_the_type_with_its_arguments(self, mangled, expected):
+        assert demangle.demangle_strict(mangled) == expected
 
     @pytest.mark.parametrize(
         ("mangled", "expected"),

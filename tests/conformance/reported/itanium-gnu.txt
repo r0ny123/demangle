@@ -32,3 +32,7 @@ _Z5take2IlN1n2g2MUlTyT_PS2_E_EEvS2_T0_S3_PS5_	void take2<long, n::g2::{lambda<ty
 _Z4callIN1n2g4MUlTpTyDpT_E_EEDaT_	auto call<n::g4::{lambda<typename... $T0>(($T0)...)#1}>(n::g4::{lambda<typename... $T0>(($T0)...)#1})
 _Z4callIN1n2g5MUlTyTnT_3BoxIS2_EDtT0_EE_EEDaS2_	auto call<n::g5::{lambda<typename $T0, $T0 $N1>(Box<$T0>, decltype ($N1))#1}>(n::g5::{lambda<typename $T0, $T0 $N1>(Box<$T0>, decltype ($N1))#1})
 _Z2x5IJicEEvDpNSt6vectorIT_SaIS1_EE8iteratorEDpRS3_	void x5<int, char>(std::vector<int, std::allocator<int> >::iterator, std::vector<char, std::allocator<char> >::iterator, std::vector<int, std::allocator<int> >&, std::vector<char, std::allocator<char> >&)
+_Z1hI2IsiEv3NumIXsrT_IT0_E5valueEE1AIS3_EPS7_	void h<Is, int>(Num<Is<int>::value>, A<int>, A<int>*)
+_Z1kI2IsiEv3NumIXsrT_IT0_E5valueEEPS4_S3_	void k<Is, int>(Num<Is<int>::value>, Is<int>*, int)
+_Z1mIiEv3NumIXaasr2IsIT_E5valuentsrS1_I1AIS2_EE5valueEE1BIS2_EPS9_	void m<int>(Num<Is<int>::value&&(!Is<A<int> >::value)>, B<int>, B<int>*)
+_ZZ1fI2IsiEDa3NumIXsrT_IT0_E5valueEEPS4_S3_ENKUlTtTyETyS5_S6_PS3_E_clIS0_cEEDaS5_S6_S7_	auto f<Is, int>(Num<Is<int>::value>, Is<int>*, int)::{lambda<template<typename> class $TT0, typename $T1>(Num<$TT0<$T1>::value>, $TT0<$T1>*, $T1*)#1}::operator()<Is, char>(Num<Is<char>::value>, Is<char>*, char*) const
