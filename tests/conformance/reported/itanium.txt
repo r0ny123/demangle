@@ -62,3 +62,5 @@ _ZN3SubIiLb0EEC1IdEET_QntL_ZNS_IS2_XT0_EE5storeEE	Sub<int, false>::Sub<double>(d
 _ZNKSt6ranges9__sort_fnclITkSt22random_access_iteratorPiTkSt12sentinel_forIT_ES2_NS_4lessESt8identityQ8sortableIS4_T1_T2_EEES4_S4_T0_S7_S8_	int* std::ranges::__sort_fn::operator()<int*, int*, std::ranges::less, std::identity>(int*, int*, T1, T2) const
 _ZN2C1IiEcvPT_ITk4SameIS1_EcEEv	C1<int>::operator char*<char>()
 _ZN2C2IiEcvT_ITk4SameIPS1_ElEEv	C2<int>::operator long<long>()
+_Z2a2I3HasEvT_NDtfL0p_E4typeES2_S3_S1_	void a2<Has>(Has, decltype(fp)::type, decltype(fp), decltype(fp)::type, Has)
+_Z2a4I3HasiEvT_NDtfL0p_E2tmIT0_E2inES2_S5_S4_PS4_	void a4<Has, int>(Has, decltype(fp)::tm<int>::in, decltype(fp), decltype(fp)::tm<int>, int, int*)

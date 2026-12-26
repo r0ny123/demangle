@@ -16,3 +16,4 @@ _ZTV6HolderIZ4mainEUlOT_DpT0_E_E	vtable for Holder<main::{lambda(auto:1&&, (auto
 _ZTI1AIXadL_Z1gIiEvT_EEE	typeinfo for A<&(void g<int>(int))>
 _Z1fIidEvT_Q1CIXL_ZN1AIT0_T_E1gEEEE	void f<int, double>(int) requires C<A<double, int>::g>
 _Z1kIPiZ1hIiQ1CI3BoxIT_EEEvPS4_EUlvE_EvS5_T0_	void k<int*, h<int>(Box<int>*) requires C<Box<int> >::{lambda()#1}>(Box<int*>*, h<int>(Box<int>*) requires C<Box<int> >::{lambda()#1})
+_Z4wrapI3HasEvT_NDTcvS1__EE4typeEP3BoxIS2_E	void wrap<Has>(Has, decltype ((Has)())::type, Box<decltype ((Has)())>*)
