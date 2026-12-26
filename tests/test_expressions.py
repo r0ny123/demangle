@@ -1228,6 +1228,23 @@ class TestProductionsTakenFromLibcxxabi:
         assert demangle.demangle("_Z1fU13block_pointerFvvE") == "f(void () block_pointer)"
         assert demangle.demangle("_Z1fPU13block_pointerFvvE") == "f(void () block_pointer*)"
 
+    @pytest.mark.parametrize(
+        ("mangled", "expected"),
+        [
+            ("_Z1fU13block_pointerFviE", "f(void ( block_pointer)(int))"),
+            ("_Z1fU8__strongU13block_pointerFviE", "f(void ( block_pointer __strong)(int))"),
+            ("_Z1fPU7stdcallFviE", "f(void ( stdcall*)(int))"),
+            ("_Z1fPU3AS1A3_i", "f(int ( AS1*) [3])"),
+            ("_Z1fU13block_pointerFPFvcEiE", "f(void (* ( block_pointer)(int))(char))"),
+            ("_Z1f1AIFU13block_pointerFvcEiEE", "f(A<void ( block_pointer(int))(char)>)"),
+            ("_Z1fIiEU13block_pointerFvcET_", "void ( block_pointerf<int>(int))(char)"),
+            ("_Z1fIiEKPFvcET_", "void (* constf<int>(int))(char)"),
+        ],
+    )
+    def test_the_gnu_style_puts_it_in_the_declarator(self, mangled, expected):
+        """As c++filt does, spaces and all: one in front of it, none after."""
+        assert demangle.demangle(mangled, style="gnu") == expected
+
     def test_a_tagged_abbreviation_is_substitutable_and_a_bare_one_is_not(self):
         """ABI 5.1.2: the tags are appended and *the result* is a component."""
         assert demangle.demangle("_Z1fSsB1XS_") == "f(std::string[abi:X], std::string[abi:X])"

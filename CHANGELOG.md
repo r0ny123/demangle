@@ -171,6 +171,9 @@ the reference demanglers, and a **Performance** section.
   types after one: GCC 15's `operator<` for `std::variant` took a `variant<T...> const&`
   and a `variant<T...> const`. A pack in the arguments, as in `St9invocableIJiEE`, is only
   g++'s. Without one the name is read by g++'s numbers where Clang's make less sense of it.
+- **The gnu style writes a block as `c++filt` does.** A vendor qualifier on a function or
+  an array came after the whole type, `void (int) block_pointer`, which is LLVM's way.
+  `c++filt` puts it in the declarator, `void ( block_pointer)(int)`.
 
 ## [0.9.9] - 2026-12-17
 
