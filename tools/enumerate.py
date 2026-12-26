@@ -295,10 +295,6 @@ ACCEPTED = {
         # in `parseTemplateArg`, `c++filt` everywhere. Asked of the parser, since `LZ` in
         # the text can span two productions.
         or (first is None and _names_an_entity_with_a_bare_z(name))
-        # Or a `Dk`/`DK` placeholder recorded as a substitution candidate (5.1.10), which
-        # `llvm-cxxfilt` 18 does not record, shifting every later back-reference
-        # (`_Z1fDKN1A1BE`).
-        or _records_a_constrained_placeholder(name)
         # Or a back-reference to the entry a pack-bound `<template-param>` contributed,
         # resolved here to the whole pack (CONFORMANCE.md note 17); the references each
         # pick a different member. See `_back_reference_names_a_pack_bound_parameter`.
@@ -1070,18 +1066,6 @@ def _back_reference_names_a_pack_bound_parameter(mangled):
     """
     parser = _itanium_parser_after_reading(mangled)
     return parser is not None and parser._pack_named_through_a_back_reference
-
-
-def _records_a_constrained_placeholder(mangled):
-    """Whether this library's reading of `mangled` entered a `Dk`/`DK` type in the table.
-
-    The flag is set wherever one was read, because reading one *is* recording one: the
-    composite is a `<type>`. No compiler emits either code, so any name carrying one is
-    a name only demanglers read, and the two read its table differently by exactly this
-    entry.
-    """
-    parser = _itanium_parser_after_reading(mangled)
-    return parser is not None and parser._constrained_placeholder_recorded
 
 
 def _nests_a_legacy_argument_pack(mangled):
