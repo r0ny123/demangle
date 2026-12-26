@@ -96,6 +96,8 @@ the reference demanglers, and a **Performance** section.
   `Box<V>...` in a signature printed as `Box<int, char>...`.
 - **A pattern that names its pack twice is expanded once per member.** `T (&...)[N]` over
   `int, char` and `1, 2` printed as `int (&) [1, 2], char (&) [1, 2]`.
+- **`demangle_type` reads the `typeid` name of a generic lambda.** It was refused for want
+  of an argument for its `auto`, as was any lambda in a template conversion operator.
 
 ## [0.9.9] - 2026-12-17
 

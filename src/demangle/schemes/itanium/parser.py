@@ -482,7 +482,6 @@ class ItaniumParser:
         "_reading_closure_signature",
         "_reading_conversion_type",
         "_reading_pattern",
-        "_reject_unbound_parameters",
         "_rework",
         "_saw_empty_pack",
         "_saw_pack",
@@ -645,9 +644,6 @@ class ItaniumParser:
             # comes out of it. `after` is the reading before this one.
             self._prefixes, self._built = after._prefixes, after._built
             self._rework = after._rework - len(mangled)
-        # Set only by `parse_type`: a bare `<type>` has no enclosing template, so an
-        # unbound `T_` is refused rather than spelled `auto` (see `template_param`).
-        self._reject_unbound_parameters = False
         # Set for the function enclosing a local name, whose return type GNU c++filt omits:
         # parsed, then discarded.
         self._drop_return = False
@@ -2621,11 +2617,6 @@ class ItaniumParser:
                     if members and not self._reading_pattern:
                         self._bare_pack_used = True
             return bound
-
-        if self._reject_unbound_parameters:
-            # A bare `<type>` can never bind this parameter; `c++filt -t` and
-            # `__cxa_demangle` refuse it.
-            raise ParseError(self._mangled, reader.pos, "template parameter with nothing to bind it")
 
         if level and level >= self.targs.depth():
             # A level not in scope at all (`TL8_1_`): the reference refuses it. Inside a
@@ -5228,7 +5219,7 @@ def parse_type(mangled, builder, limits=DEFAULT_LIMITS, options=DEFAULT_OPTIONS)
 
 
 def _bare_type(parser):
-    parser._reject_unbound_parameters = True
+    parser._naming = False
     handle = parser.type_()
     if not parser.reader.eof:
         raise ParseError(parser._mangled, parser.reader.pos, f"unconsumed input {parser.reader.remaining!r}")
