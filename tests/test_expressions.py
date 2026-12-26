@@ -443,7 +443,9 @@ class TestRefusesWhatItShould:
         with pytest.raises(DemanglingError):
             demangle.demangle_strict(mangled, language="itanium")
 
-    @pytest.mark.parametrize("mangled", ["_Zcv1BIRT_E", "_Zcv1BIRT_Ev", "_ZcvT_", "_ZN1AcvT_Ev"])
+    @pytest.mark.parametrize(
+        "mangled", ["_Zcv1BIRT_E", "_Zcv1BIRT_Ev", "_ZcvT_", "_ZN1AcvT_Ev", "_Z1fI1AEDTcldtfp_oncvT0_EET_"]
+    )
     def test_a_conversion_operator_needs_the_arguments_its_type_ran_ahead_of(self, mangled):
         """The conversion operator's reading is provisional: `_reread_conversion` makes
         it again once the arguments bind it. When none follow, nothing ever will, and

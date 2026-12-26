@@ -47,6 +47,10 @@ the reference demanglers, and a **Performance** section.
   a `std::vector<char>&` printed as `char&&`. A template in a Clang `enable_if` condition
   did the same to the function's parameters, and a `>` in a condition had brackets it
   doesn't need there.
+- **A conversion operator called in a signature stays there.** After
+  `decltype(t.operator bool())`, the next template in the name printed as
+  `operator bool<int>` instead of itself. One whose type names a parameter that isn't
+  there is refused, as both references do.
 
 ## [0.9.9] - 2026-12-17
 

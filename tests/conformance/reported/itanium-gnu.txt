@@ -10,3 +10,4 @@ _Z2éB3€v	é[abi:€]()
 _ZW2é1fv	f@é()
 _Z4callIZ1fvEUlTpTySt5tupleIJDpT_EEE_EvT_	void call<f()::{lambda<typename... $T0>(std::tuple<($T0)...>)#1}>(f()::{lambda<typename... $T0>(std::tuple<($T0)...>)#1})
 _ZZ1fvENKUlRSt6vectorIcSaIcEEOT_E_clIiEEDaS2_S4_	auto f()::{lambda(std::vector<char, std::allocator<char> >&, auto:1&&)#1}::operator()<int>(std::vector<char, std::allocator<char> >&, int&&) const
+_Z5checkI1AEDTcldtfp_oncvbEET_St6vectorIiSaIiEE	decltype (({parm#1}.(operator bool))()) check<A>(A, std::vector<int, std::allocator<int> >)
