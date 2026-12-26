@@ -67,7 +67,7 @@ _ZZN6modern13genericLambdaEvENKUlT_E_clIiEEDaS0_	auto modern::genericLambda()::'
 # c++filt 2.42 agrees with the declaration on all four. `operator()<int>` takes `int`
 # either way, as the entry above says. The libcxxabi corpus has the pack shape as
 # `_ZN1XIZ1fIiEvOT_EUlS2_DpT0_E_EclIJEEEvDpT_`, and `tests/test_conformance.py` names it
-# among the nine vectors there that record the reference's own reading.
+# among the ten vectors there that record the reference's own reading.
 _ZZN1S1gIiEEvT_ENKUlS1_E_clIiEEDaS1_	auto void S::g<int>(int)::'lambda'(auto)::operator()<int>(int) const
 _ZZN1S1gIiEEvT_ENKUliS1_E_clIiEEDaiS1_	auto void S::g<int>(int)::'lambda'(int, auto)::operator()<int>(int, int) const
 _ZZN1S1gIiEEvT_ENKUlRKS1_E_clIiEEDaS3_	auto void S::g<int>(int)::'lambda'(auto const&)::operator()<int>(int const&) const

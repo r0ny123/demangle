@@ -49,7 +49,7 @@ of what compilers shipped.
 
 | Corpus | Reference | Exact |
 |---|---|---|
-| LLVM's own Itanium vectors, `DemangleTestCases.inc` <sup>[21](#21-llvms-own-itanium-vectors)</sup> | LLVM's demangler | 29913 / 29928 |
+| LLVM's own Itanium vectors, `DemangleTestCases.inc` <sup>[21](#21-llvms-own-itanium-vectors)</sup> | LLVM's demangler | 29912 / 29928 |
 | Rust — rustc-demangle's own `#[test]` vectors <sup>[23](#23-rustc-demangles-own-vectors)</sup> | rustc-demangle's own assertions | 49 / 51 |
 | MSVC — real compiler output, `clang++ --target=x86_64-pc-windows-msvc` | `llvm-undname` 18.1.3 | 161 / 161 |
 | MSVC — Boost 1.84's NuGet packages, a sample <sup>[19](#19-msvc-over-whole-libraries)</sup> | `llvm-undname` 18.1.3 | 5843 / 5843 |
@@ -442,14 +442,14 @@ authority, and `tests/conformance/gnuv2-real-world.txt` carries 12,661 of the re
 ### 21. LLVM's own Itanium vectors
 
 `libcxxabi/test/DemangleTestCases.inc` is what the demangler behind `llvm-cxxfilt` is
-tested against, so this row is that reference measuring itself. Fifteen are left, none of
+tested against, so this row is that reference measuring itself. Sixteen are left, none of
 them a name read wrongly, and `tests/test_conformance.py` names each one:
 
 - Four are bare `<type>` manglings with no `_Z` — `i`, `PKFvRiE` — refused *as symbols*
   on purpose, as `llvm-cxxfilt` refuses them: a demangler offered every symbol in a binary
   and willing to read `i` as `int` will rename half a C library. `demangle_type()` and
   `demangle --types` read all four.
-- Nine record `llvm-cxxfilt`'s own reading of a recorded `<template-param>`, which
+- Ten record `llvm-cxxfilt`'s own reading of a recorded `<template-param>`, which
   note [17](#17-where-following-a-reference-would-be-the-defect) settles against the
   compilers' output.
 - One is a self-referential conversion operator, `_Zcv1BIRT_EIS1_E`, from LLVM's fuzz

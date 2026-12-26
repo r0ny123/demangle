@@ -56,9 +56,8 @@ class ItaniumOptions:
     symbolic_constraint_parameters: bool = True
     """Spell a template parameter inside a requires-clause by name rather than by value.
 
-    llvm-cxxfilt prints `T` where GNU c++filt substitutes the bound argument. The clause
-    itself is never printed, but it contributes entries to the substitution table that
-    the signature refers back to, so the choice is visible in the output.
+    llvm-cxxfilt prints `T` where GNU c++filt substitutes the bound argument, in the
+    clause and wherever the signature refers back to it.
 
     A clause names parameters of enclosing templates, and not all of them are in scope --
     which is the reason llvm-cxxfilt spells them symbolically in the first place. Where

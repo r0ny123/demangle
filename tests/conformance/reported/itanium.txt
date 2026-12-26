@@ -56,3 +56,9 @@ _Z5checkI1AEDTcldtfp_oncvbEET_St6vectorIiSaIiEE	decltype(fp.operator bool()) che
 _ZTIZ4mainEUlT_E_	typeinfo for main::'lambda'(auto)
 _ZTV6HolderIZ4mainEUlOT_DpT0_E_E	vtable for Holder<main::'lambda'(auto&&, auto...)>
 _ZTI1AIXadL_Z1gIiEvT_EEE	typeinfo for A<&void g<int>(int)>
+_Z2f1IiEvPT_Q1CIS1_E	void f1<int>(int*) requires C<int*>
+_Z2f3IiEvRSt6vectorIT_SaIS1_EEQsr3stdE8copyableIS3_E	void f3<int>(std::vector<int, std::allocator<int>>&) requires std::copyable<std::vector<int, std::allocator<int>>>
+_ZN3SubIiLb0EEC1IdEET_QntL_ZNS_IS2_XT0_EE5storeEE	Sub<int, false>::Sub<double>(double) requires !Sub<double, T0>::store
+_ZNKSt6ranges9__sort_fnclITkSt22random_access_iteratorPiTkSt12sentinel_forIT_ES2_NS_4lessESt8identityQ8sortableIS4_T1_T2_EEES4_S4_T0_S7_S8_	int* std::ranges::__sort_fn::operator()<int*, int*, std::ranges::less, std::identity>(int*, int*, T1, T2) const
+_ZN2C1IiEcvPT_ITk4SameIS1_EcEEv	C1<int>::operator char*<char>()
+_ZN2C2IiEcvT_ITk4SameIPS1_ElEEv	C2<int>::operator long<long>()

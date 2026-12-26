@@ -1288,6 +1288,34 @@ class TestTemplateParameterLevels:
             "::operator()<int, int>(int) const requires C<decltype(fp)>"
         )
 
+    @pytest.mark.parametrize("style", ["llvm", "gnu"])
+    @pytest.mark.parametrize(
+        ("mangled", "expected"),
+        [
+            # template<Not<H> U> H(U, U*);
+            ("_ZN1HIiEC2ITk3NotIS_IT_EEcEES3_PS3_", "H<int>::H<char>(char, char*)"),
+            # template<Not<Box<T*>> U> void f(Box<U*>*, U);
+            ("_ZN1HIiE1fITk3NotI3BoxIPT_EEcEEvPS6_S4_", "void H<int>::f<char>(Box<char*>*, char)"),
+        ],
+    )
+    def test_a_parameter_a_tk_constraint_names_is_bound_by_the_signature(self, mangled, expected, style):
+        """`Tk` stands before the argument it constrains, so `T_` in it has nothing bound
+        yet. Both are clang's, for members of `template<class T> struct H`; llvm-cxxfilt 20
+        reads them and prints `T` in the signature too.
+        """
+        assert demangle.demangle_strict(mangled, style=style) == expected
+
+    @pytest.mark.parametrize(("argument", "expected"), [("S2_", "T0"), ("S3_", "T0&")])
+    def test_a_clause_can_refer_back_to_a_parameter_with_nothing_bound(self, argument, expected):
+        """`template<class R> requires Inv<X, R> void c(R)`, in a `P<F, X>` over a lambda that
+        takes `(auto, auto&)`. Clang writes `X` as the lambda's second `auto`: both are the
+        second parameter of a template. `c<int>` has no second argument.
+        """
+        mangled = f"_ZN1PIcZ2vwIcEvT_EUlS1_RT0_E_E1cIiQ3InvI{argument}TL0__EEEvS1_"
+        assert demangle.demangle_strict(mangled, style="gnu") == (
+            f"void P<char, vw<char>(char)::{{lambda(auto:1, auto:2&)#1}}>::c<int>(int) requires Inv<{expected}, TL0_>"
+        )
+
 
 class TestAnAutoBelongsToTheLambdasOwnLevel:
     """A reference that binds nothing is an `auto` only at the lambda's level.

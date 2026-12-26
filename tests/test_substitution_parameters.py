@@ -337,9 +337,9 @@ class TestTheReReadStaysFlat:
         counted = []
         original = ItaniumParser._reread
 
-        def watch(self, index, span):
+        def watch(self, index, span, by_name=False):
             counted.append(index)
-            return original(self, index, span)
+            return original(self, index, span, by_name)
 
         ItaniumParser._reread = watch
         try:
