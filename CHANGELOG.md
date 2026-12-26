@@ -62,6 +62,10 @@ the reference demanglers, and a **Performance** section.
   clause that names a static member of its own class template, as `std::ranges::subrange`'s
   constructors do, was refused, and so was a constrained conversion operator like
   `template<Same<T> U> operator U*()`.
+- **`std::chrono::duration_cast` from g++ is read.** So are `ceil`, `time_point_cast` and
+  the `operator=` of `std::function`: the default style lost count of the names after a
+  `Trait<T>::value` whose scope began with a back-reference, and refused the name or took
+  the wrong type for a later one.
 
 ## [0.9.9] - 2026-12-17
 

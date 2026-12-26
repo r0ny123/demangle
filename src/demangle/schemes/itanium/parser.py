@@ -256,6 +256,10 @@ _MEASURING_A_TYPE = frozenset({"st", "at", "ti"})
 #: function parameter. It wraps anything else.
 _PLAIN_CALLEE = re.compile(r"(?:[A-Za-z_]\w*(?:::[A-Za-z_]\w*)*|\{parm#\d+\})\Z")
 
+#: A decltype, or a parameter that a requires-clause spells by name. See
+#: `ItaniumParser._scope_is_a_type`.
+_UNRESOLVED_HEAD = re.compile(r"decltype\(|T(?:L\d+_)?\d*\Z")
+
 _OBJC_PROTOCOL = "objcproto"
 _OBJC_OBJECT = "objc_object"
 #: `id` and `Class` as clang spells the builtins, which enter no substitution.
@@ -3900,9 +3904,7 @@ class ItaniumParser:
             return text
 
         levels = []
-        if reader.peek() == "N" and (
-            reader.ahead(1) in DIGITS or reader.startswith("NSt") or self.options.gnu_unresolved_scope_substitution
-        ):
+        if reader.peek() == "N" and (self.options.gnu_unresolved_scope_substitution or self._scope_is_a_type()):
             # `sr N <prefix>+ E <name>`: the old form's nested-name shape, which g++ 13
             # writes for a non-dependent class scope with a dependent member
             # (`srN1A1B1CIT_EE1w`), recorded as one type. GNU c++filt reads every `srN`
@@ -3933,6 +3935,41 @@ class ItaniumParser:
             # `::x` is rooted at global scope, which c++filt brackets as an operand.
             self._simple_name = False
         return prefix + "::".join(levels)
+
+    def _scope_is_a_type(self):
+        """Whether the `N...E` of an `srN` is a class, which is recorded, or qualifier
+        levels, which are not.
+
+        The levels hang off a parameter or a decltype, written there or named by an
+        `S<n>_`. After any other `S<n>_` the whole is a class's own nested name, which
+        both compilers write: `srNS_13__is_durationIT_EE5value`.
+        """
+        reader = self.reader
+        entries = self.subs._entries
+        begin = reader.pos
+        at = begin + 1
+        try:
+            # Twice, because what it names can open with another: `S1_IcE` is a class if
+            # `S1_` is a template and hangs off a parameter if that is what `S1_` is.
+            for _ in range(2):
+                reader.pos = at
+                if not reader.eat("S"):
+                    break
+                if reader.peek().islower():
+                    return True
+                index = reader.seq_id()
+                if index >= len(entries):
+                    return False
+                entry = entries[index]
+                if type(entry) is ParameterReference:
+                    return False
+                if type(entry) is not DeferredProduction:
+                    return not _UNRESOLVED_HEAD.match(self.builder.spell(entry))
+                at = entry.start
+            head = reader.text[at : at + 1]
+            return head in DIGITS or head in ("N", "S")
+        finally:
+            reader.pos = begin
 
     def _qualifier_levels(self, levels):
         """`<unresolved-qualifier-level>+ E`, or the old form the same letters spell.

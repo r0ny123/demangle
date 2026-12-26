@@ -1429,6 +1429,67 @@ class TestTheQualifiedFormOfAnUnresolvedName:
         """The reference records the bare parameter, so a later `S_` names it alone."""
         assert demangle.demangle("_Z1fIiEvDTsrT_1xES0_") == "void f<int>(decltype(int::x), int)"
 
+    @pytest.mark.parametrize(
+        ("mangled", "expected"),
+        [
+            (
+                "_ZNSt6chrono13duration_castINS_8durationIlSt5ratioILl1ELl1EEEElS2_ILl1ELl1000EEEE"
+                "NSt9enable_ifIXsrNS_13__is_durationIT_EE5valueES8_E4typeERKNS1_IT0_T1_EE",
+                "std::enable_if<std::chrono::__is_duration<std::chrono::duration<long, std::ratio<1l, 1l>>>::value, "
+                "std::chrono::duration<long, std::ratio<1l, 1l>>>::type "
+                "std::chrono::duration_cast<std::chrono::duration<long, std::ratio<1l, 1l>>, long, "
+                "std::ratio<1l, 1000l>>(std::chrono::duration<long, std::ratio<1l, 1000l>> const&)",
+            ),
+            # template<class U> enable_if<C<U>::value, int>::type g(U, U*, U*, U&), in Q<T>
+            (
+                "_ZN1QIiE1gI1AEENSt9enable_ifIXsrNS0_1CIT_EE5valueEiE4typeES5_PS5_S9_RS5_",
+                "std::enable_if<Q<int>::C<A>::value, int>::type Q<int>::g<A>(A, A*, A*, A&)",
+            ),
+            # Tr<T>::In<T>::k
+            (
+                "_Z2c9IiEvP2TrIT_EP3NumIXsrNS2_2InIS1_EE1kEEPS1_PS9_S9_",
+                "void c9<int>(Tr<int>*, Num<Tr<int>::In<int>::k>*, int*, int**, int*)",
+            ),
+            # std::allocator<T>::rebind<T>::k
+            (
+                "_Z2a1IiEvT_P3NumIXsrNSaIS0_E6rebindIS0_EE1kEEPS0_PS7_S7_",
+                "void a1<int>(int, Num<std::allocator<int>::rebind<int>::k>*, int*, int**, int*)",
+            ),
+        ],
+    )
+    def test_after_a_back_reference_to_a_class_it_is_one_type(self, mangled, expected):
+        """g++ 13 writes these, and the type takes a place in the table. `c++filt` reads
+        them the same way; `llvm-cxxfilt` 18 and 20 refuse them.
+        """
+        assert demangle.demangle_strict(mangled) == expected
+
+    @pytest.mark.parametrize(
+        ("mangled", "expected"),
+        [
+            # template<class T> void p1(T, Num<T::traits::a>, Num<T::traits::b>, T*, T**, T*)
+            (
+                "_Z2p1I1XEvT_3NumIXsrNS1_6traitsE1aEES2_IXsrNS1_6traitsE1bEEPS1_PS5_S5_",
+                "void p1<X>(X, Num<X::traits::a>, Num<X::traits::b>, X*, X**, X*)",
+            ),
+            # The same of a decltype(t).
+            (
+                "_Z2d1I1XEvT_P3NumIXsrNDtfL0p_E6traitsE1aEEPS2_IXsrNS3_6traitsE1bEERS3_PS1_PS9_S9_",
+                "void d1<X>(X, Num<decltype(fp)::traits::a>*, Num<decltype(fp)::traits::b>*, "
+                "decltype(fp)&, X*, X**, X*)",
+            ),
+            # template<class T> requires (T::traits::small && T::traits::fast) void c1(T, T*, T**, T*)
+            ("_Z2c1I1XQaasrNT_6traitsE5smallsrNS1_6traitsE4fastEvS1_PS1_PS2_S2_", "void c1<X>(T, T*, T**, T*)"),
+            # Num<TT<char>::traits::a>, of a template template parameter
+            (
+                "_Z2t1I3BoxiEvPT_IT0_EPS1_IcEP3NumIXsrNS5_6traitsE1aEEPS2_PSA_SA_",
+                "void t1<Box, int>(Box<int>*, Box<char>*, Num<Box<char>::traits::a>*, int*, int**, int*)",
+            ),
+        ],
+    )
+    def test_after_one_to_a_parameter_or_a_decltype_it_is_levels(self, mangled, expected):
+        """clang++ 18 writes these, and enters nothing for the levels."""
+        assert demangle.demangle_strict(mangled) == expected
+
 
 class TestTheNameAConstructorRepeats:
     """A constructor spells its class, and the class name must not be cut short.
