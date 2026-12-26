@@ -313,6 +313,39 @@ def test_a_weighed_cache_stays_within_its_weight_under_many_threads():
         assert young + sum(len(key) + len(held) for key, held in cache._old.items()) <= 100_000 + 2 * entry
 
 
+def test_a_tree_keeps_its_leaves_while_another_thread_parses(monkeypatch):
+    """One node per spelling is what `to_dict` writes as `$ref`, so a parse has to see the
+    same one from beginning to end whatever the other threads do."""
+    from demangle.core import ast
+
+    monkeypatch.setattr(ast, "_BUILDERS", {})
+    mine = ast.builder_for("llvm")
+    integer = mine.builtin("int")
+    for index in range(mine.MAX_LEAVES):
+        mine.builtin(f"t{index}")
+    # What another thread's `parse()` does with a table this full.
+    assert ast.builder_for("llvm") is not mine
+    assert mine.builtin("int") is integer
+
+
+def test_two_threads_reading_a_new_leaf_at_once_get_one_node():
+    from demangle.core.ast import AstBuilder
+
+    class Interrupted(dict[str, object]):
+        """The other thread adds the leaf between this one's look and its own."""
+
+        def get(self, key, default=None):
+            found = super().get(key, default)
+            self.setdefault(key, theirs)
+            return found
+
+    builder = AstBuilder()
+    for table, make in (("_builtins", builder.builtin), ("_names", builder.name), ("_raws", builder.raw)):
+        theirs = make("a")
+        setattr(builder, table, Interrupted())
+        assert make("a") is theirs
+
+
 def test_a_registration_during_a_parse_leaves_no_stale_answer(monkeypatch):
     """A call that parsed with the plugin from before a registration must not store its
     answer after the registration cleared the cache, where it would be served forever."""
