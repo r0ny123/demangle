@@ -156,6 +156,10 @@ the reference demanglers, and a **Performance** section.
 - **A nested requirement outside a requires-clause names its types.** The llvm style
   printed `decltype(requires { requires C<T>; })` in a signature with the `T`, as it does a
   clause, and then `f<long>(T)` for a parameter that refers back to it.
+- **A constraint can name the class it is in.** Clang enters a class template twice in the
+  substitution table when a constraint inside it writes it, as those on the constructors of
+  `std::ranges::subrange` do to keep the class itself out. We entered it once, so a later
+  parameter had the wrong type or the name was refused.
 
 ## [0.9.9] - 2026-12-17
 

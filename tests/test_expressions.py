@@ -1395,6 +1395,130 @@ class TestGccsTypeConstraints:
         )
 
 
+class TestAClassTemplateInItsOwnConstraints:
+    """Clang has two types for a class template there, `A<T>` and what `A` alone names, and
+    enters both the first time a constraint writes the class. A later mention is of the
+    second. LLVM's own demangler counts one, and gives the last parameter of these the type
+    `int*`, so what is expected here is the declaration. Clang 18 to 22 write the same names.
+    """
+
+    @pytest.mark.parametrize("style", ["llvm", "gnu"])
+    @pytest.mark.parametrize(
+        ("mangled", "function"),
+        [
+            # template<class T> struct A { template<Same<A> U> void f(U, U*, T*, U*); };
+            ("_ZN1AIiE1fITk4SameIS_IT_EEcEEvS3_PS3_PiS6_", "A<int>::f"),
+            ("_ZN2ns1AIiE1fITk4SameINS0_IT_EEEcEEvS4_PS4_PiS7_", "ns::A<int>::f"),
+            # template<class T, int N, class... P> struct Every
+            ("_ZN5EveryIiLi3EJcsEE1fITk4SameIS_IT_XT0_EJDpT1_EEEcEEvS3_PS3_PiS8_", "Every<int, 3, char, short>::f"),
+            # In A<T>, template<class U> struct B { template<Same<B> V> void f(V, V*, T*, V*); };
+            ("_ZN1AIiE1BIsE1fITk4SameIN1A1BITL0__EEEcEEvT_PSA_PiSB_", "A<int>::B<short>::f"),
+            ("_ZN1AIiE1BIsE1CIlE1fITk4SameIN1A1B1CITL1__EEEcEEvT_PSD_PiSE_", "A<int>::B<short>::C<long>::f"),
+        ],
+    )
+    def test_the_first_mention_takes_two_entries(self, mangled, function, style):
+        assert demangle.demangle_strict(mangled, style=style) == f"void {function}<char>(char, char*, int*, char*)"
+
+    @pytest.mark.parametrize("style", ["llvm", "gnu"])
+    @pytest.mark.parametrize(
+        ("mangled", "expected"),
+        [
+            # template<Same<A> U, Same<A> V> void two(U, U*, V*, V*, T*);
+            (
+                "_ZN1AIiE3twoITk4SameIS_IT_EEcTkS2_IS5_EsEEvS3_PS3_PT0_S8_Pi",
+                "void A<int>::two<char, short>(char, char*, short*, short*, int*)",
+            ),
+            # template<class T, class... P> struct Pack, whose `Many<P...>` comes first:
+            # template<Same<Many<P...>> U, Same<Pack> V> void g(V, U, V*, T*, V*);
+            (
+                "_ZN4PackIiJcsEE1gITk4SameI4ManyIJDpT0_EEEsTkS2_IS_IT_JS5_EEEcEEvT0_S7_PSA_PiSB_",
+                "void Pack<int, char, short>::g<short, char>(char, short, char*, int*, char*)",
+            ),
+            # template<> struct A<long> { template<class U> struct B; };
+            (
+                "_ZN1AIlE1BIsE1fITk4SameINS1_IT_EEEcEEvS5_PS5_PsS8_",
+                "void A<long>::B<short>::f<char>(char, char*, short*, char*)",
+            ),
+        ],
+    )
+    def test_what_follows_is_counted_from_there(self, mangled, expected, style):
+        assert demangle.demangle_strict(mangled, style=style) == expected
+
+    @pytest.mark.parametrize("style", ["llvm", "gnu"])
+    @pytest.mark.parametrize(
+        ("mangled", "expected"),
+        [
+            # template<Same<A<T*>> U> void n1(U, U*, T*, U*);
+            ("_ZN1AIiE2n1ITk4SameIS_IPT_EEcEEvS3_S4_PiS4_", "void A<int>::n1<char>(char, char*, int*, char*)"),
+            # template<class U, Same<A<U>> V> void n2(V, U, V*, T*, V*);
+            (
+                "_ZN1AIiE2n2IsTk4SameIS_ITL0__EEcEEvT0_T_PS5_PiS7_",
+                "void A<int>::n2<short, char>(char, short, char*, int*, char*)",
+            ),
+            # template<Has<&Box<int>::f> U, Same<Box<T>> V> void n4(V, U, V*, T*, V*);
+            (
+                "_ZN1AIiE2n4ITk3HasIXadL_ZN3BoxIiE1fEvEEEsTk4SameIS3_IT_EEcEEvT0_S6_PS8_PiS9_",
+                "void A<int>::n4<short, char>(char, short, char*, int*, char*)",
+            ),
+            # template<class U, Has<&Box<int>::f> V, Same<Box<U>> W> void n5(W, U, V, W*, T*, W*);
+            (
+                "_ZN1AIiE2n5IsTk3HasIXadL_ZN3BoxIiE1fEvEEEsTk4SameIS3_ITL0__EEcEEvT1_T_T0_PS8_PiSB_",
+                "void A<int>::n5<short, short, char>(char, short, short, char*, int*, char*)",
+            ),
+            # template<template<class> class C, Same<A> U, Same<typename C<T>::type> V>
+            # void n6(V, C<U>, V*, T*, V*);
+            (
+                "_ZN1AIiE2n6I3BoxTk4SameIS_IT_EEsTkS3_INTL0__IS4_E4typeEEcEEvT1_T_IT0_EPSA_PiSE_",
+                "void A<int>::n6<Box, short, char>(char, Box<short>, char*, int*, char*)",
+            ),
+        ],
+    )
+    def test_another_template_takes_one(self, mangled, expected, style):
+        assert demangle.demangle_strict(mangled, style=style) == expected
+
+    @pytest.mark.parametrize(
+        "mangled",
+        [
+            "_ZZN1AIiE6lambdaEvENKUlTk4SameIS_IT_EES2_PS2_PiS5_E_clIcEEDaS2_S5_S6_S5_",
+            "_ZZN1AIiE6lambdaEvENKUlTk4SameIS_IT_EES1_PS1_PiS3_E_clIcEEDaS1_S3_S4_S3_",
+        ],
+        ids=["clang", "g++ 14"],
+    )
+    def test_in_a_lambda(self, mangled):
+        """`[]<Same<A> U>(U, U*, T*, U*) {}` in a member of `A<T>`. g++ enters the class once."""
+        assert demangle.demangle_strict(mangled) == (
+            "auto A<int>::lambda()::'lambda'<Same<A<auto>> $T>($T, $T*, int*, $T*)"
+            "::operator()<char>(char, char*, int*, char*) const"
+        )
+
+    @pytest.mark.parametrize(
+        "mangled",
+        [
+            "_ZN1AIiE2c1EPiQaaaa3AnyIS_IT_EE3AnyIPS4_E3AnyI3BoxIS5_EE",
+            "_ZN1AIiE2c1EPiQaaaa3AnyIS_IT_EE3AnyIPS3_E3AnyI3BoxIS4_EE",
+        ],
+        ids=["clang", "g++ 14"],
+    )
+    def test_after_the_signature(self, mangled):
+        """`void c1(T*) requires Any<A> && Any<A*> && Any<Box<A*>>`."""
+        assert demangle.demangle_strict(mangled) == (
+            "A<int>::c1(int*) requires Any<A<T>> && Any<A<T>*> && Any<Box<A<T>*>>"
+        )
+
+    def test_a_constructor_of_a_subrange(self):
+        """libstdc++'s own, compiled by clang."""
+        view = "std::ranges::single_view<int>&"
+        assert demangle.demangle_strict(
+            "_ZNSt6ranges8subrangeIPiS1_LNS_13subrange_kindE1EEC2ITkNSt8__detail16__different_fromINS0_IT_T0_XT1_EEEEE"
+            "RNS_11single_viewIiEEQaaaa14borrowed_rangeITL0__Esr8__detailE28__convertible_to_non_slicing"
+            "IDTclsr6ranges8__accessE7__beginclsr3stdE7declvalIRSE_EEEES7_E14convertible_to"
+            "IDTclL_ZNS_4_Cpo3endEEclsr3stdE7declvalISF_EEEES8_EEEOS7_QntL_ZNS_8subrange13_S_store_sizeEE"
+        ) == (
+            f"std::ranges::subrange<int*, int*, (std::ranges::subrange_kind)1>::subrange<{view}>({view}) "
+            "requires !std::ranges::subrange::_S_store_size"
+        )
+
+
 class TestAnAutoBelongsToTheLambdasOwnLevel:
     """A reference that binds nothing is an `auto` only at the lambda's level.
 
