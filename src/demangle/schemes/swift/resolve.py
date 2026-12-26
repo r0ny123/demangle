@@ -60,6 +60,10 @@ _HAS_IMPORT_INFO = 1 << 2
 _TYPE_ALIAS = "a"
 _C_TYPE_DEFINITION = "t"
 
+#: Strings read after one type's name. The compiler writes three kinds, each at most once,
+#: and an empty one to end the list.
+_IMPORT_INFO_STRINGS = 16
+
 
 class Image:
     """A flat view of a loaded binary: virtual address in, bytes out.
@@ -173,7 +177,7 @@ def elf_image(data):
     if count and entry_size < 0x38:
         raise MalformedImage(f"ELF program header entry claims {entry_size} bytes; at least 56 required")
     segments = []
-    dynamic = None
+    dynamic = slice(0)
     mapped = 0
     for index in range(count):
         at = program_offset + index * entry_size
@@ -185,14 +189,15 @@ def elf_image(data):
         offset = _U64.unpack_from(data, at + 0x08)[0]
         filesz = _U64.unpack_from(data, at + 0x20)[0]
         if kind == 2:  # PT_DYNAMIC
-            dynamic = data[offset : offset + filesz]
+            # Cut out after the loop: every header could name the whole file.
+            dynamic = slice(offset, offset + filesz)
         if kind != 1:  # PT_LOAD
             continue
         vaddr = _U64.unpack_from(data, at + 0x10)[0]
         blob = bytearray(data[offset : offset + filesz])
         mapped = _within(len(blob), mapped, data, "segments")
         segments.append((vaddr, blob))
-    imports = _apply_dynamic_relocations(data, segments, dynamic) if dynamic else {}
+    imports = _apply_dynamic_relocations(data, segments, data[dynamic])
     return Image([(vaddr, bytes(blob)) for vaddr, blob in segments], imports, _defined_descriptors(data))
 
 
@@ -628,19 +633,19 @@ class ContextResolver:
 
         namespace = ""
         at += len(name) + 1
-        while True:
+        for _ in range(_IMPORT_INFO_STRINGS):
             component = self._image.cstring(at)
             if component is None:
                 return None
             if not component:
-                break
+                return name, namespace
             at += len(component) + 1
             tag, rest = component[:1], component[1:]
             if tag == b"N":
                 name = rest
             elif tag == b"S":
                 namespace = rest.decode("ascii", "replace")
-        return name, namespace
+        return None
 
     def _parent(self, address):
         """Follow a relative *indirectable* pointer: the low bit says which it is.

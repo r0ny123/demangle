@@ -35,6 +35,10 @@ the reference demanglers, and a **Performance** section.
   `parse_d_symbol()` holds the text it returns to `max_output` too.
 - **CodeWarrior parameter lists are read in linear time on PyPy.** A long run of
   qualifiers took twenty seconds there, and a few hundredths of one on CPython.
+- **`elf_image()` cuts the dynamic segment out once.** It did so for each header that
+  named one, and every header can name the whole file.
+- **`ContextResolver` stops at a type whose import info never ends.** The compiler writes
+  three strings at most after a type's name; the walk went on for as long as the image did.
 
 ## [0.9.9] - 2026-12-17
 

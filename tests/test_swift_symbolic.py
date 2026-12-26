@@ -295,6 +295,25 @@ class TestAnAnonymousContext:
         )
 
 
+class TestImportInfo:
+    """A Clang-imported type lists more after its name: the name its symbols carry, and
+    the C namespace it came from."""
+
+    def build(self, info):
+        import struct
+
+        blob = bytearray(0x40) + b"__C\0CFArray\0" + info
+        struct.pack_into("<Iii", blob, 0x10, 0, 0, 0x40 - 0x18)
+        struct.pack_into("<Iii", blob, 0x20, 17 | 1 << 18, 0x10 - 0x24, 0x44 - 0x28)
+        return ContextResolver(Image([(0x1000, bytes(blob))]))
+
+    def test_the_name_symbols_carry_is_the_one_mangled(self):
+        assert self.build(b"NCFArrayRef\0St\0\0").fragment(0x1020) == "3__C10CFArrayRefa"
+
+    def test_a_longer_list_than_the_compiler_writes_is_not_walked(self):
+        assert self.build(b"Ra\0" * 20 + b"\0").fragment(0x1020) is None
+
+
 class TestAnImportedDescriptor:
     """A shared object's indirect references point at pointer slots the loader fills, and
     a slot filled from *another* image holds nothing in the file. The relocation names
@@ -716,6 +735,18 @@ class TestAnElfThatAsksForMoreThanItHolds:
         data = _elf(loads, [(7, 0x1000000), (8, len(relocations))])
         started = time.perf_counter()
         elf_image(data)
+        assert time.perf_counter() - started < 2.0
+
+    def test_a_dynamic_segment_is_not_copied_for_each_header_that_names_one(self):
+        import struct
+        import time
+
+        # One byte short of the file: Python does not copy a slice that is all of it.
+        dynamic = struct.pack("<IIQQQQQQ", 2, 6, 0, 0, 0, 0x3F + 40000 * 0x38, 0, 0)
+        data = bytearray(_elf([], [])[:0x40]) + dynamic * 40000
+        struct.pack_into("<H", data, 0x38, 40000)  # e_phnum
+        started = time.perf_counter()
+        elf_image(bytes(data))
         assert time.perf_counter() - started < 2.0
 
     def test_overlapping_segments_are_still_answered_by_the_first(self):
