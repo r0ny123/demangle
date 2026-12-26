@@ -401,6 +401,7 @@ def test_itanium_local_names_count_toward_max_depth(deep):
         ("_Z1f100" + "a" * 100 + "DTsr" * 60 + "S_" + "1aE" * 60, 1000),
         ("_ZW100" + "a" * 100 + "W1b" * 200 + "1fv", 1000),
         ("_Z1fI1AIJEE" + "i" * 300 + "Ev" + "NcviIiEE" * 30, 2200),
+        ("??$f@V" + "a" * 200 + "@@" + "$MPBV1@00" * 200 + "@@YAXXZ", 1000),
     ],
     ids=[
         "itanium-modifiers-over-a-pack",
@@ -408,13 +409,14 @@ def test_itanium_local_names_count_toward_max_depth(deep):
         "itanium-decltypes-over-a-back-reference",
         "itanium-module-prefixes",
         "itanium-conversion-operators",
+        "msvc-auto-argument-types",
     ],
 )
 def test_work_that_leaves_no_text_is_charged(mangled, max_output):
     """The name is short and so is what it prints, which was all that was measured."""
-    assert len(demangle.demangle_strict(mangled)) <= max_output
     with pytest.raises(demangle.LimitExceeded, match="output length"):
         demangle.demangle_strict(mangled, limits=Limits(max_output=max_output))
+    assert len(demangle.demangle_strict(mangled)) <= max_output
 
 
 @pytest.mark.parametrize(
