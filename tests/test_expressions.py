@@ -1599,6 +1599,12 @@ class TestTheNameAConstructorRepeats:
     def test_the_arguments_and_the_tags_still_come_off(self, mangled, expected):
         assert demangle.demangle_strict(mangled, language="itanium") == expected
 
+    def test_a_class_local_to_a_function_keeps_its_own_name(self):
+        """`Less` in `auto cmp(T a, T b) -> decltype(a < b)`, whose spelling opens with a
+        `<` that nothing closes. llvm-cxxfilt writes no name there, `Less::()`."""
+        mangled = "_Z5deferIZ3cmpIiEDTltfp_fp0_ET_S2_E4LessZZS0_IiES1_S2_S2_ENS3_C4EvEUlvE_EvS2_T0_"
+        assert "cmp<int>(int, int)::Less::Less()::'lambda'()" in demangle.demangle_strict(mangled, style="llvm")
+
     def test_the_class_is_read_before_an_inherited_base(self):
         """`CI <variant> <base>`: the base is a type and may be a nested name itself.
 

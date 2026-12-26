@@ -87,6 +87,9 @@ the reference demanglers, and a **Performance** section.
   refused or read as something else.
 - **A template argument can be a number of any length.** One of more than twenty digits
   had the name refused, and an `__int128` runs to 39. Clang's `_BitInt` has no limit.
+- **The constructor of a class nested in a specialisation has its own name.** Named
+  through a back-reference, as a lambda in it does, `Outer<int>::Inner::Inner()` printed
+  as `Outer<int>::Inner::Outer()`.
 
 ## [0.9.9] - 2026-12-17
 

@@ -78,3 +78,8 @@ _Z2e2ILn1267650600228229401496703205376EEiv	int e2<(__int128)1267650600228229401
 _Z2e2ILnn170141183460469231731687303715884105728EEiv	int e2<(__int128)-170141183460469231731687303715884105728>()
 _Z1uILo340282366920938463463374607431768211455EEiv	int u<(unsigned __int128)340282366920938463463374607431768211455>()
 _Z2enIL4E1281267650600228229401496703205376EEiv	int en<(E128)1267650600228229401496703205376>()
+_Z5deferIN5OuterIiE5InnerEZNS2_C1EvEUlvE_EvT_T0_	void defer<Outer<int>::Inner, Outer<int>::Inner::Inner()::'lambda'()>(Outer<int>::Inner, Outer<int>::Inner::Inner()::'lambda'())
+_Z5deferIN5OuterIN2ns1XEE5InnerEJZNS4_D4EvEUlvE_EEvT_DpT0_	void defer<Outer<ns::X>::Inner, Outer<ns::X>::Inner::~Inner()::'lambda'()>(Outer<ns::X>::Inner, Outer<ns::X>::Inner::~Inner()::'lambda'())
+_Z5deferIN5OuterIiE3BoxIN2ns1XEEEJZNS5_C4EvEUlvE_EEvT_DpT0_	void defer<Outer<int>::Box<ns::X>, Outer<int>::Box<ns::X>::Box()::'lambda'()>(Outer<int>::Box<ns::X>, Outer<int>::Box<ns::X>::Box()::'lambda'())
+_Z5deferIN5OuterIiE6TaggedB2t1EJZNS2_C4EvEUlvE_EEvT_DpT0_	void defer<Outer<int>::Tagged[abi:t1], Outer<int>::Tagged[abi:t1]::Tagged()::'lambda'()>(Outer<int>::Tagged[abi:t1], Outer<int>::Tagged[abi:t1]::Tagged()::'lambda'())
+_Z5deferIN3CmpIXadL_ZNK1AltERKS1_EEE5InnerEJZNS5_C4EvEUlvE_EEvT_DpT0_	void defer<Cmp<&A::operator<(A const&) const>::Inner, Cmp<&A::operator<(A const&) const>::Inner::Inner()::'lambda'()>(Cmp<&A::operator<(A const&) const>::Inner, Cmp<&A::operator<(A const&) const>::Inner::Inner()::'lambda'())
