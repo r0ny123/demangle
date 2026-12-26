@@ -29,7 +29,7 @@ and collide with template argument literals -- the reference says so, and this k
 default rather than guessing.
 """
 
-from ...core.errors import ReadError
+from ...core.errors import LimitExceeded, ReadError
 from ...core.limits import DEFAULT_LIMITS
 
 __all__ = [
@@ -444,8 +444,19 @@ def _function_name(name, options):
     return f"{base}{args}"
 
 
-def demangle_codewarrior(mangled, omit_empty_parameters=True, mw_extensions=False, max_depth=DEFAULT_LIMITS.max_depth):
-    """Read one CodeWarrior symbol. Raises `DemangleFailure` where it is not one."""
+def demangle_codewarrior(
+    mangled,
+    omit_empty_parameters=True,
+    mw_extensions=False,
+    max_depth=DEFAULT_LIMITS.max_depth,
+    max_input=DEFAULT_LIMITS.max_input,
+):
+    """Read one CodeWarrior symbol. Raises `DemangleFailure` where it is not one.
+
+    Raises `LimitExceeded` for a name past `max_input`.
+    """
+    if len(mangled) > max_input:
+        raise LimitExceeded(mangled, "input length", max_input)
     options = _Options(omit_empty_parameters, mw_extensions, max_depth)
     try:
         return _demangle(mangled, options)

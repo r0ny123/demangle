@@ -35,7 +35,7 @@ re-mangles to the input.
 import re
 
 from ...core.cache import Handoff
-from ...core.errors import ReadError
+from ...core.errors import LimitExceeded, ReadError
 from ...core.limits import DEFAULT_LIMITS
 
 __all__ = ["FIRST_CHARACTERS", "DemangleFailure", "NimSymbol", "detect", "mangle", "mangle_module", "parse_nim_symbol"]
@@ -411,8 +411,13 @@ _GENERATED_READERS = (_type_info, _marker, _type_name, _module_temporary)
 _READERS = (_routine, *_GENERATED_READERS)
 
 
-def parse_nim_symbol(name):
-    """Parse `name`, returning a `NimSymbol`, or raise `DemangleFailure`."""
+def parse_nim_symbol(name, limits=DEFAULT_LIMITS):
+    """Parse `name`, returning a `NimSymbol`, or raise `DemangleFailure`.
+
+    Raises `LimitExceeded` for a name past `limits.max_input`.
+    """
+    if len(name) > limits.max_input:
+        raise LimitExceeded(name, "input length", limits.max_input)
     # A routine's identity ends in an ASCII digit. Compiler-generated type-info
     # names end in `_`; skipping the routine regex avoids backtracking through their
     # hash on every parse. Digit-ended names keep the original reader precedence.

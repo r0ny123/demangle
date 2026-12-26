@@ -349,10 +349,17 @@ def test_a_c1_byte_that_is_not_utf8_does_not_reach_the_output():
     ("scheme", "reader", "mangled"),
     [
         ("ada", "demangle_ada", "a__" * 30000 + "aP"),
+        ("codewarrior", "demangle_codewarrior", "f__F" + "i" * 70000),
+        ("d", "parse_d_symbol", "_D1aF" + "i" * 70000 + "Zv"),
+        ("gnuv2", "demangle_gnuv2", "_vt." + "3foo." * 15000),
         ("go", "parse_go_symbol", "go:" + '"' * 70000),
         ("go", "unescape_path", "%41" * 30000),
         ("jni", "parse_jni_symbol", "Java_x" + "_" * 70000 + "a__I"),
+        ("nim", "parse_nim_symbol", "ab_" * 30000 + "__mod_1"),
         ("pascal", "parse_pascal_symbol", "U_$$_F" + "$a" * 40000),
+        ("swift", "demangle_old_symbol", "_TF1a1fT" + "Si" * 40000 + "_T_"),
+        ("swift", "demangle_symbol", "$s" + "Si" * 40000 + "D"),
+        ("swift", "demangle_type", "Si" * 40000),
     ],
 )
 def test_a_schemes_own_reader_keeps_to_max_input(scheme, reader, mangled):
@@ -362,6 +369,27 @@ def test_a_schemes_own_reader_keeps_to_max_input(scheme, reader, mangled):
     read = getattr(importlib.import_module(f"demangle.schemes.{scheme}"), reader)
     with pytest.raises(demangle.LimitExceeded, match="input length"):
         read(mangled)
+
+
+def test_a_schemes_own_reader_is_given_the_callers_max_input():
+    """A caller who raises the bound raises it for the reader behind the plugin too."""
+    raised = Limits(max_input=1 << 20, max_output=1 << 20)
+    for language, mangled in {
+        "codewarrior": "f__F" + "i" * 70000,
+        "d": "_D1aF" + "i" * 70000 + "Zv",
+        "gnuv2": "_vt." + "3foo." * 15000,
+        "nim": "ab" * 40000 + "__mod_1",
+        "swift": "$s" + "Si" * 40000 + "D",
+    }.items():
+        with pytest.raises(demangle.LimitExceeded, match="input length"):
+            demangle.demangle_strict(mangled, language=language)
+        assert demangle.demangle_strict(mangled, language=language, limits=raised)
+
+
+def test_a_symbolic_name_past_max_input_is_not_read():
+    from demangle.schemes.swift import demangle_symbolic
+
+    assert demangle_symbolic(b"Si" * 40000) is None
 
 
 def test_d_keeps_the_callers_bounds():
@@ -379,6 +407,15 @@ def test_d_keeps_the_callers_bounds():
         demangle.demangle_strict(deep, limits=Limits(max_depth=8))
     with pytest.raises(demangle.LimitExceeded, match="output length limit of 12"):
         demangle.demangle_strict("_D3foo1fFAAAAiZv", limits=Limits(max_output=12))
+
+
+def test_ds_own_reader_bounds_the_text_it_returns():
+    from demangle.core.errors import ReadError
+    from demangle.schemes.d import parse_d_symbol
+
+    assert parse_d_symbol("_D1aF" + "i" * 20 + "Zv", max_output=102).text == "a(" + ", ".join(["int"] * 20) + ")"
+    with pytest.raises(ReadError):
+        parse_d_symbol("_D1aF" + "i" * 21 + "Zv", max_output=102)
 
 
 @pytest.mark.parametrize(

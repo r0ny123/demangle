@@ -28,6 +28,11 @@ the reference demanglers, and a **Performance** section.
   the value is printed, so `$M` could name a long type thousands of times unseen.
 - **The dispatch table no longer grows with the text it filters.** It kept an entry for
   every character a name was ever seen to start with; those no scheme lists share one.
+- **The CodeWarrior, D, g++ 2.x, Nim and Swift readers check `max_input` themselves.** The
+  plugins did, but `demangle_codewarrior()`, `parse_d_symbol()`, `demangle_gnuv2()`,
+  `parse_nim_symbol()` and Swift's `demangle_symbol()`, `demangle_type()` and
+  `demangle_old_symbol()` can be called on their own, and read a name of any length.
+  `parse_d_symbol()` holds the text it returns to `max_output` too.
 
 ## [0.9.9] - 2026-12-17
 

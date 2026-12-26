@@ -262,7 +262,12 @@ def parse(mangled, builder, limits=DEFAULT_LIMITS, options=DEFAULT_OPTIONS):
     if symbol is None:
         try:
             symbol = demangle_gnuv2(
-                mangled, style=options.style, params=options.params, ansi=options.ansi, max_depth=limits.max_depth
+                mangled,
+                style=options.style,
+                params=options.params,
+                ansi=options.ansi,
+                max_depth=limits.max_depth,
+                max_input=limits.max_input,
             )
         except _TooDeep as error:
             raise LimitExceeded(mangled, "recursion depth", limits.max_depth) from error

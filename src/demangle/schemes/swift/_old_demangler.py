@@ -20,6 +20,8 @@ Two things are its own:
   encoding is the same one `_punycode.py` implements.
 """
 
+from ...core.errors import LimitExceeded
+from ...core.limits import DEFAULT_LIMITS
 from ._demangler import (
     _PARAM_BOX_TO_STACK,
     _PARAM_BOX_TO_VALUE,
@@ -1459,12 +1461,15 @@ _IMPL_CONVENTIONS = {
 }
 
 
-def demangle_old_symbol(name, *, byte_mode=False):
+def demangle_old_symbol(name, *, byte_mode=False, limits=DEFAULT_LIMITS):
     """Read a Swift 3 mangled name into the same tree the current mangling produces.
 
     Returns None if it is not readable, nesting past the interpreter's stack included:
     `MAX_DEPTH` is the reference's, and a level here takes more frames than a C++ one.
+    Raises `LimitExceeded` for a name past `limits.max_input`.
     """
+    if len(name) > limits.max_input:
+        raise LimitExceeded(name, "input length", limits.max_input)
     try:
         return read_old_symbol(name, byte_mode=byte_mode)
     except RecursionError:
