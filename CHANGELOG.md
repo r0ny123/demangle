@@ -199,6 +199,8 @@ the reference demanglers, and a **Performance** section.
   only c++filt reads, and three of Clang's that no reference reads right: a C++23 subscript
   with no index or several, `decltype(t[i, j])`, a lambda in a function's signature, `$_0`,
   and an address space that depends on a template parameter.
+- **Both styles read a scope that g++ counts and Clang doesn't.** After `T::traits::value`
+  the llvm style refused some g++ names that the gnu style reads, and the other way round.
 
 ## [0.9.9] - 2026-12-17
 

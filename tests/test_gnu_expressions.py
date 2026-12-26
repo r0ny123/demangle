@@ -584,6 +584,25 @@ class TestTheScopeOfAnSrNNameIsASubstitutionToGcc:
             "decltype (Q::foo::v+(1)) e1<Q>(Q, decltype (Q::foo::v+(1)))"
         )
 
+    @pytest.mark.parametrize(
+        ("mangled", "expected"),
+        [
+            # g++ 14
+            (
+                "_Z2p1I1XEvT_3NumIXsrNS1_6traitsE1aEES2_IXsrS3_1bEEPS1_PS6_S6_",
+                "void p1<X>(X, Num<X::traits::a>, Num<X::traits::b>, X*, X**, X*)",
+            ),
+            # clang++ 18
+            (
+                "_Z2d4I2TriEv3NumIXsrNT_IT0_E4NestE1kEE3VecIS3_EPS7_1QIS3_EPSA_",
+                "void d4<Tr, int>(Num<Tr<int>::Nest::k>, Vec<int>, Vec<int>*, Q<int>, Q<int>*)",
+            ),
+        ],
+    )
+    def test_a_name_that_only_the_other_rule_fits_is_read_by_that(self, mangled, expected):
+        assert demangle.demangle_strict(mangled) == expected
+        assert demangle.demangle_strict(mangled, style="gnu") == expected
+
     def test_a_substituted_scope_with_arguments(self):
         # `srN S2_ IPS3_E E 1w`: the scope `A::B::C<int*>` is `S6_` to g++.
         mangled = "_Z2j6IiEDTplsrN1A1B1CIT_EE1wsrNS2_IPS3_EE1wES3_S6_"
