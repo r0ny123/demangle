@@ -160,6 +160,8 @@ the reference demanglers, and a **Performance** section.
   substitution table when a constraint inside it writes it, as those on the constructors of
   `std::ranges::subrange` do to keep the class itself out. We entered it once, so a later
   parameter had the wrong type or the name was refused.
+- **A variadic template called with an empty pack is read.** A signature that forwards the
+  pack, as `decltype(g(static_cast<T&&>(t)...))` does, or folds over `T*` was refused.
 
 ## [0.9.9] - 2026-12-17
 

@@ -196,7 +196,7 @@ def _wrap(inner, token, ref_kind="", tight_after_star=False, tight_before_group=
     if inner.is_function or inner.is_array:
         left = inner.left
         tight = (" ", "(", "*") if tight_after_star and inner.is_function else (" ", "(")
-        spacer = "" if tight_before_group or not left or left.endswith(tight) else " "
+        spacer = "" if tight_before_group or left.endswith(tight) else " "
         # The bound follows the `)`, so it is spaced against that: `int vector[4] (*) [3]`.
         right = ")" + _respace_bound(")", inner.right) if inner.is_array else ")" + inner.right
         return _BY_REF_KIND[ref_kind](left + spacer + "(" + token, right)
@@ -412,7 +412,7 @@ class SpellingBuilder(Builder):
             return _wrap(inner, token, tight_before_group=inner.is_array and self.tight_member_array)
         # Always spaced, unlike a bare `*`: `int*A::*` would read as one token.
         left = inner.left
-        joiner = "" if not left or left.endswith((" ", "(")) else " "
+        joiner = "" if left.endswith((" ", "(")) else " "
         return Spelling(left + joiner + token, inner.right)
 
     def array(self, inner, dimension):
