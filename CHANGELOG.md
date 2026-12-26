@@ -148,6 +148,11 @@ the reference demanglers, and a **Performance** section.
 - **`is_ctor_or_dtor` is right for more names.** It was False for `Foo::Foo<int>(int)`,
   `Foo[abi:cxx11]::Foo()`, any constructor of an MSVC class template and D's `this`, and
   True for Rust's `alloc::alloc`, D's `foo.foo()` and a variable called like its namespace.
+- **`signature()` splits every name at its last component.** What sits in a local class or
+  a lambda had the class in its `base_name`, `'lambda'()::operator()`; an Ada name and
+  MSVC's `Foo::operator new` weren't split at all; Rust's `align_of::<f64>` was split
+  before its arguments; and a Delphi class's table, `Forms::TForm::`, and the constructor
+  of a nameless class had an empty one.
 
 ## [0.9.9] - 2026-12-17
 

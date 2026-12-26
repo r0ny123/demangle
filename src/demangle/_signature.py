@@ -73,6 +73,7 @@ _SEPARATORS = {
     "pascal": ".",
     "objc": " ",
     "jni": ".",
+    "ada": ".",
     # `gnuv2` and `codewarrior` spell C++ and take the `::` default.
 }
 
@@ -334,6 +335,7 @@ def _blank(reading, tree):
     return {
         "qualified_name": reading.spell(tree),
         "namespace": None,
+        "enclosing": None,
         "base_name": "",
         "parameters": None,
         "return_type": None,
@@ -395,6 +397,16 @@ def _parts_of(reading, tree):
 
     if kind in ("path", "qualified"):
         _name_from(reading, found, tree)
+        return found
+
+    if kind == "template" and reading.scheme == "rust":
+        # `align_of::<f64>` is one component: the `::` before the arguments separates nothing.
+        _name_from(reading, found, tree.base)
+        name = found["qualified_name"]
+        if found["namespace"] is None:
+            found["namespace"], found["base_name"] = _split_last(name, reading.separator)
+        found["qualified_name"] = reading.spell(tree)
+        found["base_name"] += found["qualified_name"][len(name) :]
         return found
 
     if _from_parts(reading, found, tree):
@@ -481,7 +493,9 @@ def _labelled(parts):
     """
     special, name = parts.special, parts.qualified_name
     if special is None:
-        return name
+        # `Forms::TForm::` and `A::'unnamed'::()` end in a separator the fields leave out.
+        ended = name + _SEPARATORS.get(parts.language, "::")
+        return ended if parts.demangled.startswith(ended) else name
     if parts.language == "delphi" and special in _DELPHI_SCOPED:
         if f"{name}::{special}" in parts.demangled:
             return f"{name}::{special}"
@@ -735,13 +749,29 @@ def _name_from(reading, found, node):
     the bracket-counting reader in `_extract` to do it.
     """
     found["qualified_name"] = reading.spell(node)
-    if node.kind not in ("path", "qualified"):
+    nodes = [node]
+    # What sits in a local class, `A::g` in `f()::A::g`, is a path of its own.
+    while nodes and nodes[-1].kind in ("path", "qualified"):
+        nodes[-1:] = nodes[-1].children()
+    components = [reading.spell(part) for part in nodes]
+    if len(components) < 2 or not all(components[:-1]):
         return
-    components = [reading.spell(child) for child in node.children()]
-    if not components or not all(components):
-        return
-    if reading.separator.join(components) != found["qualified_name"]:
-        return
+    if reading.separator.join(components) == found["qualified_name"]:
+        _split(reading, found, components)
+
+
+def _split(reading, found, components):
+    """Fill the three name fields from a name's components.
+
+    llvm-cxxfilt gives the constructor of a class with no name none either,
+    `A::'unnamed'::()`, and the name is then what stands before the empty component.
+    c++filt calls it after the next scope out, `A::{unnamed type#1}::A()`; `enclosing` is
+    that scope.
+    """
+    found["enclosing"] = next((part for part in components[-2::-1] if not part.startswith("{")), "")
+    while not components[-1] and len(components) > 1:
+        components.pop()
+    found["qualified_name"] = reading.separator.join(components)
     found["namespace"] = reading.separator.join(components[:-1])
     found["base_name"] = components[-1]
 
@@ -782,6 +812,7 @@ def _from_parts(reading, found, node):
         label = parts[0].strip()
         at = 1
 
+    name = parts[at]
     region = "name"
     while at < len(parts):
         part = parts[at]
@@ -826,8 +857,13 @@ def _from_parts(reading, found, node):
     if head is not None and head.base is not None:
         found["namespace"], found["base_name"] = head.scope, head.base
     elif len(components) > 1:
-        found["namespace"] = reading.separator.join(components[:-1])
-        found["base_name"] = components[-1]
+        _split(reading, found, components)
+    elif getattr(name, "kind", None) in ("path", "template"):
+        # D's whole path is one part, and so is a Rust name with a suffix after it.
+        inner = _parts_of(reading, name)
+        if inner["namespace"] is not None:
+            found["namespace"] = inner["namespace"]
+            found["base_name"] = inner["base_name"] + components[0][len(inner["qualified_name"]) :]
     # One component is not a split (`_TtBf32_`); the reader in `_extract` takes over.
     if head is not None:
         found["calling_convention"] = head.convention
@@ -922,7 +958,7 @@ def _delphi_head(head, is_function):
     is the name and any before it the result; `operator` names are the exception, which
     run to the end and are told apart by the word `operator`. A label with nothing after
     it -- `System::__linkproc__`, `TStream::__vdthk__` -- is about its scope, which is
-    then the name.
+    then the name, as the class is of its table, `Forms::TForm::`.
     """
     # Imported here, not above: a scheme is loaded when a name of it is first read.
     from .schemes.delphi._parser import CONVENTIONS, LABELS
@@ -948,7 +984,7 @@ def _delphi_head(head, is_function):
             first = len(words) - 1 if is_function else 0
         named = words[first:]
         result = " ".join(words[:first]) or None
-    name = scope + " ".join(named) if named else scope.removesuffix("::") or label or ""
+    name = (scope + " ".join(named)).removesuffix("::") or label or ""
     base = None
     if named and named[0].rsplit("::", 1)[-1] == "operator":
         cut = len(scope) + len(named[0]) - len("operator")
@@ -1043,10 +1079,14 @@ def _split_last(text, separator, closing=None):
     A space outside every bracket means this is not a qualified name at all but a phrase
     the printer wrote -- `inout Swift.Int`, `operator new`, `__thunk__ [B,0,1,0]` -- and
     the separators in a phrase do not separate components. Those are left whole, which
-    is the only answer that is not invented.
+    is the only answer that is not invented. The space in `A::operator new` or
+    `A::operator char *` is part of the last component.
 
     With `closing`, a quoted span is one piece of a component, which is how MSVC writes
     `` `anonymous namespace'::f `` and the function a local static lives in.
+
+    A separator at either end separates nothing: the dot that ends an exported name's
+    Go symbol, `type:.namedata.Foo.`, stays with the `Foo`.
     """
     if not separator or separator not in text:
         return "", text
@@ -1054,8 +1094,11 @@ def _split_last(text, separator, closing=None):
     cut = -1
     for at in _top_level(text, closing, (separator, " ") if phrase else (separator,)):
         if phrase and text[at] == " ":
+            if _OPERATOR.match(text, cut + len(separator)):
+                break
             return "", text
-        cut = at
+        if 0 < at < len(text) - len(separator):
+            cut = at
     if cut < 0:
         return "", text
     return text[:cut], text[cut + len(separator) :]
@@ -1068,9 +1111,11 @@ _STRUCTORS = {
     "delphi": frozenset({"`class constructor`", "`class destructor`"}),
 }
 
-#: Where the arguments, the ABI tags or the module of a class's name start. MSVC's
-#: `<lambda_1>` opens with a bracket of its own.
-_DECORATED = re.compile(r"(?<!^)[<\[@]")
+#: Where the arguments, the ABI tags, the module or the parameters of a scope's name
+#: start. MSVC's `<lambda_1>` opens with a bracket of its own.
+_DECORATED = re.compile(r"(?<!^)[<\[@(]")
+
+_OPERATOR = re.compile(r"operator\b")
 
 
 def _is_structor(reading, found, namespace, base):
@@ -1088,7 +1133,10 @@ def _is_structor(reading, found, namespace, base):
         return True
     if not (namespace and found["is_function"]):
         return False
-    _, enclosing = _split_last(namespace, reading.separator, reading.closing)
+    if _OPERATOR.match(base):
+        # `A::operator()()::{lambda()#1}::operator()()` repeats the name too.
+        return False
+    _, enclosing = _split_last(found["enclosing"] or namespace, reading.separator, reading.closing)
     # `Foo<int>::Foo[abi:v1]<char>`: neither has to carry the other's arguments, ABI tags
     # or module.
     return _DECORATED.split(enclosing)[0] == _DECORATED.split(base)[0]

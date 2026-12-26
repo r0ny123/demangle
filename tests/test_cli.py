@@ -659,6 +659,7 @@ class TestPartFlags:
             ("_Znwm", "operator new"),
             ("_ZN3FooC1Ei", "Foo::Foo"),
             ("?f@Foo@@AEBAXH@Z", "Foo::f"),
+            ("_ZN1AUt_C1Ev", "A::'unnamed'::"),
         ],
     )
     def test_no_params(self, capsys, name, expected):
@@ -726,6 +727,7 @@ class TestPartFlags:
             ("_ZSt4sortIPiEvT_S1_", "sort<int*>"),
             ("?f@Foo@@AEBAXH@Z", "f"),
             ("$s4main3FooV3baryS2i_SStF", "bar"),
+            ("@Forms@TForm@", "TForm"),
         ],
     )
     def test_base_name(self, capsys, name, expected):
