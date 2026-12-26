@@ -134,6 +134,8 @@ _MEMBERLESS = re.compile(
 #: The ABI says lowercase hexadecimal, and LLVM's demangler refuses anything else (18.1
 #: misread `Lf3F800000E` as a wrong value); so do we.
 _HEX = re.compile(r"[0-9a-f]+")
+#: Clang's name for a lambda that it takes for one no other file sees.
+_INTERNAL_CLOSURE = re.compile(r"(?:\A|::)\$_[0-9]+\Z")
 
 
 def _c_hex_float(kind, value):
@@ -453,6 +455,7 @@ class ItaniumParser:
         "_ambiguous_clause",
         "_ambiguous_conversion",
         "_ambiguous_discriminator",
+        "_ambiguous_subscript",
         "_ambiguous_unresolved_name",
         "_argument_constraint",
         "_ascii_input",
@@ -536,6 +539,7 @@ class ItaniumParser:
         "_simple_name",
         "_size",
         "_specialised_handles",
+        "_subscripts_run_on",
         "_template_name_entries",
         "_template_template_param_floor",
         "_template_template_shifted",
@@ -740,6 +744,8 @@ class ItaniumParser:
         self._ambiguous_unresolved_name = False
         self._old_unresolved_names = False
         self._ambiguous_discriminator = False
+        self._ambiguous_subscript = False
+        self._subscripts_run_on = False
         self._old_discriminators = False
         #: True while an expression is being read as a template argument under the
         #: llvm style and no bracket has opened since: where a `>` would be taken for
@@ -3440,7 +3446,11 @@ class ItaniumParser:
             on_a_type = reader.text.startswith(_VENDOR_TYPES + _PARAMETER_QUALIFIERS, reader.pos)
             reader.pos += 1
             qualifier = self.source_name()
-            if reader.peek() == "I":
+            if qualifier == "AS" and reader.eat("I"):
+                # Clang's `address_space(N)` in a template: an expression, and no list.
+                qualifier += self._angled(self.expression_text())
+                reader.expect("E")
+            elif reader.peek() == "I":
                 arguments = self.template_arguments()
                 qualifier += self._angled(", ".join([builder.spell(argument) for argument in arguments]))
             mark = self.subs.mark()
@@ -4130,6 +4140,9 @@ class ItaniumParser:
             return f'"<{spelling}>"'
 
         if reader.eat("E"):
+            if _INTERNAL_CLOSURE.search(spelling):
+                # `L <closure type> E` as above, from Clang when it has no number for it.
+                return spelling + "{}"
             if not wrote_nullptr:
                 # A value is not optional: both references refuse `LaE`.
                 raise ParseError(self._mangled, reader.pos, "a literal with no value")
@@ -5179,9 +5192,21 @@ class ItaniumParser:
             # The object is a `d_print_subexpr` position to c++filt, `(1)[...]`, and
             # the index is not.
             owner = self._operand(PRIMARY_PRECEDENCE, subexpression=True)
-            index = self._bracketed_expression()
+            if self._subscripts_run_on:
+                # Clang writes `t[i, j]` and `t[]` with nothing to say where the indexes end.
+                indexes = []
+                outer_bare = self._bare_angle
+                self._bare_angle = False
+                try:
+                    while reader.peek() != "E":
+                        indexes.append(self._element())
+                finally:
+                    self._bare_angle = outer_bare
+            else:
+                self._ambiguous_subscript = True
+                indexes = [self._bracketed_expression()]
             self._precedence = POSTFIX_PRECEDENCE
-            return builder.expression("subscript", [owner, "[", index, "]"])
+            return builder.expression("subscript", [owner, "[", *self._commas(indexes), "]"])
 
         if pair == "gs":
             # A leading `::` forcing global scope. It introduces either a global-scope
@@ -5258,6 +5283,16 @@ class ItaniumParser:
             operand = self._operand(POSTFIX_PRECEDENCE, subexpression=True)
             self._precedence = POSTFIX_PRECEDENCE
             return builder.expression("postfix", [operand, POSTFIX_OPERATORS[pair]])
+
+        if pair == "v1":
+            # `v <digit> <source-name>`, g++'s `__real__` and `__imag__`. c++filt prints the
+            # operator's name for it, hard against the operand.
+            reader.pos += 2
+            name = self.source_name()
+            operand = self._operand(INCREMENT_PRECEDENCE, subexpression=True)
+            self._precedence = UNARY_PRECEDENCE
+            operator = f"operator {name}" if self.options.gnu_expression_spelling else f"{name} "
+            return builder.expression("unary", [operator, operand])
 
         if pair == "aw":
             # `aw <expression>`, co_await: a keyword, so a space before the operand, which is
@@ -5562,6 +5597,8 @@ def _read(mangled, builder, limits, options, read, lambdas_stand_alone=None, inh
             rules.append({"_old_discriminators": True})
         if parser._ambiguous_unresolved_name:
             rules.append({"_old_unresolved_names": True})
+        if parser._ambiguous_subscript:
+            rules.append({"_subscripts_run_on": True})
         if parser._ambiguous_conversion:
             # See `_owns_arguments`.
             rules.append({"_conversion_type_takes_arguments": True})
