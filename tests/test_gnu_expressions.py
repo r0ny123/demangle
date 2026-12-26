@@ -275,6 +275,7 @@ class TestAConstraintParameterUnderTheGnuStyle:
             "_ZN5test21hIvEEvzQ4TrueITL0__E",
             "_ZN5test21AIiEF1gIvEEvzQaa4TrueIT_E4TrueITL0__E",
             "_ZN5test21jIvQ4TrueITL0__EEEvz",
+            "_ZN5test21hIvEEvzQaa4TrueI3BoxITL0__EE4TrueIS3_E",
         ],
     )
     def test_both_styles_read_it(self, mangled):

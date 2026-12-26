@@ -525,7 +525,7 @@ class TestAgainstLibcxxabisOwnCorpus:
     """
 
     #: Never lowered silently; the named shortfall below says why it is not 29,928.
-    EXPECTED_EXACT = 29913
+    EXPECTED_EXACT = 29912
 
     def _missed(self):
         return [
@@ -540,8 +540,8 @@ class TestAgainstLibcxxabisOwnCorpus:
         missed = self._missed()
         assert total - len(missed) == self.EXPECTED_EXACT, _describe("itanium-libcxxabi.txt", "llvm", None, missed)
 
-    def test_the_shortfall_is_fifteen_names_and_this_says_which(self):
-        """Fifteen fail, in four groups, and none of them is a name read wrongly.
+    def test_the_shortfall_is_sixteen_names_and_this_says_which(self):
+        """Sixteen fail, in four groups, and none of them is a name read wrongly.
 
         **Four bare types.** `i`, `PKFvRiE`, `PVFvRmOE` and `PFvRmOE` are `<type>`
         manglings with no `_Z`. They are refused *as symbols* on purpose, as
@@ -564,18 +564,21 @@ class TestAgainstLibcxxabisOwnCorpus:
         ones this very type is inside. Of the three answers, declining to read a name
         that has no declaration is the one that claims least.
 
-        **Nine where this corpus records llvm-cxxfilt's own defect.** A
+        **Ten where this corpus records llvm-cxxfilt's own defect.** A
         `<template-param>` recorded as a substitution candidate -- or a component built
         over one -- is the parameter, not the argument bound to it where the entry was
         made, and a generic lambda's `operator()<int>` therefore takes `int` and not
         `auto`. Established against g++ 13.3.0 and clang++ 18.1.3 over sources in
         `tools/corpus_sources/reference_defects/`, and pinned in
         `tests/conformance/itanium-reference-defects.txt`. GNU c++filt 2.42 agrees with
-        the corrected reading on the six of the nine it can read, except where its own
+        the corrected reading on the six of the ten it can read, except where its own
         reference-collapsing rewrite freezes the same entry -- which is
         `_Z1h1XIJZ1fIiEDaOT_E1AZ1gIdEDaS2_E1BEE`, the same shape as
         `std::once_flag::_Prepare_execution` in the shipped libstdc++, where that
         library's own header settles it against both references.
+        `_ZN3FooIiE6methodITk4TrueIT_EiEEvS3_` mentions the parameter in a `Tk` constraint,
+        before its argument, so there is nothing to freeze and the corpus expects
+        `method<int>(T)`; clang++ writes the name for a `method(U)`.
 
         **One numbered by GCC 12.** `_ZNK1xMUlTyT_E_clIiEEDaS_` is a lambda in the
         initializer of a variable `x`, and the vector expects `operator()<int>(x)`: the
@@ -586,7 +589,7 @@ class TestAgainstLibcxxabisOwnCorpus:
         answers `operator()<int>(int)`.
 
         This corpus is llvm-cxxfilt's test file, so it cannot be corrected in place: its
-        value is that it is the reference measuring itself. The fifteen are named here
+        value is that it is the reference measuring itself. The sixteen are named here
         instead, so that one of them starting to pass is as visible as one of them
         starting to fail.
         """
@@ -604,6 +607,7 @@ class TestAgainstLibcxxabisOwnCorpus:
                 "PVFvRmOE",
                 # the reference's model of a recorded <template-param>
                 "_Z1h1XIJZ1fIiEDaOT_E1AZ1gIdEDaS2_E1BEE",
+                "_ZN3FooIiE6methodITk4TrueIT_EiEEvS3_",
                 "_ZN1XIZ1fIiEvOT_EUlS2_DpT0_E_EclIJEEEvDpT_",
                 "_ZZ11inline_funcvENKUlTyTyT_T0_E_clIiiEEDaS_S0_",
                 "_ZZ11inline_funcvENKUlTyTyT_T1_T0_E_clIiiiEEDaS_S0_S1_",

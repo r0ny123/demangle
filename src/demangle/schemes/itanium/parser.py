@@ -408,6 +408,7 @@ class ItaniumParser:
         "_entity_shape",
         "_expansion_handles",
         "_explicit_object",
+        "_in_clause",
         "_in_constraint",
         "_in_special_name",
         "_inherited_base_seen",
@@ -671,8 +672,11 @@ class ItaniumParser:
         # Per-kind counters for the synthetic `$T` / `$N` / `$TT` names a generic
         # lambda's declared template parameters are spelled with.
         self._parameter_counts: dict[str, int] | None = None
-        # True while reading a requires-clause, where parameters are spelled by name.
+        # True while reading a constraint, `Q` or `Tk`, which may name a parameter that has
+        # nothing bound to it.
         self._in_constraint = False
+        # True while reading a requires-clause, where parameters are spelled by name.
+        self._in_clause = False
         # Set when a <template-param> resolved to an empty pack: the only way to tell that a
         # `Dp` pattern expands to nothing.
         self._saw_empty_pack = False
@@ -2369,13 +2373,20 @@ class ItaniumParser:
                 try:
                     return self._note_pack_binding(self.bind_template_param(entry.index, entry.level))
                 except ParseError:
-                    if entry.symbolic is None:
+                    if entry.symbolic is None and not self._in_constraint:
                         raise
-                    return self.builder.raw(entry.symbolic)
+                    return self.builder.raw(entry.symbolic or entry.name)
             if kind is DeferredProduction:
                 # The same, for a component built *over* a parameter. See
                 # `DeferredProduction`.
-                return self._pack_aware(self._reread(index, entry))
+                try:
+                    return self._pack_aware(self._reread(index, entry))
+                except ParseError:
+                    if entry.symbolic is not None:
+                        return entry.symbolic
+                    if not self._in_constraint:
+                        raise
+                    return self._reread(index, entry, by_name=True)
             if self.builder.members(entry) is None and (
                 not self._expansion_handles or id(entry) not in self._expansion_handles
             ):
@@ -2479,9 +2490,9 @@ class ItaniumParser:
 
         Returns `(handle, reference)`. The reference is what a caller recording this
         parameter as a substitution candidate must store -- see `ParameterReference` for
-        why the resolved handle is the wrong thing to keep. It is `None` inside a
-        constraint, where the parameter is spelled by its own mangled text and so cannot
-        mean anything different when the entry is read again.
+        why the resolved handle is the wrong thing to keep. It is `None` where a
+        constraint spells the parameter by its own mangled text, which cannot mean
+        anything different when the entry is read again.
         """
         reader = self.reader
         begin = reader.pos
@@ -2502,26 +2513,18 @@ class ItaniumParser:
             # Inside a requires-clause a parameter is spelled by its own mangled name
             # (`T_` is `T`, `TL0__` is `TL0_`) rather than by its binding.
             symbolic = reader.text[begin : reader.pos - 1]
-            if self.options.symbolic_constraint_parameters:
+            if self._in_clause and self.options.symbolic_constraint_parameters:
                 return self.builder.raw(symbolic), None
-            # GNU substitutes the binding, but a clause may name an enclosing template's
-            # parameter with nothing bound (`TL0__` in `Q` on a member of `A<int>`). The
-            # style must not decide whether a name parses, so that falls back to the
-            # symbolic spelling, and the recorded reference carries it for a later `S_`.
-            # See `substitution`.
-            uses = self._parameter_uses
+            # GNU substitutes the binding, and llvm-cxxfilt 18 does in a `Tk`, but there may
+            # be none: `TL0__` in `Q` on a member of `A<int>` is an enclosing template's, and
+            # a `Tk` stands before the argument it constrains. The style must not decide
+            # whether a name parses, so that falls back to the symbolic spelling, and the
+            # recorded reference carries it for a later `S_`. See `substitution`.
             try:
                 bound = self.bind_template_param(index, level)
             except ParseError:
                 bound = self.builder.raw(symbolic)
-                reference = None
-            else:
-                reference = ParameterReference(index, level, symbolic)
-            # Put back either way, so a production inside a clause is not deferred; a
-            # deferred one re-read under the signature's scope would spell
-            # `typename 1234`.
-            self._parameter_uses = uses
-            return bound, reference
+            return bound, ParameterReference(index, level, symbolic)
         return self.bind_template_param(index, level), ParameterReference(index, level)
 
     def bind_template_param(self, index, level=0):
@@ -2673,30 +2676,35 @@ class ItaniumParser:
                 and len(subs._entries) > entries
                 and type(subs.last) is not ParameterReference
             ):
-                subs.defer_last(start, reader.pos)
+                subs.defer_last(start, reader.pos, result if self._in_constraint else None)
             return result
         finally:
             self._depth = depth - 1
 
-    def _reread(self, index, span):
+    def _reread(self, index, span, by_name=False):
         """Read a `DeferredProduction` again, under the scope now in force.
 
         Recording is off: those bytes contributed their entries the first time round, and
         adding them again would renumber the table under the very back-reference being
         resolved. `_naming` is off for the same reason it is off inside any type -- a
-        nested argument list must not replace the enclosing entity's `T_` scope.
+        nested argument list must not replace the enclosing entity's `T_` scope. So is
+        `_in_constraint`: a clause spells a parameter by name where it writes one, and
+        what it refers back to is the signature's. `by_name` leaves it on, for a
+        constraint that refers back to a parameter with nothing bound to it.
         """
         # Not memoised inside a pack expansion: `Dp` re-reads per member under the same
         # scope, which would get the first member's answer each time.
-        key = None if self._pack_index is not None else (index, self.targs.generation)
+        key = None if by_name or self._pack_index is not None else (index, self.targs.generation)
         if key is not None and self._deferred is not None:
             found = self._deferred.get(key)
             if found is not None:
                 return found
         reader, subs = self.reader, self.subs
         saved_pos, saved_naming, saved_recording = reader.pos, self._naming, subs.recording
+        saved_constraint = self._in_constraint
         reader.pos = span.start
         self._naming = False
+        self._in_constraint = by_name
         subs.recording = False
         # The memo misses whenever an argument has been added since, which is once per
         # argument of the list the back-reference is in, so what the span holds is paid
@@ -2707,6 +2715,7 @@ class ItaniumParser:
         finally:
             reader.pos = saved_pos
             self._naming = saved_naming
+            self._in_constraint = saved_constraint
             subs.recording = saved_recording
         if key is not None:
             if self._deferred is None:
@@ -3328,8 +3337,6 @@ class ItaniumParser:
             return binding, f"typename {ellipsis}{binding}"
         if pair == "Tk":
             # A constrained parameter: the concept it must satisfy, then the parameter.
-            # The concept's own arguments are constraint operands, and the reference
-            # spells a parameter inside one by its own mangled name.
             outer = self._in_constraint
             outer_naming = self._naming
             self._in_constraint = True
@@ -3432,7 +3439,9 @@ class ItaniumParser:
         they become the `T_` scope, replacing any outer one. In
         `Class<char>::method<char const*>`, `T_` inside the signature is `char const*`,
         not `char`. They are installed one at a time because a later argument may
-        reference an earlier one.
+        reference an earlier one. What a requires-clause mentions is written in the scope
+        around it instead, so `T_` in its arguments is the constrained template's, and
+        they are installed once they have all been read.
 
         `install_scope=False` -- these arguments belong to a *type* mentioned in
         passing, such as the `std::allocator<char>` inside a parameter list. They are
@@ -3446,7 +3455,8 @@ class ItaniumParser:
         # (`f<std::tuple<int>>`) suppresses the enclosing `Dp`'s ellipsis.
         outer_has_pack = self._scope_has_pack
         self._scope_has_pack = False
-        if install_scope:
+        mentioned: list[Any] | None = [] if install_scope and self._in_constraint else None
+        if install_scope and mentioned is None:
             self.targs.install()
         # Arguments are mentioned in passing, not declared, so a nested list must not install
         # its scope: `__normal_iterator<wchar_t*, ...>` would replace a constructor's `T_`.
@@ -3496,7 +3506,9 @@ class ItaniumParser:
                     arguments.append(argument)
                     if empties is not None:
                         empties.append(is_empty_pack)
-                if install_scope:
+                if mentioned is not None:
+                    mentioned.append(argument)
+                elif install_scope:
                     self.targs.add(argument)
         finally:
             self._naming = was_naming
@@ -3504,6 +3516,8 @@ class ItaniumParser:
             if not install_scope:
                 self._scope_has_pack = outer_has_pack
                 self._argument_constraint = outer_constraint
+        if mentioned is not None:
+            self.targs.install(mentioned)
         if empties is not None:
             # c++filt prints an empty pack as an empty argument and keeps the comma,
             # `thread<main::{lambda()#1}, , void>`, and drops the empty ones at the end
@@ -3556,15 +3570,7 @@ class ItaniumParser:
             # it; c++filt prints it after the function's parameters (kept under the gnu
             # style).
             reader.take()
-            outer_constraint = self._in_constraint
-            outer_naming = self._naming
-            self._in_constraint = True
-            self._naming = False
-            try:
-                constraint = self.expression()
-            finally:
-                self._in_constraint = outer_constraint
-                self._naming = outer_naming
+            constraint = self.constraint_expression()
             if self.options.gnu_expression_spelling:
                 self._argument_constraint = builder.spell(constraint)
             return None, False
@@ -4113,8 +4119,10 @@ class ItaniumParser:
         reference does for the same reason.
         """
         outer = self._in_constraint
+        outer_clause = self._in_clause
         outer_naming = self._naming
         self._in_constraint = True
+        self._in_clause = True
         # A clause names no entity, so a template-id in it must not install its
         # arguments as the `T_` scope (a nested requirement's `1234` would become the
         # next one's `T`).
@@ -4123,6 +4131,7 @@ class ItaniumParser:
             return self.expression()
         finally:
             self._in_constraint = outer
+            self._in_clause = outer_clause
             self._naming = outer_naming
 
     def expression_text(self):

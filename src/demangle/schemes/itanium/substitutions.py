@@ -110,9 +110,14 @@ class ParameterReference:
         #: gone when a later `S_` names it; None outside a clause.
         self.symbolic = symbolic
 
+    @property
+    def name(self) -> str:
+        """How it is mangled, less the last `_`: `T`, `T0`, `TL0_` or `TL0_0`."""
+        level = f"L{self.level - 1}_" if self.level else ""
+        return f"T{level}{self.index - 1 if self.index else ''}"
+
     def __repr__(self):  # pragma: no cover - debugging aid
-        name = "T" + ("" if self.index == 0 else str(self.index - 1))
-        return f"ParameterReference({name}_, level {self.level})"
+        return f"ParameterReference({self.name}_)"
 
 
 class DeferredProduction:
@@ -137,11 +142,13 @@ class DeferredProduction:
     re-reading one terminates: each step moves strictly earlier in the table.
     """
 
-    __slots__ = ("end", "start")
+    __slots__ = ("end", "start", "symbolic")
 
-    def __init__(self, start, end):
+    def __init__(self, start, end, symbolic=None):
         self.start = start
         self.end = end
+        #: As `ParameterReference.symbolic`, already spelled.
+        self.symbolic = symbolic
 
     def __repr__(self):  # pragma: no cover - debugging aid
         return f"DeferredProduction({self.start}:{self.end})"
@@ -204,7 +211,7 @@ class SubstitutionTable:
             entries.append(handle)
         return handle
 
-    def defer_last(self, start, end):
+    def defer_last(self, start, end, symbolic=None):
         """Replace the entry just recorded with the span it was written at.
 
         Called by the production itself, once it knows a template parameter was resolved
@@ -212,7 +219,7 @@ class SubstitutionTable:
         the entry *is* changes.
         """
         if self._entries:
-            self._entries[-1] = DeferredProduction(start, end)
+            self._entries[-1] = DeferredProduction(start, end, symbolic)
 
     def drop_last(self, mark):
         """Forget the entry a production just recorded, if it recorded one.
@@ -309,9 +316,9 @@ class TemplateArgumentTable:
 
     # -- level 0: the innermost <template-args> --------------------------------------
 
-    def install(self):
+    def install(self, arguments=()):
         """Begin a fresh level 0. These arguments replace every level in scope."""
-        self._levels = [[]]
+        self._levels = [list(arguments)]
         self.generation += 1
 
     def add(self, handle):

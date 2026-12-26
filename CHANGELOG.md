@@ -56,6 +56,12 @@ the reference demanglers, and a **Performance** section.
 - **A constrained friend of a class outside any namespace is read.** Clang marks a friend
   template with `F` wherever the class is, and only a nested name was looked at for it, so
   the `operator==` of `std::counted_iterator` was refused.
+- **What a constraint and a signature share reads right in both.** A type first written in
+  one and referred back to in the other printed as the parameter's name:
+  `std::ranges::sort` from Clang took a `T`, and `requires C<T*>` followed an `int*`. A
+  clause that names a static member of its own class template, as `std::ranges::subrange`'s
+  constructors do, was refused, and so was a constrained conversion operator like
+  `template<Same<T> U> operator U*()`.
 
 ## [0.9.9] - 2026-12-17
 

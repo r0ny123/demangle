@@ -14,3 +14,5 @@ _Z5checkI1AEDTcldtfp_oncvbEET_St6vectorIiSaIiEE	decltype (({parm#1}.(operator bo
 _ZTIZ4mainEUlT_E_	typeinfo for main::{lambda(auto:1)#1}
 _ZTV6HolderIZ4mainEUlOT_DpT0_E_E	vtable for Holder<main::{lambda(auto:1&&, (auto:2)...)#1}>
 _ZTI1AIXadL_Z1gIiEvT_EEE	typeinfo for A<&(void g<int>(int))>
+_Z1fIidEvT_Q1CIXL_ZN1AIT0_T_E1gEEEE	void f<int, double>(int) requires C<A<double, int>::g>
+_Z1kIPiZ1hIiQ1CI3BoxIT_EEEvPS4_EUlvE_EvS5_T0_	void k<int*, h<int>(Box<int>*) requires C<Box<int> >::{lambda()#1}>(Box<int*>*, h<int>(Box<int>*) requires C<Box<int> >::{lambda()#1})

@@ -260,6 +260,9 @@ ACCEPTED = {
         # `llvm-cxxfilt` leaving a generic lambda's substituted parameter as `auto`
         # (itanium-reference-defects.txt).
         _llvm_left_a_lambda_parameter_unresolved(ours, first)
+        # Or `llvm-cxxfilt` leaving a parameter that a `Tk` constraint mentioned first as its
+        # name. See `_llvm_names_a_constraints_parameter`.
+        or _llvm_names_a_constraints_parameter(name, ours, first)
         # Or both references resolving a table `<template-param>` where the entry was made
         # rather than where it is read (itanium-reference-defects.txt: `insort`,
         # `prepare_execution`); their styles differ, so they need not agree.
@@ -906,6 +909,18 @@ def _llvm_left_a_lambda_parameter_unresolved(ours, first):
     if not _lambda_parameter_lists(first) <= _lambda_parameter_lists(ours):
         return False
     return re.fullmatch(".+?".join(re.escape(piece) for piece in pieces), ours) is not None
+
+
+def _llvm_names_a_constraints_parameter(name, ours, first):
+    """Whether `first` is `ours` with `T`, `T0` or `TL0_` where `ours` names a type.
+
+    `f<int>(T)`, which llvm-cxxfilt 20 and later print for a back-reference to a parameter
+    that entered the table in a `Tk` constraint. 18 and 19 print the type.
+    """
+    if first is None or first == ours or "Tk" not in name:
+        return False
+    pieces = re.split(r"\bT(?:L\d+_)?\d*\b", first)
+    return len(pieces) > 1 and re.fullmatch(".+?".join(map(re.escape, pieces)), ours) is not None
 
 
 def _lambda_parameter_lists(text):
