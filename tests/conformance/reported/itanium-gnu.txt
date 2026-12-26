@@ -22,3 +22,4 @@ _ZZ1fvENK1A1gE_10v	f()::A::g() const
 _Z1hIZ1fvE1A_11EvT_	void h<f()::A>(f()::A)
 _Z5deferIN5ArrowIXadL_ZN1AptEvEEE5InnerEJZNS3_C4EvEUlvE_EEvT_DpT0_	void defer<Arrow<&A::operator-> >::Inner, Arrow<&A::operator-> >::Inner::Inner()::{lambda()#1}>(Arrow<&A::operator-> >::Inner, Arrow<&A::operator-> >::Inner::Inner()::{lambda()#1})
 _Z5deferIZ3cmpIiEDTltfp_fp0_ET_S2_E4LessZZS0_IiES1_S2_S2_ENS3_C4EvEUlvE_EvS2_T0_	void defer<cmp<int>(int, int)::Less, cmp<int>(int, int)::cmp<int>(int, int)::Less::Less()::{lambda()#1}>(cmp<int>(int, int)::Less, cmp<int>(int, int)::cmp<int>(int, int)::Less::Less()::{lambda()#1})
+_Z1kIJEiEvT0_4HeadIS0_JXspT_EEE3TwoIS0_3SeqIJXspT_EEEE	void k<, int>(int, Head<int>, Two<int, Seq<> >)
