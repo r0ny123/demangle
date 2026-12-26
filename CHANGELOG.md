@@ -92,6 +92,8 @@ the reference demanglers, and a **Performance** section.
   as `Outer<int>::Inner::Outer()`.
 - **An empty pack of values leaves no comma behind.** `std::integer_sequence<int, I...>`
   over no values printed as `std::integer_sequence<int, >`.
+- **A type over a pack is expanded however often it comes back.** The third mention of
+  `Box<V>...` in a signature printed as `Box<int, char>...`.
 
 ## [0.9.9] - 2026-12-17
 

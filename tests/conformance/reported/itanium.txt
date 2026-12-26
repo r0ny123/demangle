@@ -86,3 +86,5 @@ _Z5deferIN3CmpIXadL_ZNK1AltERKS1_EEE5InnerEJZNS5_C4EvEUlvE_EEvT_DpT0_	void defer
 _Z1fIJEEvSt16integer_sequenceIiJXspT_EEE	void f<>(std::integer_sequence<int>)
 _Z1gIJEEv3SeqIJXspT_EEE4HeadIiJXspT_EEE3MixILi3EJXspT_EEE	void g<>(Seq<>, Head<int>, Mix<3>)
 _Z1fIiJEEv2TGIJXspT0_EET_E	void f<int>(TG<int>)
+_Z2p1IJicEEvDp3BoxIT_EDpPS2_DpRS2_	void p1<int, char>(Box<int>, Box<char>, Box<int>*, Box<char>*, Box<int>&, Box<char>&)
+_Z2p4IiJclEEvDp3TwoIT_T0_EDpPS3_DpRS3_S1_S0_IS1_S1_EPS9_RS9_	void p4<int, char, long>(Two<int, char>, Two<int, long>, Two<int, char>*, Two<int, long>*, Two<int, char>&, Two<int, long>&, int, Two<int, int>, Two<int, int>*, Two<int, int>&)
