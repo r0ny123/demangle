@@ -2176,6 +2176,8 @@ class ItaniumParser:
             # arguments do not become the `T_` scope.
             was_naming = self._naming
             self._naming = False
+            was_special = self._in_special_name
+            self._in_special_name = False
             try:
                 while reader.peek2() in _PARAMETER_DECLARATIONS:
                     # A pack must be last; `c++filt` 2.42 stops the list at `Tp Ty Ty`
@@ -2209,6 +2211,7 @@ class ItaniumParser:
                     raise ParseError(self._mangled, reader.pos, "a lambda signature with no parameter types")
             finally:
                 self._naming = was_naming
+                self._in_special_name = was_special
                 self._reading_closure_signature = was_reading_closure
                 self._closure_level = was_closure_level
                 self._parameter_counts = saved_counts
@@ -2525,7 +2528,8 @@ class ItaniumParser:
         """What `TL<level>_<index>_` names under the arguments currently in scope."""
         reader = self.reader
         if self._in_special_name:
-            # Both references refuse `_ZTVN1AIcT_EE`; compilers write `_ZTVN1AIccEE`.
+            # Both references refuse `_ZTVN1AIcT_EE`; compilers write `_ZTVN1AIccEE`. A
+            # lambda's signature and an `L_Z` entity clear this: their `T_` is their own.
             raise ParseError(self._mangled, reader.pos, "a template parameter in a special name")
         self._parameter_uses += 1
         bound = self.targs.lookup(index, level)
@@ -3669,16 +3673,19 @@ class ItaniumParser:
             outer_drop_return = self._drop_return
             outer_no_return_type = self._no_return_type
             outer_explicit_object = self._explicit_object
+            outer_special = self._in_special_name
             self._naming = True
             self._drop_return = False
             self._no_return_type = False
             self._explicit_object = False
+            self._in_special_name = False
             try:
                 handle = self.encoding()
             finally:
                 # The table is shared, but the embedded entity's own `T_` scope must not
                 # outlive it.
                 self._naming = was_naming
+                self._in_special_name = outer_special
                 self.targs.restore(outer_scope)
                 self._drop_return = outer_drop_return
                 self._no_return_type = outer_no_return_type
