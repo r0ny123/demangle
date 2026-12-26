@@ -94,6 +94,8 @@ the reference demanglers, and a **Performance** section.
   over no values printed as `std::integer_sequence<int, >`.
 - **A type over a pack is expanded however often it comes back.** The third mention of
   `Box<V>...` in a signature printed as `Box<int, char>...`.
+- **A pattern that names its pack twice is expanded once per member.** `T (&...)[N]` over
+  `int, char` and `1, 2` printed as `int (&) [1, 2], char (&) [1, 2]`.
 
 ## [0.9.9] - 2026-12-17
 

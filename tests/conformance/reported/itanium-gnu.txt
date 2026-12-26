@@ -25,3 +25,5 @@ _Z5deferIZ3cmpIiEDTltfp_fp0_ET_S2_E4LessZZS0_IiES1_S2_S2_ENS3_C4EvEUlvE_EvS2_T0_
 _Z1kIJEiEvT0_4HeadIS0_JXspT_EEE3TwoIS0_3SeqIJXspT_EEEE	void k<, int>(int, Head<int>, Two<int, Seq<> >)
 _Z2p2IJicEEvDpR3BoxIT_E3TupIJDpS2_EES5_IJDpPS2_EEPS7_DpPS0_IS2_E	void p2<int, char>(Box<int>&, Box<char>&, Tup<Box<int>, Box<char> >, Tup<Box<int>*, Box<char>*>, Tup<Box<int>, Box<char> >*, Box<Box<int> >*, Box<Box<char> >*)
 _Z4sinkI3BoxIiEZ5outerIiEvS0_IT_E1QIS4_ES5_IS6_EEUlvE_EvPS4_PS6_P1PIS6_T0_ES7_	void sink<Box<int>, outer<int>(Box<int>, Q<Box<int> >, Q<Q<Box<int> > >)::{lambda()#1}>(Box<Box<int> >*, Q<Box<Box<int> > >*, P<Q<Box<Box<int> > >, outer<int>(Box<int>, Q<Box<int> >, Q<Q<Box<int> > >)::{lambda()#1}>*, Q<Q<Box<Box<int> > > >)
+_Z2a4IJ1A1BEEvDpMT_3BoxIS2_E	void a4<A, B>(Box<A> A::*, Box<B> B::*)
+_Z2a3IJicEEvDpRAstT__S0_	void a3<int, char>(int (&) [sizeof (int)], char (&) [sizeof (char)])

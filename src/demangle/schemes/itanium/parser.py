@@ -2984,6 +2984,7 @@ class ItaniumParser:
             outer_empty = self._saw_empty_pack
             outer_pack = self._saw_pack
             outer_arity = self._pack_arity
+            uses = self._parameter_uses
             self._saw_empty_pack = False
             self._saw_pack = False
             self._pack_arity = None
@@ -3006,9 +3007,10 @@ class ItaniumParser:
                 # print (libstdc++'s `std::async`); it is still a <type> and enters the
                 # table.
                 return self.subs.remember(self._expansion(builder.parameter_pack([])), "type")
-            if over_pack and arity and len(builder.members(inner) or ()) != arity:
+            if over_pack and arity and (self._parameter_uses - uses > 1 or len(builder.members(inner) or ()) != arity):
                 # A pattern more than a declarator round the parameter is re-read per member:
-                # `Dp unary<T_>` over `{int, float}` is `unary<int>, unary<float>`.
+                # `Dp unary<T_>` over `{int, float}` is `unary<int>, unary<float>`, and in
+                # `T (&...)[I]` only the `T` has come apart into members.
                 return self.subs.remember(self._expansion(self._expand_pattern(start, mark, arity)), "type")
             if (self._pack_ids and id(inner) in self._pack_ids) or over_pack:
                 # The expansion is a <type> recorded separately from its pattern
