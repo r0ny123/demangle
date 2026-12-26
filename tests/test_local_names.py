@@ -153,6 +153,15 @@ def test_a_clone_suffix_may_follow_the_entity_directly():
     )
 
 
+def test_a_discriminator_is_one_digit():
+    """The digit after it belongs to what comes next: a parameter's length, a template
+    argument's, a reference temporary's number. c++filt takes both, as g++ 6 wrote them,
+    so it refuses the first two and counts the third as `#0`."""
+    assert demangle.demangle_strict("_ZZ1kvENK1A1gE_01B", style="gnu") == "k()::A::g(B) const"
+    assert demangle.demangle_strict("_Z1hIZ1fvE1A_01BEvT_T0_", style="gnu") == "void h<f()::A, B>(f()::A, B)"
+    assert demangle.demangle_strict("_ZGRZ1fvE1x_10_", style="gnu") == "reference temporary #1 for f()::x"
+
+
 def test_an_embedded_encoding_keeps_its_own_return_type_under_gnu():
     """`L_Z <encoding> E` inside the enclosing function's template arguments is a whole
     name of its own, and c++filt spells it as one: `f<int h<int>()>()` drops `f`'s
