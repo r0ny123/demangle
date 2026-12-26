@@ -101,6 +101,9 @@ the reference demanglers, and a **Performance** section.
 - **A generic lambda held in a variable can be a template argument.** Passing one to
   `std::function` gave names that were refused, and in the gnu style its `auto` could
   print as one of the other arguments.
+- **A class named in front of a nested one depends on the template it comes back in.** After
+  `std::vector<V>::iterator...` over a pack, `std::vector<V>&...` printed as
+  `std::vector<int, char, std::allocator<int, char>>&...`.
 
 ## [0.9.9] - 2026-12-17
 

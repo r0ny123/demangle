@@ -1327,19 +1327,24 @@ class ItaniumParser:
             base = self.builder.name(self._reread_conversion(pending))
         return self.builder.template(base, arguments, angle_space)
 
-    def nested_name(self, as_type=False):
+    def nested_name(self, as_type=False, until=None):
         """A qualified name.
 
         ```
         <nested-name> ::= N [<CV-qualifiers>] [<ref-qualifier>] <prefix> <unqualified-name> E
                         | N [<CV-qualifiers>] [<ref-qualifier>] <template-prefix> <template-args> E
         ```
+
+        `until` reads one of its prefixes, up to there, for `_reread`.
         """
         reader = self.reader
         text = reader.text
         # Only `block_invocation` moves the end, and not while a name is being read.
-        end = reader.length
+        end = reader.length if until is None else until
         pos = reader.pos
+        # For `_defer_prefix`. An entity's own name is the same in any scope.
+        opening = pos if as_type else None
+        uses = self._parameter_uses
         if pos >= end or text[pos] != "N":
             raise ParseError(text, pos, "expected 'N'")
         pos += 1
@@ -1386,6 +1391,8 @@ class ItaniumParser:
             while True:
                 pos = reader.pos
                 if pos >= end:
+                    if until is not None:
+                        break
                     raise TruncatedError(self._mangled, pos, "unterminated nested name")
                 char = text[pos]
                 if char == "E":
@@ -1452,6 +1459,8 @@ class ItaniumParser:
                         if len(entries) >= subs._limit:
                             raise LimitExceeded(self._mangled, "substitution", subs._limit)
                         entries.append(combined)
+                        if self._parameter_uses != uses:
+                            self._defer_prefix(opening, combined)
                     if following == "M":
                         self._closure_prefix_entries = self._note_entry(self._closure_prefix_entries)
                     elif following == "I":
@@ -1461,7 +1470,7 @@ class ItaniumParser:
                 if depth > max_depth:
                     raise LimitExceeded(self._mangled, "recursion depth", max_depth)
                 try:
-                    is_template, module = self.prefix_component(parts, as_type, module)
+                    is_template, module = self.prefix_component(parts, module, opening, uses)
                 finally:
                     self._depth = depth - 1
 
@@ -1514,7 +1523,15 @@ class ItaniumParser:
         if parts:
             raise ParseError(self._mangled, self.reader.pos, f"{what} after the start of a nested name")
 
-    def prefix_component(self, parts, as_type=False, module=""):
+    def _defer_prefix(self, opening, combined):
+        """Keep the prefix just recorded, which a parameter went into, as its span.
+
+        `opening` is where its nested name starts. See `DeferredProduction`.
+        """
+        if opening is not None and self.subs.recording:
+            self.subs.defer_last(opening, self.reader.pos, combined if self._in_constraint else None, prefix=True)
+
+    def prefix_component(self, parts, module, opening, uses):
         """One component of a `<prefix>`, appended to `parts`.
 
         Returns `(is-template-specialisation, module)`. Only the first answer for the
@@ -1526,6 +1543,8 @@ class ItaniumParser:
         an `<unqualified-name>` -- and function and operator names are explicitly excluded.
         We cannot tell we are on the last component until the closing `E` is in sight,
         so the check is "is the next character `E`".
+
+        `uses` is what `_parameter_uses` was at the `opening` of the nested name.
         """
         reader = self.reader
         builder = self.builder
@@ -1585,6 +1604,8 @@ class ItaniumParser:
                 # recording twice shifts every index.
                 if reader.peek() != "E":
                     self.subs.remember(self._spend_prefix(combined), "prefix")
+                    if self._parameter_uses != uses:
+                        self._defer_prefix(opening, combined)
                 return True, module
 
             if char == "T":
@@ -1641,6 +1662,8 @@ class ItaniumParser:
             if self._prefixes < 0:
                 raise LimitExceeded(self._mangled, "output length", self._max_output)
             self.subs.remember(combined, "prefix")
+            if self._parameter_uses != uses:
+                self._defer_prefix(opening, combined)
             if following == "M":
                 self._closure_prefix_entries = self._note_entry(self._closure_prefix_entries)
             elif following == "I":
@@ -2785,7 +2808,7 @@ class ItaniumParser:
         # for each time: it can be thousands of empty packs that spell nothing.
         self._spend_rework(span.end - span.start)
         try:
-            result = self.type_()
+            result = self.nested_name(True, until=span.end)[0] if span.prefix else self.type_()
         finally:
             reader.pos = saved_pos
             self._naming = saved_naming
