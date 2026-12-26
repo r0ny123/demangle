@@ -35,7 +35,7 @@ import contextlib
 import pytest
 
 import demangle
-from demangle.core.ast import AST_BUILDER
+from demangle.core.ast import AST_BUILDER, AstBuilder
 from demangle.core.errors import DemanglingError, ParseError
 from demangle.schemes.itanium.parser import ItaniumParser
 from demangle.schemes.itanium.substitutions import DeferredProduction, ParameterReference, SubstitutionTable
@@ -321,32 +321,26 @@ class TestTheReReadStaysFlat:
         if index == 0:
             return "S_"
         remaining, text = index - 1, ""
-        while True:
-            text = alphabet[remaining % 36] + text
-            remaining = remaining // 36 - 1
-            if remaining < 0:
-                break
+        while remaining or not text:
+            remaining, digit = divmod(remaining, 36)
+            text = alphabet[digit] + text
         return "S" + text + "_"
 
     def chain(self, length):
         """`T_`, then `length` pointers each recorded over the entry before it."""
         return "T_" + "".join("P" + self.sequence(index) for index in range(1, length + 1))
 
-    def rereads(self, mangled):
-        """How many spans the parser had to read again for `mangled`."""
-        counted = []
-        original = ItaniumParser._reread
+    def pointers(self, mangled):
+        """How many pointers the parser builds for `mangled`, the re-read ones included."""
+        built = []
 
-        def watch(self, index, span, by_name=False):
-            counted.append(index)
-            return original(self, index, span, by_name)
+        class Watching(AstBuilder):
+            def pointer(self, inner):
+                built.append(inner)
+                return super().pointer(inner)
 
-        ItaniumParser._reread = watch
-        try:
-            demangle.demangle_strict(mangled)
-        finally:
-            ItaniumParser._reread = original
-        return len(counted)
+        ItaniumParser(mangled, Watching()).parse()
+        return len(built)
 
     def read_back(self, length):
         """A chain of `length` entries, then every one of them read back."""
@@ -354,15 +348,16 @@ class TestTheReReadStaysFlat:
         return "_Z1fIiEv" + self.chain(length) + reads
 
     def test_reading_a_chain_back_does_not_grow_with_its_length(self):
-        """Four times the chain, four times the reads, the same number of re-reads.
+        """Every link is read again once, however often it is named.
 
         Without the memo each of the `length` back-references walks the whole chain
-        behind it, so the work is quadratic. Asserted as *equality* between two sizes
-        rather than as a bound, because a bound generous enough to pass would also pass
-        for something growing slowly.
+        behind it, so the work is quadratic. The count is exact rather than a bound,
+        because a bound generous enough to pass would also pass for something growing
+        slowly.
         """
         assert demangle.demangle_strict(self.read_back(200)).startswith("void f<int>(int, int*, int**")
-        assert self.rereads(self.read_back(200)) == self.rereads(self.read_back(800)) < 32
+        assert self.pointers(self.read_back(50)) == 50 + 49
+        assert self.pointers(self.read_back(100)) == 100 + 99
 
     def test_the_answer_is_still_right_at_every_link(self):
         """A memo that returned a stale answer would be silent, so check the spelling."""

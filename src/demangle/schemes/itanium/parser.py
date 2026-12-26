@@ -2759,18 +2759,22 @@ class ItaniumParser:
         constraint that refers back to a parameter with nothing bound to it.
         """
         # Not memoised inside a pack expansion: `Dp` re-reads per member under the same
-        # scope, which would get the first member's answer each time.
+        # scope, which would get the first member's answer each time. Nor over a pack, which
+        # the expansion round the back-reference has to see.
         key = None if by_name or self._pack_index is not None else (index, self.targs.generation)
         if key is not None and self._deferred is not None:
             found = self._deferred.get(key)
             if found is not None:
+                # What is built over it depends on the scope as it does.
+                self._parameter_uses += 1
                 return found
         reader, subs = self.reader, self.subs
         saved_pos, saved_naming, saved_recording = reader.pos, self._naming, subs.recording
-        saved_constraint = self._in_constraint
+        saved_constraint, saved_pack = self._in_constraint, self._saw_pack
         reader.pos = span.start
         self._naming = False
         self._in_constraint = by_name
+        self._saw_pack = False
         subs.recording = False
         # The memo misses whenever an argument has been added since, which is once per
         # argument of the list the back-reference is in, so what the span holds is paid
@@ -2783,7 +2787,9 @@ class ItaniumParser:
             self._naming = saved_naming
             self._in_constraint = saved_constraint
             subs.recording = saved_recording
-        if key is not None:
+            over_pack = self._saw_pack
+            self._saw_pack = saved_pack or over_pack
+        if key is not None and not over_pack:
             if self._deferred is None:
                 self._deferred = {}
             self._deferred[key] = result
