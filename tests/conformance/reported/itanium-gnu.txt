@@ -27,3 +27,7 @@ _Z2p2IJicEEvDpR3BoxIT_E3TupIJDpS2_EES5_IJDpPS2_EEPS7_DpPS0_IS2_E	void p2<int, ch
 _Z4sinkI3BoxIiEZ5outerIiEvS0_IT_E1QIS4_ES5_IS6_EEUlvE_EvPS4_PS6_P1PIS6_T0_ES7_	void sink<Box<int>, outer<int>(Box<int>, Q<Box<int> >, Q<Q<Box<int> > >)::{lambda()#1}>(Box<Box<int> >*, Q<Box<Box<int> > >*, P<Q<Box<Box<int> > >, outer<int>(Box<int>, Q<Box<int> >, Q<Q<Box<int> > >)::{lambda()#1}>*, Q<Q<Box<Box<int> > > >)
 _Z2a4IJ1A1BEEvDpMT_3BoxIS2_E	void a4<A, B>(Box<A> A::*, Box<B> B::*)
 _Z2a3IJicEEvDpRAstT__S0_	void a3<int, char>(int (&) [sizeof (int)], char (&) [sizeof (char)])
+_Z4callIN1n2g1MUlT_E_EEDaS2_	auto call<n::g1::{lambda(auto:1)#1}>(n::g1::{lambda(auto:1)#1})
+_Z5take2IlN1n2g2MUlTyT_PS2_E_EEvS2_T0_S3_PS5_	void take2<long, n::g2::{lambda<typename $T0>($T0, $T0*)#1}>(long, n::g2::{lambda<typename $T0>($T0, $T0*)#1}, long*, n::g2::{lambda<typename $T0>($T0, $T0*)#1}*)
+_Z4callIN1n2g4MUlTpTyDpT_E_EEDaT_	auto call<n::g4::{lambda<typename... $T0>(($T0)...)#1}>(n::g4::{lambda<typename... $T0>(($T0)...)#1})
+_Z4callIN1n2g5MUlTyTnT_3BoxIS2_EDtT0_EE_EEDaS2_	auto call<n::g5::{lambda<typename $T0, $T0 $N1>(Box<$T0>, decltype ($N1))#1}>(n::g5::{lambda<typename $T0, $T0 $N1>(Box<$T0>, decltype ($N1))#1})

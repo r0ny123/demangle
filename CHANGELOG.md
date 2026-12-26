@@ -98,6 +98,9 @@ the reference demanglers, and a **Performance** section.
   `int, char` and `1, 2` printed as `int (&) [1, 2], char (&) [1, 2]`.
 - **`demangle_type` reads the `typeid` name of a generic lambda.** It was refused for want
   of an argument for its `auto`, as was any lambda in a template conversion operator.
+- **A generic lambda held in a variable can be a template argument.** Passing one to
+  `std::function` gave names that were refused, and in the gnu style its `auto` could
+  print as one of the other arguments.
 
 ## [0.9.9] - 2026-12-17
 
