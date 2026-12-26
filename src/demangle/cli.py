@@ -774,7 +774,7 @@ def _without_return_type(name, arguments, limits, parts):
         except Exception:  # the cut below is the answer when there is no tree
             tree = None
         if isinstance(tree, Function) and tree.returns is not None:
-            bare = Function(returns=None, parameters=tree.parameters, suffix=tree.suffix, name=tree.name)
+            bare = Function(None, tree.parameters, tree.suffix, tree.name, tree.constraint)
             return bare.spell(style=arguments.style)
     # Cut by what the return type is, not at the first space.
     spelling = parts.demangled

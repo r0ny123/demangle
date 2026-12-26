@@ -117,6 +117,11 @@ the reference demanglers, and a **Performance** section.
   printed as `operator B<B, 0>*()`. One that converts to a `C<U>` with `C` a template
   parameter too was refused, and a lambda inside `operator T*()` printed its `auto*` as
   `auto<int>*`.
+- **A trailing requires-clause comes last.** Clang's
+  `auto f(T) -> void (*)() requires C<T>` printed as
+  `void (*f<int>(int) requires C<int>)()`. The clause is in a `Function`'s new `constraint`
+  now rather than its `suffix`, so `signature()` no longer calls a function `&&`-qualified
+  for a clause with an `&&` in it.
 
 ## [0.9.9] - 2026-12-17
 

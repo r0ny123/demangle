@@ -76,7 +76,7 @@ of the source:
 
 ```python
 >>> demangle.parse("_Z1fPi").to_dict()
-{'kind': 'function', 'name': {'kind': 'name', 'text': 'f'}, 'parameters': [{'kind': 'pointer', 'inner': {'kind': 'builtin', 'spelling': 'int'}}], 'returns': None, 'suffix': ''}
+{'kind': 'function', 'constraint': '', 'name': {'kind': 'name', 'text': 'f'}, 'parameters': [{'kind': 'pointer', 'inner': {'kind': 'builtin', 'spelling': 'int'}}], 'returns': None, 'suffix': ''}
 >>> demangle.node_kinds("d")
 ('name', 'path', 'symbol')
 ```

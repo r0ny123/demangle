@@ -313,6 +313,7 @@ class TestTheTreeAsData:
     def test_to_dict_names_the_role_of_every_child(self):
         assert demangle.parse("_Z1fPKc").to_dict() == {
             "kind": "function",
+            "constraint": "",
             "name": {"kind": "name", "text": "f"},
             "parameters": [
                 {
@@ -346,6 +347,7 @@ class TestTheTreeAsData:
         """
         assert demangle.parse("_Z1fPiS_").to_dict() == {
             "kind": "function",
+            "constraint": "",
             "name": {"kind": "name", "text": "f"},
             "parameters": [
                 {"kind": "pointer", "id": 0, "inner": {"kind": "builtin", "spelling": "int"}},
@@ -395,7 +397,7 @@ class TestTheTreeAsData:
         from demangle.core.ast import Array
 
         assert Array.__match_args__ == ("inner", "dimension")
-        assert Function.__match_args__ == ("returns", "parameters", "suffix", "name")
+        assert Function.__match_args__ == ("returns", "parameters", "suffix", "name", "constraint")
         assert Name.__match_args__ == ("text",)
 
     def test_no_declaration_disagrees_with_the_constructor_it_names(self):

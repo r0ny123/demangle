@@ -1006,22 +1006,23 @@ class ItaniumParser:
         if ref_qualifier:
             suffix += " " + ref_qualifier
         suffix += attributes
+        constraint = ""
         pos = reader.pos
         if pos < reader.length and reader.text[pos] == "Q":
             reader.pos = pos + 1
-            # The requires-clause closes the declaration, after the qualifiers.
-            suffix += " requires " + builder.spell(self.constraint_expression())
+            constraint = " requires " + builder.spell(self.constraint_expression())
         if self._argument_constraint is not None:
             # c++filt then writes the argument list's clause:
             # `requires D<int> requires C<int>` for `IiQ1CIT_EE ... Q1DIT_E`. Only for
             # the function's own list; c++filt refuses the other.
             if is_template:
-                suffix += " requires " + self._argument_constraint
+                constraint += " requires " + self._argument_constraint
             self._argument_constraint = None
         # GNU prints `&Name` only for a function that is a bare name and parameter list; as a
         # callee it prints the name with its suffix. See `gnu_entity_operand_spelling`.
-        self._entity_shape = ("function", name, returns is None and not suffix, suffix, is_template)
-        return builder.function(returns, parameters, suffix, name)
+        tail = suffix + constraint
+        self._entity_shape = ("function", name, returns is None and not tail, tail, is_template)
+        return builder.function(returns, parameters, suffix, name, constraint)
 
     # -- 5.1.4 special names ---------------------------------------------------
 
