@@ -91,7 +91,7 @@ def parse_type(mangled, builder, limits=DEFAULT_LIMITS, options=DEFAULT_OPTIONS)
     if len(mangled) > limits.max_input:
         raise LimitExceeded(mangled, "input length", limits.max_input)
     try:
-        root = demangle_type(mangled)
+        root = demangle_type(mangled, limits=limits)
     except RecursionError as error:
         raise LimitExceeded(mangled, "recursion depth", limits.max_depth) from error
     if root is not None and root.kind == "Suffix":
@@ -186,7 +186,7 @@ def demangle_symbolic(name, resolver=None, *, whole_symbol=None):
             if whole_symbol
             else demangle_type(text, resolver, byte_mode=True)
         )
-    except RecursionError:
+    except (RecursionError, LimitExceeded):
         return None
     if root is None:
         return None

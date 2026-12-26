@@ -28,6 +28,8 @@ turns that into an exception at the boundary.
 
 import re
 
+from ...core.errors import LimitExceeded
+from ...core.limits import DEFAULT_LIMITS
 from ._node import (
     ANY_GENERIC_KINDS,
     CONTEXT_KINDS,
@@ -3398,14 +3400,18 @@ _OPERATORS = {
 }
 
 
-def demangle_symbol(name, resolver=None, *, byte_mode=False):
+def demangle_symbol(name, resolver=None, *, byte_mode=False, limits=DEFAULT_LIMITS):
     """Read `name` into a `Global` node, or return `None` if it is not readable.
 
     Nesting past the interpreter's stack is unreadable too. Swift 3's mangling is a
     different grammar with its own demangler in the compiler, and it is dispatched to
     here on the same test the reference uses: `_Tt` -- or, more exactly, `_T` not
     followed by `0`, since `_T0` is Swift 4.
+
+    Raises `LimitExceeded` for a name past `limits.max_input`.
     """
+    if len(name) > limits.max_input:
+        raise LimitExceeded(name, "input length", limits.max_input)
     try:
         return read_symbol(name, resolver, byte_mode=byte_mode)
     except RecursionError:
@@ -3421,12 +3427,15 @@ def read_symbol(name, resolver=None, *, byte_mode=False):
     return Demangler(name, resolver, byte_mode=byte_mode).demangle_symbol()
 
 
-def demangle_type(name, resolver=None, *, byte_mode=False):
+def demangle_type(name, resolver=None, *, byte_mode=False, limits=DEFAULT_LIMITS):
     """Read `name` as a type rather than a whole symbol, for `_TtGSa...`-style names.
 
     This is also the entry a metadata typeref takes: those are types, and they carry no
-    `$s` prefix for `demangle_symbol` to find.
+    `$s` prefix for `demangle_symbol` to find. Raises `LimitExceeded` for a name past
+    `limits.max_input`.
     """
+    if len(name) > limits.max_input:
+        raise LimitExceeded(name, "input length", limits.max_input)
     demangler = Demangler(name, resolver, byte_mode=byte_mode)
     demangler.parse_and_push()
     found = demangler.pop()

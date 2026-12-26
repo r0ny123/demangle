@@ -40,7 +40,7 @@ the same tree, every case marked `--format=gnu`, `--format=lucid`, `--format=arm
 `--format=hp`, under both settings of `DMGL_PARAMS`. See `tests/conformance/`.
 """
 
-from ...core.errors import ReadError
+from ...core.errors import LimitExceeded, ReadError
 from ...core.limits import DEFAULT_LIMITS
 
 __all__ = [
@@ -2427,14 +2427,23 @@ def _demangle_nested(work, name):
         work.nested -= 1
 
 
-def demangle_gnuv2(mangled, style="gnu", params=True, ansi=True, max_depth=DEFAULT_LIMITS.max_depth):
+def demangle_gnuv2(
+    mangled,
+    style="gnu",
+    params=True,
+    ansi=True,
+    max_depth=DEFAULT_LIMITS.max_depth,
+    max_input=DEFAULT_LIMITS.max_input,
+):
     """Read one pre-Itanium C++ name. Raises `DemangleFailure` where it is not one.
 
-    An unknown `style` is the caller's mistake rather than the name's, and raises
-    `ValueError`.
+    Raises `LimitExceeded` for a name past `max_input`. An unknown `style` is the caller's
+    mistake rather than the name's, and raises `ValueError`.
     """
     if style not in STYLES:
         raise ValueError(f"unknown style {style!r}; expected one of {', '.join(STYLES)}")
+    if len(mangled) > max_input:
+        raise LimitExceeded(mangled, "input length", max_input)
     work = _Work(style, params=params, ansi=ansi, max_depth=max_depth)
     try:
         text = _internal_demangle(work, mangled)

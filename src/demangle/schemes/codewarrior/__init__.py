@@ -175,6 +175,7 @@ def parse(mangled, builder, limits=DEFAULT_LIMITS, options=DEFAULT_OPTIONS):
                 omit_empty_parameters=options.omit_empty_parameters,
                 mw_extensions=options.mw_extensions,
                 max_depth=limits.max_depth,
+                max_input=limits.max_input,
             )
         except _TooDeep as error:
             raise LimitExceeded(mangled, "recursion depth", limits.max_depth) from error

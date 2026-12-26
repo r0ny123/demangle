@@ -63,7 +63,7 @@ def parse(mangled, builder, limits=DEFAULT_LIMITS, options=None):
 
 def _read(mangled, limits):
     try:
-        return parse_d_symbol(mangled, limits.max_substitutions, limits.max_output, limits.max_depth)
+        return parse_d_symbol(mangled, limits.max_substitutions, limits.max_output, limits.max_depth, limits.max_input)
     except _TooLong as error:
         raise LimitExceeded(mangled, "output length", limits.max_output) from error
     except _TooDeep as error:

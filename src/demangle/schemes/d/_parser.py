@@ -39,7 +39,7 @@ import re
 import string
 from collections import Counter
 
-from ...core.errors import ReadError
+from ...core.errors import LimitExceeded, ReadError
 from ...core.limits import DEFAULT_LIMITS
 
 __all__ = ["DSymbol", "parse_d_symbol"]
@@ -1351,8 +1351,14 @@ def parse_d_symbol(
     max_substitutions=DEFAULT_LIMITS.max_substitutions,
     max_output=DEFAULT_LIMITS.max_output,
     max_depth=DEFAULT_LIMITS.max_depth,
+    max_input=DEFAULT_LIMITS.max_input,
 ):
-    """Parse `symbol`, returning a `DSymbol`, or raise `DemangleFailure`."""
+    """Parse `symbol`, returning a `DSymbol`, or raise `DemangleFailure`.
+
+    Raises `LimitExceeded` for a name past `max_input`.
+    """
+    if len(symbol) > max_input:
+        raise LimitExceeded(symbol, "input length", max_input)
     parser = _Parser(symbol, max_substitutions, max_output, max_depth)
     try:
         text = parser.parse()
@@ -1361,6 +1367,8 @@ def parse_d_symbol(
         raise _TooDeep from error
     if parser.reader.pos != parser.reader.end:
         raise DemangleFailure("unconsumed input")
+    if len(text) > max_output:
+        raise _TooLong
     components = parser.components
     generated = parser.generated
     if generated and not components:
