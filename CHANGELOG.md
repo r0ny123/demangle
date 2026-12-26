@@ -39,6 +39,9 @@ the reference demanglers, and a **Performance** section.
   named one, and every header can name the whole file.
 - **`ContextResolver` stops at a type whose import info never ends.** The compiler writes
   three strings at most after a type's name; the walk went on for as long as the image did.
+- **`to_dict()` writes the same `$ref`s whatever else is being parsed.** The table of
+  shared leaves was emptied when it filled up, in the middle of another thread's parse if
+  one was running, and a leaf that thread had already read came back as a second node.
 
 ## [0.9.9] - 2026-12-17
 

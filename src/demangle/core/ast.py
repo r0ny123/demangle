@@ -927,7 +927,7 @@ def _sizes(nodes):
 class AstBuilder(Builder):
     """Builds `Node` trees. The backend behind `parse()`.
 
-    One instance serves every call. The only state is the leaf table below, which is a
+    One instance serves many calls. The only state is the leaf table below, which is a
     cache and does not make an answer depend on what was parsed before it.
 
     Each method records on the node it builds an upper bound on that subtree's rendered
@@ -954,8 +954,7 @@ class AstBuilder(Builder):
     __slots__ = ("_builtins", "_names", "_raws", "_style")
 
     #: Bound on distinct leaves held, so a tool walking unrelated binaries cannot
-    #: accumulate without end. A full table is emptied by `trim`, which `builder_for`
-    #: calls before every parse; code driving `AST_BUILDER` itself calls it between names.
+    #: accumulate without end. See `full`.
     MAX_LEAVES = 4096
 
     def __init__(self, style=None):
@@ -966,16 +965,14 @@ class AstBuilder(Builder):
         # one-off style object. See `builder_for`.
         self._style = style
 
-    def trim(self):
-        """Empty any leaf table that has filled up.
+    def full(self):
+        """Whether a leaf table has filled up, so that the next parse needs a new builder.
 
-        Only ever between calls. Emptied in the middle of one, a leaf read before and
-        after would be two nodes, and the tree -- what `to_dict` writes as `$ref` --
-        would depend on what was parsed before it.
+        A new one, and not this one emptied: another thread may be in the middle of a
+        parse with it. A leaf read before and after would be two nodes, and the tree --
+        what `to_dict` writes as `$ref` -- would depend on what else was being parsed.
         """
-        for table in (self._builtins, self._names, self._raws):
-            if len(table) >= self.MAX_LEAVES:
-                table.clear()
+        return max(len(self._builtins), len(self._names), len(self._raws)) >= self.MAX_LEAVES
 
     def builtin(self, spelling):
         found = self._builtins.get(spelling)
@@ -983,8 +980,8 @@ class AstBuilder(Builder):
             return found
         node = Builtin(spelling)
         node.size = len(spelling)
-        self._builtins[spelling] = node
-        return node
+        # `setdefault`, here and below: another thread may have added it since.
+        return self._builtins.setdefault(spelling, node)
 
     def name(self, text):
         found = self._names.get(text)
@@ -992,8 +989,7 @@ class AstBuilder(Builder):
             return found
         node = Name(text)
         node.size = len(text)
-        self._names[text] = node
-        return node
+        return self._names.setdefault(text, node)
 
     def raw(self, text):
         found = self._raws.get(text)
@@ -1001,8 +997,7 @@ class AstBuilder(Builder):
             return found
         node = Raw(text)
         node.size = len(text)
-        self._raws[text] = node
-        return node
+        return self._raws.setdefault(text, node)
 
     def expression(self, form, parts):
         size = 0
@@ -1203,9 +1198,8 @@ def builder_for(style):
     while `demangle()` accepts the very same object. Building one per call matches the
     bargain `demangle()` makes for a style object: it is not cached either.
 
-    `setdefault` rather than a lock: two threads arriving together each build one and
-    the loser's is discarded, which costs an allocation and cannot produce two builders
-    in use for one style.
+    No lock: two threads arriving together each build one and the later is kept, which
+    costs an allocation. A parse holds the builder it was handed from beginning to end.
     """
     if isinstance(style, Style):
         try:
@@ -1216,7 +1210,6 @@ def builder_for(style):
             return AstBuilder(style)
         style = style.name
     found = _BUILDERS.get(style)
-    if found is None:
-        found = _BUILDERS.setdefault(style, AstBuilder(style))
-    found.trim()
+    if found is None or found.full():
+        found = _BUILDERS[style] = AstBuilder(style)
     return found
