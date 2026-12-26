@@ -174,6 +174,12 @@ the reference demanglers, and a **Performance** section.
 - **The gnu style writes a block as `c++filt` does.** A vendor qualifier on a function or
   an array came after the whole type, `void (int) block_pointer`, which is LLVM's way.
   `c++filt` puts it in the declarator, `void ( block_pointer)(int)`.
+- **Blocks and calling conventions are counted as the compilers count them.** Under ARC,
+  Clang enters a block in the substitution table and then the `__strong` block, and we
+  entered one: the `std::allocator` in a `std::function` holding a block printed as
+  `std::allocator<std::allocator>`, or the name was refused. `__stdcall` and Swift's
+  `swiftcall` are part of the function type, and we entered two, so the second of two equal
+  callbacks lost its `*`. Both references still get the conventions wrong.
 
 ## [0.9.9] - 2026-12-17
 

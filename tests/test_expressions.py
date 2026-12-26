@@ -1223,6 +1223,67 @@ class TestProductionsTakenFromLibcxxabi:
         assert demangle.demangle("_Z1fPU3AS1KiS_") == "f(int const AS1*, int const AS1)"
         assert demangle.demangle("_Z1fU3AS1KiS_") == "f(int const AS1, int const AS1)"
 
+    @pytest.mark.parametrize(
+        ("mangled", "expected"),
+        [
+            (
+                "_Z2b13TwoIU8__strongU13block_pointerFviE3BoxIS2_EE",
+                "b1(Two<void (int) block_pointer __strong, Box<void (int) block_pointer __strong>>)",
+            ),
+            (
+                "_Z2b23BoxIU6__weakU13block_pointerFviEES_IU8__strongS1_ES1_",
+                "b2(Box<void (int) block_pointer __weak>, Box<void (int) block_pointer __strong>, void (int) block_pointer)",
+            ),
+            ("_Z1gPU3AS1U7_AtomiciPS_S1_", "g(int _Atomic AS1*, int _Atomic*, int _Atomic AS1*)"),
+        ],
+    )
+    def test_a_block_is_a_component_under_a_qualifier(self, mangled, expected):
+        """Clang makes it a type of its own, and an OpenCL atomic, so the table has both."""
+        assert demangle.demangle(mangled) == expected
+
+    @pytest.mark.parametrize(
+        ("mangled", "expected"),
+        [
+            ("_Z2c1PU7stdcallFvP1AES0_S2_", "c1(void (A*) stdcall*, A*, void (A*) stdcall*)"),
+            (
+                "_Z2c2M1AU7stdcallKFiiEPS_S1_",
+                "c2(int (int) const stdcall A::*, A*, int (int) const stdcall A::*)",
+            ),
+            (
+                "_Z2t1I1AiEvPU7regparmILi2EEFT_T0_EPS1_S4_",
+                "void t1<A, int>(A (int) regparm<2>*, A*, A (int) regparm<2>*)",
+            ),
+        ],
+    )
+    def test_a_calling_convention_is_part_of_the_function_type(self, mangled, expected):
+        """One component to g++ and to clang, with the cv-qualifiers of a member."""
+        assert demangle.demangle(mangled) == expected
+
+    @pytest.mark.parametrize(
+        ("mangled", "expected"),
+        [
+            (
+                "_Z2c3PU9swiftcallFvP1AU13swift_contextP7ContextES2_S4_S0_",
+                "c3(void (A*, Context* swift_context) swiftcall*, Context*, "
+                "void (A*, Context* swift_context) swiftcall*, A*)",
+            ),
+            (
+                "_Z2n1PFvU8noescapeP1APiES0_S1_S3_",
+                "n1(void (*)(A* noescape, int*), A*, int*, void (*)(A* noescape, int*))",
+            ),
+            (
+                "_Z2r2PFU19ns_returns_retainedP3FooiES0_S2_",
+                "r2(Foo* ns_returns_retained (*)(int), Foo*, Foo* ns_returns_retained (*)(int))",
+            ),
+        ],
+    )
+    def test_what_is_said_about_a_parameter_is_no_component(self, mangled, expected):
+        """Clang writes `swift_context` or `noescape` in front of the type, which counts alone.
+
+        And `ns_returns_retained` in front of a result.
+        """
+        assert demangle.demangle(mangled) == expected
+
     def test_a_vendor_qualifier_goes_after_the_whole_declarator(self):
         """`void () block_pointer`, not `void block_pointer()`."""
         assert demangle.demangle("_Z1fU13block_pointerFvvE") == "f(void () block_pointer)"

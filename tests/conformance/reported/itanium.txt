@@ -110,3 +110,4 @@ _Z2b1IJEEv4NumsIJXspstPT_EEE	void b1<>(Nums<>)
 _Z2a1IJEENSt9enable_ifIXfraa4sameIPT_PiEEvE4typeEv	std::enable_if<(() && ...), void>::type a1<>()
 _Z2d3IJEEv2TuIJDpT_EEP3NumIXfRplsr2TrIRS1_EE1nLi0EEES0_IJDpS5_EE	void d3<>(Tu<>, Num<(() + ... + 0)>*, Tu<>)
 _Z2c2IJEEv2TuIJDpT_EEQfraa2C2IRS1_PKS1_E	void c2<>(Tu<>) requires (() && ...)
+_ZNKSt3__110__function6__funcIU8__strongU13block_pointerFdP11objc_objectENS_9allocatorIS6_EES4_E11target_typeEv	std::__1::__function::__func<double (objc_object*) block_pointer __strong, std::__1::allocator<double (objc_object*) block_pointer __strong>, double (objc_object*)>::target_type() const

@@ -1,7 +1,7 @@
 # Conformance corpus: names a reference demangler reads wrongly.
 #
 # Every other corpus here records what a reference demangler printed. These cannot, so
-# the expected column is derived from the *declaration* instead. Forty-one of the 53
+# the expected column is derived from the *declaration* instead. Fifty of the 62
 # entries have a source in tools/corpus_sources/reference_defects/: it is compiled with
 # the compiler named on the entry, the symbol is read out of the object file with `nm`,
 # and the spelling is what that source says the symbol's type is. Two more come from the
@@ -35,7 +35,7 @@
 #
 # style: llvm
 #
-# pairs: 53
+# pairs: 62
 #
 # tools/corpus_sources/reference_defects/insort.cpp, g++ 13.3.0.
 # `insort(I, I, C)`, so the first two parameters are `I` -- the first template argument,
@@ -295,10 +295,10 @@ _ZN1FCI2N2ns3BoxIiEEIc4LateEET_T0_PS5_PS6_	F::F<char, Late>(char, Late, char*, L
 _ZN1FCI2N2ns3BoxIiEEIc4LateEET_T0_PS3_PS4_	F::F<char, Late>(char, Late, char*, Late*)
 #
 # tools/corpus_sources/reference_defects/objc_protocol_builtin.mm, clang++ 18.1.3.
-# A count defect again. Under protocols clang writes `id` and `Class` as the builtins
-# `11objc_object` and `10objc_class`, and a builtin is no candidate: `U <n>objcproto...
-# 11objc_object` enters one entry, the qualified type, where both references record two.
-# So every later index is one out. llvm-cxxfilt 18 and 21 read the second `id<P>` as
+# A count defect again. Under protocols or `__kindof` clang writes `id` and `Class` as the
+# builtins `11objc_object` and `10objc_class`, and a builtin is no candidate: `U
+# <n>objcproto... 11objc_object` enters one entry, the qualified type, where both
+# references record two. So every later index is one out. llvm-cxxfilt 18 and 21 read the second `id<P>` as
 # `objc_object<P>` and GNU c++filt 2.42 as `objc_object objcproto1P`; the last name, from
 # the SeaFlower macOS sample, loses its block parameter in both.
 _Z16RCTBridgingToVecIU8__strongPU18objcproto8NSObject11objc_objectEN2FB10LazyVectorIT_U8__strongP11objc_objectEES7_U13block_pointerFS5_S7_E	FB::LazyVector<id<NSObject> __strong, objc_object* __strong> RCTBridgingToVec<id<NSObject> __strong>(objc_object*, id<NSObject> __strong (objc_object*) block_pointer)
@@ -306,6 +306,7 @@ _Z1pPU11objcproto1P11objc_objectS0_	p(id<P>, id<P>)
 _Z2a2P5NSArrIPU11objcproto1P11objc_objectES1_	a2(NSArr<id<P>>*, id<P>)
 _Z2c1PU11objcproto1P10objc_classS0_	c1(objc_class<P>*, objc_class<P>*)
 _Z2i3PU11objcproto1P11objc_objectP11objc_objectS2_	i3(id<P>, objc_object*, objc_object*)
+_Z2k1PU8__kindof10objc_classP10objc_classS0_	k1(objc_class __kindof*, objc_class*, objc_class __kindof*)
 #
 # tools/corpus_sources/reference_defects/class_in_its_constraints.cpp, clang++ 18.1.3.
 # The count again. A constraint that names the class it is in, `Box` for `Box<T>`, enters it
@@ -315,3 +316,23 @@ _Z2i3PU11objcproto1P11objc_objectP11objc_objectS2_	i3(id<P>, objc_object*, objc_
 _ZN2ns3BoxIiEC2ITk5OtherINS0_IT_EEEcEES4_PS4_PiS7_	ns::Box<int>::Box<char>(char, char*, int*, char*)
 _ZN2ns3BoxIiE2InIsE3setITk5OtherINS_3Box2InITL0__EEEcEEvT_PSB_PiSC_	void ns::Box<int>::In<short>::set<char>(char, char*, int*, char*)
 _ZN2ns3BoxIiE5clearEPiQaa5OtherIT_NS0_IS3_EEE5OtherIS3_PS5_E	ns::Box<int>::clear(int*) requires Other<T, ns::Box<T>> && Other<T, ns::Box<T>*>
+#
+# tools/corpus_sources/reference_defects/arc_blocks.mm, clang++ 18.1.3.
+# The count of a block. ARC qualifies the one in a template argument, `U8__strong` in front
+# of `U13block_pointer`, and clang enters the block and the qualified block. llvm-cxxfilt 18
+# and 21 enter the second alone, so `Box<Block>` is `Box<Box>` in `b1`, and they refuse
+# `b3`. GNU c++filt 2.42 agrees with the declarations.
+_Z2b13TwoIU8__strongU13block_pointerFviE3BoxIS2_EE	b1(Two<void (int) block_pointer __strong, Box<void (int) block_pointer __strong>>)
+_Z2b23BoxIU6__weakU13block_pointerFviEES_IU8__strongS1_ES1_	b2(Box<void (int) block_pointer __weak>, Box<void (int) block_pointer __strong>, void (int) block_pointer)
+_Z2b3IU8__strongU13block_pointerFviEEvT_U13block_pointerFvS3_EP3BoxIS3_E	void b3<void (int) block_pointer __strong>(void (int) block_pointer __strong, void (void (int) block_pointer __strong) block_pointer, Box<void (int) block_pointer __strong>*)
+#
+# tools/corpus_sources/reference_defects/calling_convention.cpp, g++ 13.3.0 with `-m32`
+# and then clang++ 18.1.3. The count of a function type with a calling convention, one
+# entry to the compilers and two to llvm-cxxfilt 18 and 21 and GNU c++filt 2.42 and 2.46:
+# the last callback of `c1` and of `c2` is no pointer to them. In `c3` they also count the
+# `swift_context` clang writes in front of a parameter, and lose the convention.
+_Z2c1PU7stdcallFvP1AES0_S2_	c1(void (A*) stdcall*, A*, void (A*) stdcall*)
+_Z2c2M1AU7stdcallKFiiEPS_S1_	c2(int (int) const stdcall A::*, A*, int (int) const stdcall A::*)
+_Z2c1PU9swiftcallFvP1AES0_S2_	c1(void (A*) swiftcall*, A*, void (A*) swiftcall*)
+_Z2c2M1AU9swiftcallKFiiEPS_S1_	c2(int (int) const swiftcall A::*, A*, int (int) const swiftcall A::*)
+_Z2c3PU9swiftcallFvP1AU13swift_contextP7ContextES2_S4_S0_	c3(void (A*, Context* swift_context) swiftcall*, Context*, void (A*, Context* swift_context) swiftcall*, A*)
