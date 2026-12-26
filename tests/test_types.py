@@ -294,6 +294,24 @@ class TestAStructorMayCarryAbiTags:
         assert demangle.demangle_strict("_ZN1BCI21AB3tagEi", language="itanium") == "B::B(int)"
 
 
+class TestTheTypeidOfALambda:
+    @pytest.mark.parametrize(
+        "encoding,llvm,gnu",
+        [
+            ("Z1fvEUlT_E_", "f()::'lambda'(auto)", "f()::{lambda(auto:1)#1}"),
+            ("3BoxIN1n1gMUlT_PT0_E_EE", "Box<n::g::'lambda'(auto, auto*)>", "Box<n::g::{lambda(auto:1, auto:2*)#1}>"),
+            (
+                "ZNK1AcvT_IiEEvEUliE_",
+                "A::operator int<int>() const::'lambda'(int)",
+                "A::operator int<int>() const::{lambda(int)#1}",
+            ),
+        ],
+    )
+    def test_nothing_outside_has_to_bind_its_parameters(self, encoding, llvm, gnu):
+        assert demangle.demangle_type(encoding, language="itanium") == llvm
+        assert demangle.demangle_type(encoding, language="itanium", style="gnu") == gnu
+
+
 class TestWhatIsRefused:
     def test_an_empty_encoding_is_not_a_type(self):
         with pytest.raises(NotMangledError):
