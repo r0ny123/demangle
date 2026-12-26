@@ -51,6 +51,8 @@ the reference demanglers, and a **Performance** section.
   `decltype(t.operator bool())`, the next template in the name printed as
   `operator bool<int>` instead of itself. One whose type names a parameter that isn't
   there is refused, as both references do.
+- **The typeinfo and vtable of a type made from a generic lambda are read.** Both came
+  back undemangled, as did those of a template over the address of another, `A<&g<int>>`.
 
 ## [0.9.9] - 2026-12-17
 

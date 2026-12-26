@@ -99,6 +99,9 @@ class TestATemplateParameterInASpecialNameIsRefused:
             "_ZTWN1AIcT_EE",
             "_ZTCN1AIcT_EE0_1B",
             "_ZTVN4llvm17ConstantUniqueMapIcNS_4TypeENT_10UndefValueELb0EEE",
+            # A lambda and an entity bring parameters of their own; what follows doesn't.
+            "_ZTVN1AIcN1BMUlT_E_ET_EE",
+            "_ZTVN1AIcL_Z1xIiEET_EE",
         ],
     )
     def test_refused(self, mangled):

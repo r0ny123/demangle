@@ -53,3 +53,6 @@ __imp__ZNSt6vectorIiSaIiEE9push_backERKi	import thunk for std::vector<int, std::
 _Z4callIZ1fvEUlTpTySt5tupleIJDpT_EEE_EvT_	void call<f()::'lambda'<typename ...$T>(std::tuple<$T...>)>(f()::'lambda'<typename ...$T>(std::tuple<$T...>))
 _Z1fIcEUa9enable_ifIXgtst1BIiELi0EEEvT_	void f<char>(char) [enable_if:sizeof (B<int>) > 0]
 _Z5checkI1AEDTcldtfp_oncvbEET_St6vectorIiSaIiEE	decltype(fp.operator bool()) check<A>(A, std::vector<int, std::allocator<int>>)
+_ZTIZ4mainEUlT_E_	typeinfo for main::'lambda'(auto)
+_ZTV6HolderIZ4mainEUlOT_DpT0_E_E	vtable for Holder<main::'lambda'(auto&&, auto...)>
+_ZTI1AIXadL_Z1gIiEvT_EEE	typeinfo for A<&void g<int>(int)>

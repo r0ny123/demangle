@@ -777,7 +777,7 @@ def _strip_qualifiers(text):
 
 def _llvm_skips_a_void_parameter(ours, first):
     """Whether `first` is `ours` with a `void` parameter dropped from a list."""
-    return first is not None and first != ours and re.sub(r"\bvoid, |, void\b", "", ours) == first
+    return first is not None and first != ours and re.sub(r"\bvoid, |, void(?=[,)])", "", ours) == first
 
 
 _MANAGED_INDIRECTION = re.compile(r"(?:[PQRSA]E?I?F?|\$\$Q)\$(?:[ABC]|0[1-9])")
