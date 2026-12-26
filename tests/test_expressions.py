@@ -1284,6 +1284,22 @@ class TestProductionsTakenFromLibcxxabi:
         """
         assert demangle.demangle(mangled) == expected
 
+    @pytest.mark.parametrize("style", ["llvm", "gnu"])
+    @pytest.mark.parametrize(
+        ("mangled", "expected"),
+        [
+            ("_Z2s1PcU17pass_object_size1mPKcz", "s1(char* pass_object_size1, unsigned long, char const*, ...)"),
+            ("_Z2s2PKcU17pass_object_size0", "s2(char const* pass_object_size0)"),
+            (
+                "_Z2s3IiEvPT_U17pass_object_size0PKS0_U17pass_object_size0S1_",
+                "void s3<int>(int* pass_object_size0, int const* pass_object_size0, int*)",
+            ),
+            ("_Z2p5PvU25pass_dynamic_object_size0S_", "p5(void* pass_dynamic_object_size0, void*)"),
+        ],
+    )
+    def test_an_object_size_is_about_the_parameter_before_it(self, mangled, expected, style):
+        assert demangle.demangle(mangled, style=style) == expected
+
     def test_a_vendor_qualifier_goes_after_the_whole_declarator(self):
         """`void () block_pointer`, not `void block_pointer()`."""
         assert demangle.demangle("_Z1fU13block_pointerFvvE") == "f(void () block_pointer)"
