@@ -918,6 +918,7 @@ class ItaniumParser:
             self._drop_return = False
             self._no_return_type = False
             self._explicit_object = False
+            self._argument_constraint = None
             # A variable template's name is no plain name: `&(v<3>)` to c++filt.
             self._entity_shape = ("template" if is_template else "data", name)
             return name
@@ -938,6 +939,9 @@ class ItaniumParser:
         self._explicit_object = False
         was_naming = self._naming
         self._naming = False
+        # Taken now: the signature can name functions with clauses of their own.
+        own_clause = self._argument_constraint
+        self._argument_constraint = None
         try:
             if pos < reader.length and reader.text[pos] == "U" and reader.startswith("Ua9enable_ifI"):
                 # `Ua <source-name> <template-arg>* E` is a vendor attribute; `enable_if` is
@@ -1031,13 +1035,10 @@ class ItaniumParser:
                 self._class_templates = None
             constraint = " requires " + builder.spell(self.constraint_expression())
             self._class_templates = classes
-        if self._argument_constraint is not None:
+        if own_clause is not None:
             # c++filt then writes the argument list's clause:
-            # `requires D<int> requires C<int>` for `IiQ1CIT_EE ... Q1DIT_E`. Only for
-            # the function's own list; c++filt refuses the other.
-            if is_template:
-                constraint += " requires " + self._argument_constraint
-            self._argument_constraint = None
+            # `requires D<int> requires C<int>` for `IiQ1CIT_EE ... Q1DIT_E`.
+            constraint += " requires " + own_clause
         # GNU prints `&Name` only for a function that is a bare name and parameter list; as a
         # callee it prints the name with its suffix. See `gnu_entity_operand_spelling`.
         tail = suffix + constraint
@@ -1647,9 +1648,12 @@ class ItaniumParser:
                     self.subs.remember(self._spend_prefix(combined), "prefix")
                     if self._parameter_uses != uses:
                         self._defer_prefix(opening, combined)
-                    if self._naming and named is not None:
-                        classes = self._class_templates = self._class_templates or {}
-                        classes[named] = parts, len(parts) - 1, bare
+                    if self._naming:
+                        # The clause of a class's list isn't its member's.
+                        self._argument_constraint = None
+                        if named is not None:
+                            classes = self._class_templates = self._class_templates or {}
+                            classes[named] = parts, len(parts) - 1, bare
                 return True, module
 
             if char == "T":
@@ -2718,8 +2722,16 @@ class ItaniumParser:
                         self._pack_arity = len(members)
                     if self._pack_index is not None and self._pack_index < len(members):
                         return members[self._pack_index]
-                    if members and not self._reading_pattern:
-                        self._bare_pack_used = True
+                    if not self._reading_pattern:
+                        if self._in_constraint and self._pack_index is None:
+                            # A pack only stands in an expansion, so this is a parameter of a
+                            # template around the one whose arguments these are. c++filt
+                            # prints the pack's first member for it all the same.
+                            if not members:
+                                raise ParseError(self._mangled, reader.pos, "a parameter with no argument in scope")
+                            return members[0]
+                        if members:
+                            self._bare_pack_used = True
             return bound
 
         if level and level >= self.targs.depth():
@@ -4860,15 +4872,21 @@ class ItaniumParser:
             self._pack_index = None
             self._saw_pack = False
             self._pack_arity = None
+            known = True
             try:
-                inner = self._bracketed_expression() if is_function_param else self.template_param()
+                if is_function_param:
+                    inner = self._bracketed_expression()
+                else:
+                    inner, reference = self.template_param_binding()
+                    self._spend_built(inner)
+                    known = reference is None or self.targs.lookup(reference.index, reference.level) is not None
                 over_pack = self._saw_pack
                 arity = self._pack_arity if over_pack and self._pack_arity is not None else 0
             finally:
                 self._pack_index = outer_index
                 self._saw_pack = outer_pack or self._saw_pack
                 self._pack_arity = outer_arity
-            if self.options.gnu_expression_spelling:
+            if self.options.gnu_expression_spelling and known:
                 # c++filt prints `d_pack_length` for `sZ`: a pack's member count, else 0
                 # (`X<2>` for `sZT_` under `<int, char>`, `decltype (0)` for `sZfp_`).
                 self._precedence = PRIMARY_PRECEDENCE

@@ -1355,6 +1355,17 @@ class TestTemplateParameterLevels:
             "decltype(requires { requires Same8<TL0_>; }) S<int>::g1<long>(long)"
         )
 
+    @pytest.mark.parametrize("style", ["llvm", "gnu"])
+    @pytest.mark.parametrize(("argument", "expected"), [("T_", "T"), ("PT_", "T*")])
+    def test_an_empty_pack_is_no_argument_of_a_clause(self, argument, expected, style):
+        """`template<class... A> void f() requires C<T>`, in a `template<class T> struct S`. `T_`
+        is the class's parameter. c++filt takes it for the pack and refuses the name.
+        """
+        assert (
+            demangle.demangle_strict(f"_ZN1SIlE1fIJEEEvvQ1CI{argument}E", style=style)
+            == f"void S<long>::f<>() requires C<{expected}>"
+        )
+
 
 class TestGccsTypeConstraints:
     """g++ 14 closes a concept's scope before the arguments, `N2ns4LikeEIT_E`, and leaves

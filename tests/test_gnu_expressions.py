@@ -297,13 +297,18 @@ class TestAConstraintParameterUnderTheGnuStyle:
         for style in ("llvm", "gnu"):
             assert demangle.demangle_strict(mangled, style=style)
 
-    def test_the_clause_is_not_printed_and_the_declaration_is_the_same(self):
-        """The clause never reaches the output, so the two styles agree on the name."""
-        assert demangle.demangle_strict(self.PAIR, style="llvm") == (
-            "std::pair<int, double>::pair<int, double>(int&&, double&&)"
-        )
+    def test_the_declaration_is_the_same(self):
+        """Only the gnu style prints the clause."""
+        declaration = "std::pair<int, double>::pair<int, double>(int&&, double&&)"
+        assert demangle.demangle_strict(self.PAIR, style="llvm") == declaration
         assert demangle.demangle_strict(self.PAIR, style="gnu") == (
-            "std::pair<int, double>::pair<int, double>(int&&, double&&)"
+            f"{declaration} requires ((_S_constructible<TL0_, TL0_0>)())&&(!((_S_dangles<TL0_, TL0_0>)()))"
+        )
+
+    def test_a_pack_that_is_not_bound_is_not_counted(self):
+        """`template<class... A> void f() requires (sizeof...(A) > 0)`, in a class template."""
+        assert demangle.demangle_strict("_ZN1SIlE1fIJicEEEvvQgtsZTL0__Lj0E", style="gnu") == (
+            "void S<long>::f<int, char>() requires ((sizeof...(TL0_...))>(0u))"
         )
 
     def test_a_template_id_inside_a_clause_does_not_become_the_parameter_scope(self):
@@ -540,8 +545,10 @@ class TestAnArgumentListsRequiresClauseUnderTheGnuStyle:
                 "void f<int>(int) requires D<int> requires C<int>",
                 "void f<int>(int) requires D<T>",
             ),
-            # A clause inside a parameter's type is that type's; c++filt refuses the name.
+            # A clause inside a parameter's type is that type's, and one in the class's list the
+            # class's; c++filt refuses the names.
             ("_Z1f1XIiQ1CIT_EE", "f(X<int>)", "f(X<int>)"),
+            ("_ZN1SIiQ1CIT_EEC1Ev", "S<int>::S()", "S<int>::S()"),
         ],
     )
     def test_both_styles(self, mangled, gnu, llvm):
