@@ -392,6 +392,15 @@ def test_a_symbolic_name_past_max_input_is_not_read():
     assert demangle_symbolic(b"Si" * 40000) is None
 
 
+def test_codewarrior_reads_a_long_list_without_copying_it_over_and_over():
+    """PyPy copies a string each time it grows, where CPython adds to it in place."""
+    for parameters in ("V" * 65000 + "i", "PC" * 32000 + "i"):
+        started = time.perf_counter()
+        with pytest.raises(demangle.LimitExceeded, match="output length"):
+            demangle.demangle_strict("f__F" + parameters, language="codewarrior")
+        assert time.perf_counter() - started < 2.0
+
+
 def test_d_keeps_the_callers_bounds():
     """`_Dmain` returned before either length was looked at, and only the substitution
     bound was handed to the parser."""

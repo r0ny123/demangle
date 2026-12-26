@@ -33,6 +33,8 @@ the reference demanglers, and a **Performance** section.
   `parse_nim_symbol()` and Swift's `demangle_symbol()`, `demangle_type()` and
   `demangle_old_symbol()` can be called on their own, and read a name of any length.
   `parse_d_symbol()` holds the text it returns to `max_output` too.
+- **CodeWarrior parameter lists are read in linear time on PyPy.** A long run of
+  qualifiers took twenty seconds there, and a few hundredths of one on CPython.
 
 ## [0.9.9] - 2026-12-17
 
