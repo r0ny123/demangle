@@ -675,7 +675,7 @@ class ItaniumParser:
         # c++filt then writes `A<B<int>>` rather than `A<B<int> >`.
         self._trailing_empty_pack = False
 
-    # The depth guard is inlined at each of its seven sites: this is the hottest path,
+    # The depth guard is inlined at each of its eight sites: this is the hottest path,
     # and a call is two frames. The restore is absolute, `self._depth = depth - 1`,
     # because when the guard itself raises no `finally` has undone its increment.
 
@@ -1065,7 +1065,13 @@ class ItaniumParser:
         if char == "N":
             return self.nested_name(as_type)
         if char == "Z":
-            return self.local_name(as_type), (), "", False
+            depth = self._depth = self._depth + 1
+            if depth > self._max_depth:
+                raise LimitExceeded(self._mangled, "recursion depth", self._max_depth)
+            try:
+                return self.local_name(as_type), (), "", False
+            finally:
+                self._depth = depth - 1
 
         if char == "S":
             # Either an abbreviation or a back-reference, each of which may be an
