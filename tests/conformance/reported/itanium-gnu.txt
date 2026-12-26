@@ -36,3 +36,8 @@ _Z1hI2IsiEv3NumIXsrT_IT0_E5valueEE1AIS3_EPS7_	void h<Is, int>(Num<Is<int>::value
 _Z1kI2IsiEv3NumIXsrT_IT0_E5valueEEPS4_S3_	void k<Is, int>(Num<Is<int>::value>, Is<int>*, int)
 _Z1mIiEv3NumIXaasr2IsIT_E5valuentsrS1_I1AIS2_EE5valueEE1BIS2_EPS9_	void m<int>(Num<Is<int>::value&&(!Is<A<int> >::value)>, B<int>, B<int>*)
 _ZZ1fI2IsiEDa3NumIXsrT_IT0_E5valueEEPS4_S3_ENKUlTtTyETyS5_S6_PS3_E_clIS0_cEEDaS5_S6_S7_	auto f<Is, int>(Num<Is<int>::value>, Is<int>*, int)::{lambda<template<typename> class $TT0, typename $T1>(Num<$TT0<$T1>::value>, $TT0<$T1>*, $T1*)#1}::operator()<Is, char>(Num<Is<char>::value>, Is<char>*, char*) const
+_ZN1WIiEcvT_IT0_EI1QcEEv	W<int>::operator Q<char><Q, char>()
+_ZN1ZcvT_IJDpT0_EEI3TupJicEEEv	Z::operator Tup<int, char><Tup, int, char>()
+_ZN3VecIiEcvRS_IcEEv	Vec<int>::operator Vec<char>&()
+_ZZN1AcvPT_IiEEvENKUlS1_T0_E_clIcdEEDaS1_S3_	auto A::operator int*<int>()::{lambda(auto:1*, auto:2)#1}::operator()<char, double>(char*, double) const
+_ZZ2f1I3VeciEDaT_IT0_ES2_ENKUlTtTyETyS3_PS2_E_cvPFDaS3_S4_EI1QcEEv	f1<Vec, int>(Vec<int>, int)::{lambda<template<typename> class $TT0, typename $T1>($TT0<$T1>, $T1*)#1}::operator auto (*)(Q<char>, char*)<Q, char>() const

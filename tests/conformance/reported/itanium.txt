@@ -92,3 +92,5 @@ _Z2a1IJicEJLi1ELi2EEEvDpRAT0__T_	void a1<int, char, 1, 2>(int (&) [1], char (&) 
 _Z2a2IJ1A1BEEvDpMT_FiS2_E	void a2<A, B>(int (A::*)(A), int (B::*)(B))
 _Z2x1IJicEEvDpN1n3BoxIT_E4NestEDpS3_	void x1<int, char>(n::Box<int>::Nest, n::Box<char>::Nest, n::Box<int>, n::Box<char>)
 _Z2x3IJicEEvDpN1n3BoxIT_E4Nest4DeepEDpRS3_DpRS4_	void x3<int, char>(n::Box<int>::Nest::Deep, n::Box<char>::Nest::Deep, n::Box<int>&, n::Box<char>&, n::Box<int>::Nest&, n::Box<char>::Nest&)
+_ZNK3RefI1BEcvPS0_IS0_Li0EEEv	Ref<B>::operator B*<B, 0>() const
+_ZNK3StrcvRKSsIvEEv	Str::operator std::string const&<void>() const

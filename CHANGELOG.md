@@ -113,6 +113,10 @@ the reference demanglers, and a **Performance** section.
   template template parameter, or a trait that g++ writes a second time as in
   `Is<T>::value && !Is<U>::value`, a later parameter had the wrong type or the name was
   refused.
+- **A templated conversion operator keeps its arguments.** `Ref<B>::operator B*<B, 0>()`
+  printed as `operator B<B, 0>*()`. One that converts to a `C<U>` with `C` a template
+  parameter too was refused, and a lambda inside `operator T*()` printed its `auto*` as
+  `auto<int>*`.
 
 ## [0.9.9] - 2026-12-17
 
