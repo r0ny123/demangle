@@ -73,6 +73,11 @@ the reference demanglers, and a **Performance** section.
 - **A constrained `auto` takes no place in the substitution table.** Clang writes one for
   a function template that returns `C auto`, and every later back-reference in the name
   meant the type before the right one. Under Apple's rule it still counts, as `auto` does.
+- **g++ 14's constrained template parameters are read.** For `ns::Like<T> U` it writes the
+  concept's arguments after its closed name and gives the concept no place in the
+  substitution table, where Clang does neither, so a signature took the wrong types or the
+  name was refused. The `operator<=>` of `std::optional` was one. `-> ns::Like<U>` in a
+  requires-expression is written the same way.
 
 ## [0.9.9] - 2026-12-17
 
