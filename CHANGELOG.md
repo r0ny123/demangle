@@ -66,6 +66,9 @@ the reference demanglers, and a **Performance** section.
   the `operator=` of `std::function`: the default style lost count of the names after a
   `Trait<T>::value` whose scope began with a back-reference, and refused the name or took
   the wrong type for a later one.
+- **A decltype that opens a nested name can be referred back to.** After
+  `typename decltype(t)::type`, a second `decltype(t)` printed as the whole of the first
+  type, or the name was refused.
 
 ## [0.9.9] - 2026-12-17
 

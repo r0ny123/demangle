@@ -1533,7 +1533,8 @@ class ItaniumParser:
             if char == "D" and reader.ahead(1) in ("t", "T"):
                 self._only_a_base_production(parts, "a decltype")
                 self._prefix_bare = None
-                parts.append(self.decltype_())
+                # Through `type_`, which enters it in the table.
+                parts.append(self.type_())
                 return False, module
 
             if char == "M":
