@@ -1321,6 +1321,17 @@ class TestTemplateParameterLevels:
             f"void P<char, vw<char>(char)::{{lambda(auto:1, auto:2&)#1}}>::c<int>(int) requires Inv<{expected}, TL0_>"
         )
 
+    @pytest.mark.parametrize("style", ["llvm", "gnu"])
+    def test_a_requirement_outside_a_clause_can_name_an_unbound_parameter(self, style):
+        """`template<class U> auto g1(U) -> decltype(requires { requires Same8<U>; })`, in a
+        `template<class T> struct S`. g++ 14 doesn't substitute into the requirement, so `T_` is
+        still the class's parameter there and `U` is `TL0__`. Both references refuse the name.
+        """
+        text = demangle.demangle_strict("_ZN1SIiE2g1IlEEDTrqQ5Same8ITL0__EEET_", style=style)
+        assert text.replace("decltype (", "decltype(") == (
+            "decltype(requires { requires Same8<TL0_>; }) S<int>::g1<long>(long)"
+        )
+
 
 class TestGccsTypeConstraints:
     """g++ 14 closes a concept's scope before the arguments, `N2ns4LikeEIT_E`, and leaves

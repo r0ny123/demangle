@@ -153,6 +153,9 @@ the reference demanglers, and a **Performance** section.
   MSVC's `Foo::operator new` weren't split at all; Rust's `align_of::<f64>` was split
   before its arguments; and a Delphi class's table, `Forms::TForm::`, and the constructor
   of a nameless class had an empty one.
+- **A nested requirement outside a requires-clause names its types.** The llvm style
+  printed `decltype(requires { requires C<T>; })` in a signature with the `T`, as it does a
+  clause, and then `f<long>(T)` for a parameter that refers back to it.
 
 ## [0.9.9] - 2026-12-17
 

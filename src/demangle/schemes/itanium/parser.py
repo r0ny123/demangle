@@ -4356,19 +4356,20 @@ class ItaniumParser:
         finally:
             self._depth = depth - 1
 
-    def constraint_expression(self):
+    def constraint_expression(self, clause=True):
         """`Q <expression>`, the C++20 requires-clause.
 
         Every enclosing template's parameters are in scope inside it, and this parser
         does not track them all -- so a `<template-param>` inside a clause is spelled by
         its own mangled name rather than by whatever it is bound to, which is what the
-        reference does for the same reason.
+        reference does for the same reason. A requires-expression's nested requirement
+        is in a `clause` only if the expression is.
         """
         outer = self._in_constraint
         outer_clause = self._in_clause
         outer_naming = self._naming
         self._in_constraint = True
-        self._in_clause = True
+        self._in_clause = clause
         # A clause names no entity, so a template-id in it must not install its
         # arguments as the `T_` scope (a nested requirement's `1234` would become the
         # next one's `T`).
@@ -4480,7 +4481,7 @@ class ItaniumParser:
             elif marker == "T":
                 parts += [" typename ", self.type_()]
             elif marker == "Q":
-                parts += [" requires ", self.constraint_expression()]
+                parts += [" requires ", self.constraint_expression(self._in_clause)]
             else:
                 raise ParseError(self._mangled, reader.pos, f"unknown requirement {marker!r}")
             parts.append(";")
