@@ -24,6 +24,7 @@ from demangle.core.registry import available
 from demangle.core.spelling import LEGACY_SPELLING_BUILDER, SPELLING_BUILDER
 from demangle.core.style import Style
 from demangle.schemes.itanium.options import GNU_OPTIONS
+from demangle.schemes.itanium.parser import parse as parse_itanium
 
 from .conftest import load_corpus
 
@@ -479,6 +480,31 @@ def test_work_that_leaves_no_text_is_charged(mangled, max_output):
     with pytest.raises(demangle.LimitExceeded, match="output length"):
         demangle.demangle_strict(mangled, limits=Limits(max_output=max_output))
     assert len(demangle.demangle_strict(mangled)) <= max_output
+
+
+class _CountingBuilder:
+    """The text builder, counting how often the parser turns to it."""
+
+    def __init__(self):
+        self.calls = 0
+
+    def __getattr__(self, name):
+        self.calls += 1
+        return getattr(SPELLING_BUILDER, name)
+
+
+@pytest.mark.parametrize("rest", ["Dp1BIT_E" * 300, "i" * 60000], ids=["expansions", "text"])
+def test_every_reading_of_a_name_shares_its_budget(rest):
+    """One that can't be read is tried again under each numbering rule that could fit it,
+    and each try could spend as much as the first: seven times the work here."""
+
+    def work(constraint, parameters):
+        builder = _CountingBuilder()
+        with pytest.raises(demangle.DemanglingError, match="refers past"):
+            parse_itanium(f"_Z1fIJ{'1a' * 100}E{constraint}Ev{parameters}{rest}SZZZZ_", builder)
+        return builder.calls
+
+    assert work("Tk1CIiEi", "2DaN1a1bMUlvE_E1BIXadL_ZN1BCI21AEiEEE") < 4 * work("", "")
 
 
 @pytest.mark.parametrize(

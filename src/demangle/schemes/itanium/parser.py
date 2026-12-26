@@ -473,7 +473,7 @@ class ItaniumParser:
         "targs",
     )
 
-    def __init__(self, mangled, builder, limits=DEFAULT_LIMITS, options=DEFAULT_OPTIONS) -> None:
+    def __init__(self, mangled, builder, limits=DEFAULT_LIMITS, options=DEFAULT_OPTIONS, after=None) -> None:
         if len(mangled) > limits.max_input:
             raise LimitExceeded(mangled, "input length", limits.max_input)
         self._mangled = mangled
@@ -611,6 +611,11 @@ class ItaniumParser:
         # `max_output`.
         self._productions = 0
         self._rework = 2 * limits.max_output + 4096
+        if after is not None:
+            # A name has one budget however often it is read, and reading its text again
+            # comes out of it. `after` is the reading before this one.
+            self._prefixes, self._built = after._prefixes, after._built
+            self._rework = after._rework - len(mangled)
         # Set only by `parse_type`: a bare `<type>` has no enclosing template, so an
         # unbound `T_` is refused rather than spelled `auto` (see `template_param`).
         self._reject_unbound_parameters = False
@@ -5148,22 +5153,20 @@ def _read(mangled, builder, limits, options, read):
                 rules.append({"_inherited_base_substitutes": True})
         if parser._ambiguous_discriminator:
             rules.append({"_old_discriminators": True})
+        if parser._ambiguous_unresolved_name:
+            rules.append({"_old_unresolved_names": True})
+        last = parser
         for overrides in rules:
-            retry = ItaniumParser(mangled, builder, limits, options)
+            last = retry = ItaniumParser(mangled, builder, limits, options, last)
+            if retry._rework < 0:
+                break
             for attribute, value in overrides.items():
                 setattr(retry, attribute, value)
             try:
                 return read(retry)
             except (ParseError, LimitExceeded):
                 continue
-        if not parser._ambiguous_unresolved_name:
-            raise
-        retry = ItaniumParser(mangled, builder, limits, options)
-        retry._old_unresolved_names = True
-        try:
-            return read(retry)
-        except (ParseError, LimitExceeded):
-            raise error from None
+        raise
 
 
 def parse_type(mangled, builder, limits=DEFAULT_LIMITS, options=DEFAULT_OPTIONS):

@@ -23,6 +23,9 @@ the reference demanglers, and a **Performance** section.
   goes for the walks that leave no text: `&` or `const` written over a wide pack, and a
   conversion operator in the scope of many arguments. Past the bound they are a
   `LimitExceeded`. No name of the 1.6 million tried reads differently.
+- **An Itanium name has one budget however often it is read.** A name that can't be read is
+  tried again under each numbering rule that could fit it, and each try could spend as
+  much as the first. Reading the text again counts as well now.
 - **A constructor drops its class's ABI tags in linear time.** They were looked for from
   every bracket in the class's name.
 - **The type of an MSVC `auto` template argument counts toward the output bound.** Only
