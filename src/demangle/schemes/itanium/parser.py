@@ -3791,7 +3791,8 @@ class ItaniumParser:
         reader.eat("n")
         if reader.peek() not in DIGITS:
             raise self._refusal(reader.pos, "a literal whose value is not a number")
-        reader.digits()
+        # An `__int128` takes 39 digits, and a `_BitInt` has no widest value.
+        reader.digits(reader.length)
         value = reader.text[start : reader.pos]
         reader.expect("E")
         if spelling == "bool" and value not in ("0", "1"):
