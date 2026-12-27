@@ -3178,6 +3178,9 @@ class ItaniumParser:
             # The one builtin that is a candidate (5.1.10): `_Z1fu3fooS_` is `f(foo, foo)`.
             reader.pos += 1
             spelled = self.source_name()
+            if spelled == "matrix_type" and reader.peek() == "I":
+                # Clang's `matrix_type(4, 3)`, the one with numbers in its list.
+                return subs.remember(builder.template(builder.name(spelled), self.template_arguments()), "type")
             if reader.eat("I"):
                 # Compilers emit a transformation over one type,
                 # `u <source-name> I <type> E`, which llvm-cxxfilt reads (refusing

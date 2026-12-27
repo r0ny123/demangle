@@ -193,6 +193,8 @@ the reference demanglers, and a **Performance** section.
   function once. We went by the ABI, as both references do, and later parameters came out
   wrong: libstdc++'s `std::__floating_to_chars_hex<long double>` took a `char*` and a
   `std::to_chars_result`.
+- **Clang's matrix types are read.** `__attribute__((matrix_type(4, 4)))` is the one vendor
+  type whose argument list holds more than a type, so a function taking one was refused.
 
 ## [0.9.9] - 2026-12-17
 
