@@ -413,12 +413,12 @@ GNU folds away because no declaration spells `const const`.
 
 A sixth is reproduced too, though it is a slip rather than a rule. GNU omits the space
 it otherwise puts between two closing angle brackets when the last template argument is
-an empty pack, because libiberty decides on a field it updates on every append and does
-not restore when it rewinds the separator in front of an argument that printed nothing,
-so the character it tests is that separator's space. The same output shows both
-spellings in one name — `f<A<B<C>>, JE>` comes out `void f<A<B<C> >>(A<B<C> >)`. The
-`gnu` style exists to reproduce `c++filt`, slip and all, so it does; the default
-`llvm` style spaces neither, as `llvm-cxxfilt` does.
+an empty pack or ends in one, because libiberty decides on a field it updates on every
+append and does not restore when it rewinds the separator in front of an argument that
+printed nothing, so the character it tests is that separator's space. The same output
+shows both spellings in one name — `f<A<B<C>>, JE>` comes out
+`void f<A<B<C> >>(A<B<C> >)`. The `gnu` style exists to reproduce `c++filt`, slip and
+all, so it does; the default `llvm` style spaces neither, as `llvm-cxxfilt` does.
 
 ### 19. MSVC over whole libraries
 

@@ -126,6 +126,10 @@ the reference demanglers, and a **Performance** section.
   `*(fp[0])` and `-(fp.m)`, `(fp())[0]` as `fp()[0]`, and an assignment to a conditional
   lost the brackets it can't do without: `(a ? b : c) = 3` is not `a ? b : c = 3`. The
   gnu style brackets `::f<N>` and leaves a comma in a list alone, as `c++filt` does.
+- **The gnu style has `c++filt`'s spacing in five more places.** `&(v<int>)` for the
+  address of a variable template, `operator< <int>` in an expression, `int (* (A::*)())()`
+  for a member function that returns a function pointer, `A<B<int>>` where the argument
+  pack ends in an empty expansion, and `A<, int>` where it starts with one.
 
 ## [0.9.9] - 2026-12-17
 

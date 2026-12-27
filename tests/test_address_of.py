@@ -57,6 +57,9 @@ VECTORS = [
     # Data, not a function: a qualified name is already a name and GNU leaves it alone.
     ("_Z1gI1AIXadL_ZN1A1xEEEEEvv", "void g<A<&A::x>>()", "void g<A<&A::x> >()"),
     ("_Z1gI1AIXadL_Z1xEEEEvv", "void g<A<&x>>()", "void g<A<&x> >()"),
+    # A variable template's is a template to it, and no name.
+    ("_Z1gI1AIXadL_Z1xIiEEEEEvv", "void g<A<&x<int>>>()", "void g<A<&(x<int>)> >()"),
+    ("_Z1gI1AIXadL_ZN1A1xIiEEEEEEvv", "void g<A<&A::x<int>>>()", "void g<A<&(A::x<int>)> >()"),
     # A local entity is not a name either -- it spells with the enclosing function --
     # and neither is a special name.
     ("_Z1gI1AIXadL_ZZ1fvE1xEEEEvv", "void g<A<&f()::x>>()", "void g<A<&(f()::x)> >()"),

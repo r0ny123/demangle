@@ -602,6 +602,9 @@ class TestAGroupAfterAStarIsTightUnderTheGnuStyle:
             ("_Z1fPFM1SFvvEvE", "f(void (S::* (*)())())", "f(void (S::*(*)())())"),
             ("_Z1fPFRA3_ivE", "f(int (& (*)()) [3])", "f(int (& (*)()) [3])"),
             ("_Z1fPFPivE", "f(int* (*)())", "f(int* (*)())"),
+            # A pointer to member asks for its space whatever came before.
+            ("_Z3fp3M1GFPFivEiE", "fp3(int (* (G::*)(int))())", "fp3(int (* (G::*)(int))())"),
+            ("_Z1fM1GFM1SFvvEvE", "f(void (S::* (G::*)())())", "f(void (S::* (G::*)())())"),
             # An array's group is `d_print_array_type`'s, spaced whatever came before.
             ("_Z1fRA3_Pi", "f(int* (&) [3])", "f(int* (&) [3])"),
             ("_Z1fPA3_Pi", "f(int* (*) [3])", "f(int* (*) [3])"),
