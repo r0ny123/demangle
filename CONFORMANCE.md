@@ -363,6 +363,11 @@ emit the two names byte-identically for an ordinary `void f(C<T>, C<T>, C<T>)`, 
 `c++filt` 2.42 agrees with the declarations. In front of a `::`, as in `C<T>::value`, it
 records only the parameter, and is out by the same one.
 
+A templated conversion operator's arguments come straight after its type, and both
+references give them to one side: in `_ZN1BcvPS_IiEEv` `llvm-cxxfilt` 18.1.3 always to the
+operator, `B::operator B*<int>()`, and GNU `c++filt` 2.42 to the type, `B<int>*`. This
+gives them to the type only if it names a template, or if the operator has another list.
+
 `inheriting_constructor` is a third defect again, and the only one whose two sides each
 refuse the other's output. An inheriting constructor's `<base class type>` — the `1C` of
 `CI2 1C` — is a `<type>` and so a candidate, and the two compilers disagree about

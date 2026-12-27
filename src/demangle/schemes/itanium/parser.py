@@ -416,6 +416,7 @@ class ItaniumParser:
     __slots__ = (
         "_abbrev",
         "_abbrev_expanded",
+        "_ambiguous_conversion",
         "_ambiguous_discriminator",
         "_ambiguous_unresolved_name",
         "_argument_constraint",
@@ -435,6 +436,7 @@ class ItaniumParser:
         "_concept_entries",
         "_concepts_substitute",
         "_constraint_at",
+        "_conversion_type_takes_arguments",
         "_conversion_unbound",
         "_ctor_dtor",
         "_declaration_after_a_pack",
@@ -683,6 +685,8 @@ class ItaniumParser:
         #: parameter with nothing in scope -- a spelling that stands only until the
         #: operator's own arguments bind it. See `_reread_conversion`.
         self._conversion_unbound = False
+        self._ambiguous_conversion = False
+        self._conversion_type_takes_arguments = False
         self._ambiguous_unresolved_name = False
         self._old_unresolved_names = False
         self._ambiguous_discriminator = False
@@ -727,9 +731,9 @@ class ItaniumParser:
         # The last <prefix> component before its template arguments, or None where it was not
         # an <unqualified-name>: what a constructor repeats. See `enclosing_class_name`.
         self._prefix_bare: Any = None
-        # Whether a head `<template-param>` may take template arguments. False in a
-        # conversion operator's type, where a following `I` opens the operator's own
-        # list (`cvT_I4MerpE`).
+        # Whether a list that follows a parameter or a back-reference is its own. False at
+        # the end of a conversion operator's type, where a following `I` opens the
+        # operator's list (`cvT_I4MerpE`).
         self._try_template_args = True
         # Whether the arguments in scope include a pack. If so a `Dp` expansion is spelled as
         # the members and already has its ellipsis; if not, the ellipsis is printed.
@@ -2807,6 +2811,27 @@ class ItaniumParser:
         finally:
             self._depth = depth - 1
 
+    def _names_a_template(self, index, start):
+        """Whether the back-reference at `start`, to entry `index`, is known to name a template.
+
+        An entry is if arguments followed when it was made. Of the abbreviations only `Sa`
+        and `Sb` are.
+        """
+        if index is None:
+            return self.reader.text[start + 1] in "ab"
+        return self._template_name_entries is not None and index in self._template_name_entries
+
+    def _owns_arguments(self, template):
+        """Whether the list at the cursor is that of the parameter or back-reference before it.
+
+        Asked at the end of a conversion operator's type, where it can be the operator's:
+        `_ZN1BcvPS_IiEEv` is `B::operator B*<int>()`. It is unless the name before it is
+        known to be a `template`, or another list follows, as in `cvT_IT0_EI1BiE`. That
+        shows only when the name can't be read, so `_read` reads it again.
+        """
+        self._ambiguous_conversion = True
+        return template or self._conversion_type_takes_arguments
+
     def _reread(self, index, span, by_name=False):
         """Read a `DeferredProduction` again, under the scope now in force.
 
@@ -2831,7 +2856,11 @@ class ItaniumParser:
         reader, subs = self.reader, self.subs
         saved_pos, saved_naming, saved_recording = reader.pos, self._naming, subs.recording
         saved_constraint, saved_pack = self._in_constraint, self._saw_pack
+        saved_length, saved_trying = reader.length, self._try_template_args
         reader.pos = span.start
+        # The `T_` of `cvPT_IiE` ends the span, and the list after it is the operator's.
+        reader.length = span.end
+        self._try_template_args = True
         self._naming = False
         self._in_constraint = by_name
         self._saw_pack = False
@@ -2843,7 +2872,9 @@ class ItaniumParser:
         try:
             result = self.nested_name(True, until=span.end)[0] if span.prefix else self.type_()
         finally:
+            reader.length = saved_length
             reader.pos = saved_pos
+            self._try_template_args = saved_trying
             self._naming = saved_naming
             self._in_constraint = saved_constraint
             subs.recording = saved_recording
@@ -2874,6 +2905,7 @@ class ItaniumParser:
                 # `St <unqualified-name>` is an <unscoped-name>, not a bare
                 # abbreviation: the name that follows belongs to it.
                 return subs.remember(self.class_enum_type(), "type")
+            start = reader.pos
             component = self.substitution()
             index = self._last_entry_index
             if index is not None and (
@@ -2897,7 +2929,11 @@ class ItaniumParser:
                 # `S1_ 1A` is `A@FOO.BAR`: the pair is a <type> candidate; the module
                 # entry alone is not one a later `S<n>_` can mean.
                 component = subs.remember(self.unqualified_name(module=named), "type")
-            if reader.peek() == "I" and not self._before_own_list:
+            if (
+                reader.peek() == "I"
+                and not self._before_own_list
+                and (self._try_template_args or self._owns_arguments(self._names_a_template(index, start)))
+            ):
                 arguments = self.template_arguments()
                 return subs.remember(builder.template(component, arguments, not self._trailing_empty_pack), "type")
             return component
@@ -2938,7 +2974,7 @@ class ItaniumParser:
 
             component, reference = self.template_param_binding()
             recorded = reference if reference is not None else component
-            if reader.peek() == "I" and self._try_template_args:
+            if reader.peek() == "I" and (self._try_template_args or self._owns_arguments(False)):
                 # <template-template-param> <template-args>: the parameter and the
                 # application are both 5.1.10 candidates. g++ 13.3 and clang++ 18.1.3
                 # both emit `...T_IT0_Li3EES5_`, whose `S5_` needs both.
@@ -3612,6 +3648,8 @@ class ItaniumParser:
         # its scope: `__normal_iterator<wchar_t*, ...>` would replace a constructor's `T_`.
         was_naming = self._naming
         self._naming = False
+        was_trying = self._try_template_args
+        self._try_template_args = True
         arguments = []
         keep_empty = self.options.gnu_empty_pack_spelling
         empties: list[Any] | None = [] if keep_empty else None
@@ -3662,6 +3700,7 @@ class ItaniumParser:
                     self.targs.add(argument)
         finally:
             self._naming = was_naming
+            self._try_template_args = was_trying
             self._last_source_name = last_source_name
             if not install_scope:
                 self._scope_has_pack = outer_has_pack
@@ -5223,8 +5262,9 @@ def parse(mangled, builder, limits=DEFAULT_LIMITS, options=DEFAULT_OPTIONS):
     Read again under the other numbering rule where a back-reference ran past the
     substitution table or named something no type can be: see
     `ItaniumOptions.undeduced_auto_substitution` and `closure_prefix_substitution`, and
-    `_type_constraint`. A caller who chose a rule is not second-guessed. The last rule
-    tried is g++ 6's for a `discriminator`.
+    `_type_constraint`. A caller who chose a rule is not second-guessed. The last rules
+    tried are g++ 6's for a `discriminator` and `_owns_arguments`'s for the type of a
+    conversion operator.
     """
     return _read(mangled, builder, limits, options, ItaniumParser.parse)
 
@@ -5265,6 +5305,9 @@ def _read(mangled, builder, limits, options, read, lambdas_stand_alone=None, inh
             rules.append({"_old_discriminators": True})
         if parser._ambiguous_unresolved_name:
             rules.append({"_old_unresolved_names": True})
+        if parser._ambiguous_conversion:
+            # See `_owns_arguments`.
+            rules.append({"_conversion_type_takes_arguments": True})
         missed = parser._lambda_parameter_missed
         last = parser
         for overrides in rules:

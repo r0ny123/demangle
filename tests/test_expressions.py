@@ -1730,6 +1730,69 @@ class TestAVendorExpressionsArgumentIsACallsArgument:
         assert demangle.demangle("_Z1fDTu3fooXiEE") == "_Z1fDTu3fooXiEE"
 
 
+class TestTheArgumentsAfterAConversionOperatorsType:
+    """A templated conversion operator writes its arguments straight after its type, and in
+    `cvPS_IiE` they can be those of the type as well. Every name here is from g++ and Clang."""
+
+    @pytest.mark.parametrize(
+        ("mangled", "expected"),
+        [
+            # template<class U = T, enable_if_t<...> = 0> operator T*() const, in a Ref<T>
+            ("_ZNK3RefI1BEcvPS0_IS0_Li0EEEv", "Ref<B>::operator B*<B, 0>() const"),
+            ("_ZN1BcvPS_IiEEv", "B::operator B*<int>()"),
+            ("_ZNK1BcvRKS_IicEEv", "B::operator B const&<int, char>() const"),
+            ("_ZNK3VecIiEcvPS0_IcEEv", "Vec<int>::operator Vec<int>*<char>() const"),
+            ("_ZNK3StrcvRKSsIvEEv", "Str::operator std::string const&<void>() const"),
+            # These two aren't templates.
+            ("_ZN3VecIiEcvRS_IcEEv", "Vec<int>::operator Vec<char>&()"),
+            ("_ZN3StrcvPSaIiEEv", "Str::operator std::allocator<int>*()"),
+            ("_ZN3VecIiEcvPS_IT_EIcEEv", "Vec<int>::operator Vec<char>*<char>()"),
+        ],
+    )
+    def test_are_its_own_unless_the_type_names_a_template(self, mangled, expected):
+        assert demangle.demangle_strict(mangled) == expected
+
+    @pytest.mark.parametrize(
+        ("mangled", "expected"),
+        [
+            # template<template<class> class C, class U> operator C<U>()
+            ("_ZN1WIiEcvT_IT0_EI1QcEEv", "W<int>::operator Q<char><Q, char>()"),
+            ("_ZNKR1WIiEcvRKT_IT0_EI1QcEEv", "W<int>::operator Q<char> const&<Q, char>() const &"),
+            # template<template<class> class C> operator C<long>()
+            ("_ZN1YIlEcvT_IlEI3VecEEv", "Y<long>::operator Vec<long><Vec>()"),
+            # template<template<class...> class C, class... U> operator C<U...>()
+            ("_ZN1ZcvT_IJDpT0_EEI3TupJicEEEv", "Z::operator Tup<int, char><Tup, int, char>()"),
+            # template<class U> operator C<U>&() const, in an Of<template<class> class C>
+            ("_ZNK2OfI3VecEcvRS0_IT_EIcEEv", "Of<Vec>::operator Vec<char>&<char>() const"),
+            # operator Vec<C<U>>*() and, through an alias, operator void (*)(C<U>)()
+            ("_ZNK4NestcvP3VecIT_IT0_EEI1QcEEv", "Nest::operator Vec<Q<char>>*<Q, char>() const"),
+            ("_ZN3FuncvPFvT_IT0_EEI1QiEEv", "Fun::operator void (*)(Q<int>)<Q, int>()"),
+        ],
+    )
+    def test_come_after_those_of_the_type(self, mangled, expected):
+        assert demangle.demangle_strict(mangled) == expected
+
+    @pytest.mark.parametrize(
+        ("mangled", "expected"),
+        [
+            # [](auto* p, auto), in a template<class T> operator T*()
+            (
+                "_ZZN1AcvPT_IiEEvENKUlS1_T0_E_clIcdEEDaS1_S3_",
+                "auto A::operator int*<int>()::'lambda'(auto*, auto)::operator()<char, double>(char*, double) const",
+            ),
+            # []<template<class> class D, class U>(D<U>, U*) converted to a function pointer, in
+            # template<template<class> class C, class T> auto f1(C<T>, T)
+            (
+                "_ZZ2f1I3VeciEDaT_IT0_ES2_ENKUlTtTyETyS3_PS2_E_cvPFDaS3_S4_EI1QcEEv",
+                "auto f1<Vec, int>(Vec<int>, int)::'lambda'<template<typename $T> typename $TT, typename $T0>"
+                "($TT<$T0>, $T0*)::operator auto (*)(Q<char>, char*)<Q, char>() const",
+            ),
+        ],
+    )
+    def test_are_no_part_of_a_type_that_comes_back(self, mangled, expected):
+        assert demangle.demangle_strict(mangled) == expected
+
+
 class TestAConversionOperatorHasNoNameToRepeat:
     """`CtorDtorName` prints the scope's `getBaseName()`, which only a source name, an
     ordinary operator and a nested or tagged name over one define. A conversion
