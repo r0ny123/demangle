@@ -187,6 +187,12 @@ the reference demanglers, and a **Performance** section.
 - **A lambda in no scope is a type.** `template<class T, auto Tag = []{}> struct Id`
   outside a namespace has a closure with nothing around it, `UlvE_`, and every name with an
   `Id<int>` in it was refused.
+- **A target's own types are counted as the compilers count them.** The ABI makes every
+  vendor type a substitution candidate, but g++ and Clang enter neither `long double` on
+  64-bit PowerPC Linux nor `__bf16`, and enter a fixed-length SVE vector or a streaming
+  function once. We went by the ABI, as both references do, and later parameters came out
+  wrong: libstdc++'s `std::__floating_to_chars_hex<long double>` took a `char*` and a
+  `std::to_chars_result`.
 
 ## [0.9.9] - 2026-12-17
 
