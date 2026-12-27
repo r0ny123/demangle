@@ -134,6 +134,7 @@ class PascalSymbol:
         "elided",
         "indirect",
         "kind",
+        "lead",
         "name",
         "parameters",
         "raw",
@@ -161,6 +162,7 @@ class PascalSymbol:
         raw_signature="",
         elided=False,
         wrapped=None,
+        lead="",
     ):
         self.raw = raw
         self.text = text
@@ -182,6 +184,8 @@ class PascalSymbol:
         self.raw_signature = raw_signature
         #: For a `WRPR`, the entry index and forwarded-to method as spelled text.
         self.wrapped = wrapped
+        #: What `text` says before the unit: `virtual method table for `, `program `.
+        self.lead = lead
 
     @property
     def qualified(self):
@@ -377,6 +381,12 @@ def _read(name):
     spelled_unit = unit[2:] if is_program else unit
     qualified = ".".join([spelled_unit, *scope])
 
+    lead = "" if kind is None else f"{KINDS[kind]} "
+    if table is not None:
+        lead = f"{table} for {lead}"
+    if is_program:
+        lead = f"program {lead}"
+
     if kind is None:
         name_part, parameters, result = _split_signature(suffix)
         elided = suffix[len(name_part) + 1 :] if parameters is None else None
@@ -385,7 +395,7 @@ def _read(name):
         text = _spell_signature(f"{qualified}.{spell_routine_name(name_part)}", parameters, result)
         symbol = PascalSymbol(
             name,
-            text,
+            lead + text,
             "routine",
             unit=unit,
             scope=scope,
@@ -396,11 +406,12 @@ def _read(name):
             raw_scope=raw_scope,
             raw_signature=suffix,
             elided=parameters is None,
+            lead=lead,
         )
     else:
         symbol = PascalSymbol(
             name,
-            f"{KINDS[kind]} {qualified}.{suffix}",
+            f"{lead}{qualified}.{suffix}",
             kind,
             unit=unit,
             scope=scope,
@@ -408,12 +419,9 @@ def _read(name):
             indirect=indirect,
             raw_scope=raw_scope,
             raw_signature=suffix,
+            lead=lead,
         )
 
-    if table is not None:
-        symbol.text = f"{table} for {symbol.text}"
-    if is_program:
-        symbol.text = "program " + symbol.text
     if indirect:
         symbol.text += " (indirect reference)"
     return symbol

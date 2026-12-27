@@ -67,20 +67,14 @@ def build(symbol):
             parts.append(" (indirect reference)")
         return Symbol(parts, symbol.kind)
 
-    # The lead (`vmt for `, the kind word, `program `) is found by searching for the name
-    # as the spelling writes it (without a program's `P$`) and with the scope attached,
-    # so a unit name that is also a word in the lead cannot match the wrong place.
-    spelled_unit = symbol.unit[2:] if symbol.unit.startswith("P$") else symbol.unit
-    qualified = ".".join([spelled_unit, *symbol.scope])
-    at = symbol.text.find(qualified) if qualified else -1
-    lead = symbol.text[:at] if at > 0 else ""
-    parts = [lead] if lead else []
-    parts.append(Unit([spelled_unit]))
+    parts = [symbol.lead] if symbol.lead else []
+    parts.append(Unit([symbol.unit.removeprefix("P$")]))
     for piece in symbol.scope:
         parts.extend((".", PascalName([piece])))
-    if symbol.name:
+    if symbol.kind != "routine":
+        parts.extend((".", PascalName([symbol.name])))
+    else:
         parts.extend((".", PascalName([spell_routine_name(symbol.name)])))
-    if symbol.kind == "routine":
         if symbol.elided:
             parts.append("(<parameters elided by the compiler>)")
         elif symbol.parameters:

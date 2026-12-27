@@ -327,15 +327,20 @@ class TestTree:
     @pytest.mark.parametrize(
         ("mangled", "expected"),
         [
-            # A program's unit carries a `P$` that the spelling drops; the tree must still
-            # find the unit under its raw name to keep the lead.
             ("U_$P$XLIB_$$_PX_OPEN_F", "program variable XLIB.PX_OPEN_F"),
             ("TC_$P$PROG_$$_C1", "program typed constant PROG.C1"),
             ("U_$XLIB_$$_PX_OPEN_F", "variable XLIB.PX_OPEN_F"),
             ("P$PROG_$$_MAIN", "program PROG.MAIN"),
+            ("TCOLOR_$$_X_s2o", "string-to-ordinal table for TCOLOR.X"),
+            # The unit is a word of the lead.
+            ("VMT_$for_$$_T", "virtual method table for for.T"),
+            ("U_$a_$$_X", "variable a.X"),
+            ("P$program_$$_X$indirect", "program program.X (indirect reference)"),
+            # Only a routine can be an operator.
+            ("U_$A_$$_$plus", "variable A.$plus"),
         ],
     )
-    def test_a_programs_lead_survives_into_the_tree(self, mangled, expected):
+    def test_the_lead_survives_into_the_tree(self, mangled, expected):
         assert demangle.demangle_strict(mangled) == expected
         assert demangle.parse(mangled).spell() == expected
 

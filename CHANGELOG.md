@@ -139,6 +139,10 @@ the reference demanglers, and a **Performance** section.
   `_Z1fv.cold+0x10` was read as part of the suffix. The `demangle` command, which had a
   loop of its own and left every symbol with an offset alone, does what `demangle_text`
   does. Scanning a long word that isn't ASCII no longer takes 100 bytes a character.
+- **The tree of a Free Pascal symbol spells what `demangle()` does, whatever the unit is
+  called.** `VMT_$for_$$_T` parsed to `virtual method table for.T`: the text in front of
+  the unit was found by looking for the unit's name. A variable called `$plus` came back
+  as `operator +`.
 
 ## [0.9.9] - 2026-12-17
 
