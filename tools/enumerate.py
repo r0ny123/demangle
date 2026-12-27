@@ -435,13 +435,11 @@ ACCEPTED = {
             or _GNUV2_EMPTY_OPERATOR.search(first) is not None
         )
     ),
-    # A bare type is read under every Itanium rule, and two more: a vendor extended
-    # qualifier over a function type, which the three implementations place three ways,
-    # and a cv- or ref-qualified function type returning an array, which `c++filt`
-    # refuses and `llvm-cxxfilt` and this place two ways.
+    # A bare type is read under every Itanium rule, and one more: a cv- or ref-qualified
+    # function type returning an array, which `c++filt` refuses and `llvm-cxxfilt` and
+    # this place two ways.
     "types": lambda name, ours, first, second: (
         ACCEPTED["itanium"](name, ours, first, second)
-        or (first is not None and second[0] is not None and _VENDOR_QUALIFIED_FUNCTION.search(name) is not None)
         or (first is not None and _QUALIFIED_FUNCTION_RETURNING_AN_ARRAY.search(name) is not None)
     ),
     "swift": lambda name, ours, first, second: (
@@ -651,10 +649,6 @@ _PLACEMENT_CLOSURE = re.compile(r"`placement delete(\[\])? closure'")
 #: specification, `llvm-cxxfilt` moves the outer one onto the return type, and this
 #: writes the outer one after the ref-qualifier.
 _MISORDERED_FUNCTION_QUALIFIERS = re.compile(r"(?:KV|VV|KK|rr|Vr|Kr)[rVK]*(?:Do|DO.*?E|Dw.*?E|Dx)?F")
-
-#: A vendor extended qualifier, `U <source-name>`, applied to a function type: the same
-#: three-way shape as the imaginary declarator below, which no compiler writes.
-_VENDOR_QUALIFIED_FUNCTION = re.compile(r"U\d+[A-Za-z_][A-Za-z0-9_$.]*?[rVK]*(?:Do|DO.*?E|Dw.*?E|Dx)?F")
 
 #: A cv- or ref-qualified function type returning an array (`KFA_iE`, `FA_iRE`), which
 #: C++ has not. `c++filt` refuses it; `llvm-cxxfilt` writes `int () [] const`, this

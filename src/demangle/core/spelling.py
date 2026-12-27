@@ -269,6 +269,7 @@ class SpellingBuilder(Builder):
     __slots__ = (
         "collapse_duplicate_qualifiers",
         "gnu_clone_suffix",
+        "grouped_vendor_qualifier",
         "legacy_angle_spacing",
         "tight_after_star",
         "tight_member_array",
@@ -281,6 +282,7 @@ class SpellingBuilder(Builder):
         collapse_duplicate_qualifiers=False,
         tight_after_star=False,
         tight_member_array=True,
+        grouped_vendor_qualifier=False,
     ):
         #: Write `Foo<Bar<int> >` (pre-C++11 `>>` lexing) and `operator<< <int>` rather
         #: than `operator<<<int>`. GNU c++filt does; llvm-cxxfilt does not.
@@ -291,6 +293,8 @@ class SpellingBuilder(Builder):
         self.tight_after_star = tight_after_star
         #: Write `int(A::*) [3]` rather than `int (A::*) [3]`, as llvm-cxxfilt does.
         self.tight_member_array = tight_member_array
+        #: Write `void ( __strong)(int)` rather than `void (int) __strong`, as GNU c++filt does.
+        self.grouped_vendor_qualifier = grouped_vendor_qualifier
         #: Print `int const` for `K K i`, rather than llvm-cxxfilt's `int const const`
         #: ([basic.type.qualifier]: at most one of each). The outer one wins, so `K V K i`
         #: and `K K V i` both read `volatile const`, as c++filt prints them (checked over
@@ -445,10 +449,12 @@ class SpellingBuilder(Builder):
             result = _FunctionSpelling("", params + suffix + constraint)
         else:
             # No space after a return type that wraps around the name (a pointer to a
-            # function or array: `int (*f())()`), told apart by having a right half.
+            # function or array: `int (*f())()`), told apart by having a right half. GNU
+            # c++filt leaves it out after a qualifier too: `void (* constf<int>())()`.
             left = returns.left
             wraps = bool(returns.right)
-            joiner = "" if wraps and left.endswith(("*", "&", "(", " ")) else " "
+            tight = left.endswith(("*", "&", "(", " ")) or (self.tight_after_star and not returns.is_array)
+            joiner = "" if wraps and tight else " "
             # A function-type return's `()` is in the right half, so this function's
             # suffix goes after it: `f name()() const`; an array return or a grouped
             # declarator keeps it before: `int () const []`, `int (*f() const)()`.
@@ -478,13 +484,16 @@ class SpellingBuilder(Builder):
 
         The reference prints the type and then the extension, so a function type comes
         out `void () block_pointer` -- not `void block_pointer()`, which is what putting
-        the word in the left half alone gives for anything that has a right half.
+        the word in the left half alone gives for anything that has a right half. GNU
+        c++filt makes it a declarator like `*`; see `grouped_vendor_qualifier`.
 
         Distributes over a pack like every other declarator: an empty pack gives nothing
         rather than a bare ` enable_if`, a qualifier on nothing.
         """
         if inner.members is not None:
             return pack_of(self.vendor_qualify(member, qualifier) for member in inner.members)
+        if self.grouped_vendor_qualifier:
+            return _wrap(inner, " " + qualifier)
         return Spelling(inner.spell() + " " + qualifier)
 
     def special(self, label, inner):
@@ -512,4 +521,5 @@ LEGACY_SPELLING_BUILDER = SpellingBuilder(
     collapse_duplicate_qualifiers=True,
     tight_after_star=True,
     tight_member_array=False,
+    grouped_vendor_qualifier=True,
 )
