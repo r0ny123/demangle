@@ -145,6 +145,9 @@ the reference demanglers, and a **Performance** section.
   as `operator +`.
 - **`signature()` gives a variadic function's parameters one by one.** `f<int, char>(int,
   char)`, declared as `f(T...)`, had the single parameter `'int, char'`.
+- **`is_ctor_or_dtor` is right for more names.** It was False for `Foo::Foo<int>(int)`,
+  `Foo[abi:cxx11]::Foo()`, any constructor of an MSVC class template and D's `this`, and
+  True for Rust's `alloc::alloc`, D's `foo.foo()` and a variable called like its namespace.
 
 ## [0.9.9] - 2026-12-17
 

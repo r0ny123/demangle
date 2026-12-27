@@ -163,11 +163,22 @@ class TestItanium:
         parts = signature("_ZN3Foo3barEv@@GLIBCXX_3.4")
         assert (parts.qualified_name, parts.decoration) == ("Foo::bar", "@@GLIBCXX_3.4")
 
-    @pytest.mark.parametrize("mangled", ["_ZN3FooC1Ei", "_ZN3FooD2Ev", "_ZN3FooIiEC1Ev"])
+    @pytest.mark.parametrize(
+        "mangled",
+        [
+            "_ZN3FooC1Ei",
+            "_ZN3FooD2Ev",
+            "_ZN3FooIiEC1Ev",
+            "_ZN3FooC1IiEET_",  # Foo::Foo<int>(int)
+            "_ZN3FooB5cxx11C1Ev",  # Foo[abi:cxx11]::Foo()
+            "_ZN3FooC1B5cxx11Ev",  # Foo::Foo[abi:cxx11]()
+            "_ZNW4llvm6ModuleC1Ev",  # Module@llvm::Module()
+        ],
+    )
     def test_constructors_and_destructors(self, mangled):
         assert signature(mangled).is_ctor_or_dtor
 
-    @pytest.mark.parametrize("mangled", ["_ZN3Foo3barEv", "_ZN3Foo4FoooEv"])
+    @pytest.mark.parametrize("mangled", ["_ZN3Foo3barEv", "_ZN3Foo4FoooEv", "_ZN3Foo3FooE", "_ZTVN3Foo3FooE"])
     def test_what_is_not_a_constructor(self, mangled):
         assert not signature(mangled).is_ctor_or_dtor
 
@@ -193,6 +204,11 @@ class TestMsvc:
         parts = signature("?x@@3P6AHH@ZA")
         assert (parts.is_data, parts.is_function) == (True, False)
         assert parts.parameters is None
+
+    @pytest.mark.parametrize("mangled", ["??0?$A@H@@QEAA@XZ", "??$?0H@A@@QEAA@H@Z"])
+    def test_a_constructor_carries_the_arguments_of_a_template(self, mangled):
+        """`A<int>::A<int>(void)` repeats the class's, and `A::A<int>(int)` has its own."""
+        assert signature(mangled).is_ctor_or_dtor
 
 
 class TestMsvcSpecials:
@@ -397,6 +413,22 @@ class TestTheSchemesThatCarryASignature:
     @pytest.mark.parametrize("mangled", ["$s4main3FooVACycfc", "$s4main3FooCfd"])
     def test_swift_init_and_deinit(self, mangled):
         assert signature(mangled).is_ctor_or_dtor
+
+    @pytest.mark.parametrize("mangled", ["_D3foo3Bar6__ctorMFiZC3foo3Bar", "_D3foo3Bar6__dtorMFZv"])
+    def test_d_this_and_its_negation(self, mangled):
+        assert signature(mangled).is_ctor_or_dtor
+
+    @pytest.mark.parametrize(
+        "mangled",
+        [
+            "_D3foo3fooFZv",  # foo.foo()
+            "FOO_$$_FOO$LONGINT",  # FOO.FOO(LONGINT)
+            "Java_Foo_Foo__I",  # Foo.Foo(int)
+            "_ZN3foo3foo17h0123456789abcdefE",  # foo::foo
+        ],
+    )
+    def test_a_function_named_after_its_module_is_not_a_constructor(self, mangled):
+        assert not signature(mangled).is_ctor_or_dtor
 
     def test_a_swift_file_private_name_is_not_a_parameter_list(self):
         """`Foundation.FileHandle.(_check in _2DF8)()` opens two brackets, not one."""

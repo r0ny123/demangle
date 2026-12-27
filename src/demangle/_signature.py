@@ -187,13 +187,16 @@ class Signature:
     is_ctor_or_dtor: bool = False
     """Whether it is a constructor or a destructor of the type it sits in.
 
-    C++ repeats the class's own name, or negates it; Swift writes `init` and `deinit`;
-    Delphi's `$bctr` and `$bdtr` spell C++'s `TForm::TForm` and `TForm::~TForm`, and its
-    `` `class constructor` `` and `` `class destructor` `` are structors of the class
-    too. No other scheme here marks the two, so no other scheme reports them. MSVC's
-    `scalar deleting dtor`, `vector deleting dtor` and `vbase dtor` are destructors as
-    Itanium's deleting destructor is, and so is a thunk to one,
+    C++ repeats the class's own name, or negates it; Swift writes `init` and `deinit`, and
+    D `this` and `~this`; Delphi's `$bctr` and `$bdtr` spell C++'s `TForm::TForm` and
+    `TForm::~TForm`, and its `` `class constructor` `` and `` `class destructor` `` are
+    structors of the class too. No other scheme here marks the two, so no other scheme
+    reports them. MSVC's `scalar deleting dtor`, `vector deleting dtor` and `vbase dtor`
+    are destructors as Itanium's deleting destructor is, and so is a thunk to one,
     `` Base::`vector deleting dtor'`adjustor{4}' ``; its closures and iterators are not.
+
+    A C++ function named after its namespace, `Upgrade::Upgrade(int)`, reads just like a
+    constructor and is reported as one.
     """
 
     @property
@@ -323,7 +326,7 @@ def _extract(reading, tree):
         decoration=decoration,
         is_function=bool(found["is_function"]),
         is_data=found["is_data"],
-        is_ctor_or_dtor=special in _MSVC_DESTRUCTORS or _is_structor(reading, namespace, base),
+        is_ctor_or_dtor=special in _MSVC_DESTRUCTORS or _is_structor(reading, found, namespace, base),
     )
 
 
@@ -1058,27 +1061,34 @@ def _split_last(text, separator, closing=None):
     return text[:cut], text[cut + len(separator) :]
 
 
-_SWIFT_STRUCTORS = frozenset({"__allocating_init", "__deallocating_deinit", "deinit", "init"})
+#: What a constructor or a destructor is called where it does not repeat the class's name.
+_STRUCTORS = {
+    "swift": frozenset({"__allocating_init", "__deallocating_deinit", "deinit", "init"}),
+    "d": frozenset({"this", "~this"}),
+    "delphi": frozenset({"`class constructor`", "`class destructor`"}),
+}
 
-_DELPHI_CLASS_STRUCTORS = frozenset({"`class constructor`", "`class destructor`"})
+#: Where the arguments, the ABI tags or the module of a class's name start. MSVC's
+#: `<lambda_1>` opens with a bracket of its own.
+_DECORATED = re.compile(r"(?<!^)[<\[@]")
 
 
-def _is_structor(reading, namespace, base):
+def _is_structor(reading, found, namespace, base):
     """Whether a name is a constructor or a destructor of the class it sits in."""
-    if reading.scheme == "swift":
-        return bool(namespace) and base in _SWIFT_STRUCTORS
-    if reading.scheme == "delphi" and base in _DELPHI_CLASS_STRUCTORS:
+    if base in _STRUCTORS.get(reading.scheme, ()):
         return bool(namespace)
     if reading.scheme == "msvc" and base[1:-1] in _MSVC_DESTRUCTORS:
         # A thunk's own label is `special`, and the destructor it adjusts is the name.
         return True
+    # Only C++ says it with the class's name: `alloc::alloc` in Rust and `foo.foo()` in D
+    # are a function named after its module.
+    if reading.separator != "::" or reading.scheme == "rust":
+        return False
     if base.startswith("~"):
         return True
-    if not namespace:
+    if not (namespace and found["is_function"]):
         return False
     _, enclosing = _split_last(namespace, reading.separator, reading.closing)
-    # `Foo<int>::Foo`: the constructor lacks the class's arguments.
-    cut = enclosing.find("<")
-    if cut > 0:
-        enclosing = enclosing[:cut]
-    return bool(enclosing) and enclosing == base
+    # `Foo<int>::Foo[abi:v1]<char>`: neither has to carry the other's arguments, ABI tags
+    # or module.
+    return _DECORATED.split(enclosing)[0] == _DECORATED.split(base)[0]
