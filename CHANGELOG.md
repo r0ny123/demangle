@@ -109,6 +109,10 @@ the reference demanglers, and a **Performance** section.
   gave it to the constructor, so later parameters printed as the wrong type or the name
   was refused. If the base is no template, `std::thread` say, we also took the
   constructor's arguments for the base's.
+- **A template in front of `::` counts with its arguments.** After `C<T>::value` over a
+  template template parameter, or a trait that g++ writes a second time as in
+  `Is<T>::value && !Is<U>::value`, a later parameter had the wrong type or the name was
+  refused.
 
 ## [0.9.9] - 2026-12-17
 

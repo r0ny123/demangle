@@ -4154,12 +4154,8 @@ class ItaniumParser:
     def _unresolved_head(self):
         """`<unresolved-type> [<template-args>]`, which both `sr` forms open with.
 
-        The arguments sit *outside* the production and outside the substitution entry:
-        the reference records the bare parameter or decltype and then wraps the
-        arguments round it, so an `S_` written after one names the head alone. Reading
-        them inside `unresolved_type` would record the templated form instead, and leave
-        the `srN` form unable to read them at all -- `srN S6_ I S3_ E E 5value E` would
-        be refused for wanting a qualifier level where the arguments are.
+        A parameter's arguments are part of the production. `llvm-cxxfilt` takes some after a
+        decltype too, which no compiler writes.
         """
         text = self.unresolved_type()
         if self.reader.peek() == "I":
@@ -4170,18 +4166,33 @@ class ItaniumParser:
         """A dependent type at the head of an unresolved name.
 
         ```
-        <unresolved-type> ::= <template-param> | <decltype> | <substitution>
+        <unresolved-type> ::= <template-param> [<template-args>] | <decltype> | <substitution>
         ```
+
+        Both compilers write it as they do any `<type>`, so a parameter with arguments takes two
+        entries, one with them and one without; `llvm-cxxfilt` makes only the latter. g++ also
+        puts arguments after a `<substitution>`: `Is<T>::value && !Is<A<T>>::value` is
+        `aasr2IsIT_E5valuentsrS1_I1AIS2_EE5value`.
         """
         reader = self.reader
         builder = self.builder
+        if reader.peek() == "D":
+            return builder.spell(self.subs.remember(self._spend_built(self.decltype_()), "unresolved-type"))
+        start = reader.pos
+        uses = self._parameter_uses
         if reader.peek() == "T":
             component, reference = self.template_param_binding()
             self.subs.remember(reference if reference is not None else component, "unresolved-type")
-            return builder.spell(self._spend_built(component))
-        if reader.peek() == "D":
-            return builder.spell(self.subs.remember(self._spend_built(self.decltype_()), "unresolved-type"))
-        return builder.spell(self._spend_built(self.substitution()))
+        else:
+            component = self.substitution()
+        self._spend_built(component)
+        if reader.peek() == "I":
+            arguments = self.template_arguments()
+            component = self._spend_built(builder.template(component, arguments, not self._trailing_empty_pack))
+            self.subs.remember(component, "unresolved-type")
+            if self.subs.recording and self._parameter_uses != uses:
+                self.subs.defer_last(start, reader.pos, component if self._in_constraint else None)
+        return builder.spell(component)
 
     def simple_id(self):
         """```

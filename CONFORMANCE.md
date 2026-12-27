@@ -26,7 +26,7 @@ Replayed by the test suite. No compiler and no reference demangler needed.
 | Purpose-built C++, llvm style | `llvm-cxxfilt` 18.1.3 | **318 / 318** |
 | Purpose-built C++, gnu style | GNU `c++filt` 2.42 | **311 / 311** |
 | Reported names, one file per scheme in `tests/conformance/reported/` | the reference each report cites | **every entry** |
-| Names a reference reads wrongly <sup>[17](#17-where-following-a-reference-would-be-the-defect)</sup> | the declaration | **47 / 47** |
+| Names a reference reads wrongly <sup>[17](#17-where-following-a-reference-would-be-the-defect)</sup> | the declaration | **50 / 50** |
 | Bare `<type>` encodings, llvm style | `llvm-cxxfilt --types` 18.1.3 | **1076 / 1076** |
 | Bare `<type>` encodings, gnu style | GNU `c++filt -t` 2.42 | **1076 / 1076** <sup>[3](#3-bare-types-under-both-references)</sup> |
 | Swift runtime + the compiler's own test corpus | `swift-demangle`, built from source <sup>[6](#6-the-swift-reference-is-built-here)</sup> | **8494 / 8494** |
@@ -346,7 +346,7 @@ Settled against thirteen reduced sources compiled by g++ 13.3.0 and clang++ 18.1
 `member_template_lambda`, `prepare_execution`, `auto_marshall`, `value_init_new`,
 `division`, `closure_prefix`, `template_template_param`, `inheriting_constructor` and
 `objc_protocol_builtin` — checked in under `tools/corpus_sources/reference_defects/`.
-They give 35 of the 47 names in `tests/conformance/itanium-reference-defects.txt`; two
+They give 38 of the 50 names in `tests/conformance/itanium-reference-defects.txt`; two
 more come from the general corpus sources and ten from shipped libraries and bottles. It
 is the Itanium corpus whose expected column comes from the declaration rather than from a
 demangler. `tools/generate_corpus.py` excludes those names, so a regeneration cannot
@@ -360,7 +360,8 @@ specialisation, so every index at or after the parameter's is one out: it refuse
 `_Z1fI1AiEvT_IT0_ES3_S3_` outright, and answers `void g<A, char>(A<char>, char<int>)`
 for its neighbour, where `char<int>` is not a type. Both g++ 13.3.0 and clang++ 18.1.3
 emit the two names byte-identically for an ordinary `void f(C<T>, C<T>, C<T>)`, and GNU
-`c++filt` 2.42 agrees with the declarations.
+`c++filt` 2.42 agrees with the declarations. In front of a `::`, as in `C<T>::value`, it
+records only the parameter, and is out by the same one.
 
 `inheriting_constructor` is a third defect again, and the only one whose two sides each
 refuse the other's output. An inheriting constructor's `<base class type>` — the `1C` of
