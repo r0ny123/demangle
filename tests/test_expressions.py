@@ -2395,6 +2395,61 @@ class TestSizeofNoexceptAndDeleteAreUnaryOperands:
         assert demangle.demangle_strict(mangled) == expected
 
 
+class TestHowTightlyAnExpressionBinds:
+    """llvm-cxxfilt ranks a call, a named cast and `typeid` with the postfix operators, a
+    prefix `++` just below them, and the other prefix operators below that; what a place
+    asks for decides the rest. Every name was compiled, by Clang 18 or g++ 14, from the
+    expression it prints."""
+
+    @pytest.mark.parametrize(
+        "mangled, expected",
+        [
+            # A subscript, and an increment, bracket a call: only a name is primary.
+            ("_Z3a01I1XEDTcmixclfp_ELi0Edeclfp_Li1ELi2EEET_", "decltype((fp())[0], *fp(1, 2)) a01<X>(X)"),
+            ("_Z3a10I1XEDTixscRT_fp_Li0EES1_", "decltype((static_cast<X&>(fp))[0]) a10<X>(X)"),
+            ("_Z3a11I1XEDTixcldttefp_4nameELi0EET_", "decltype((typeid (fp).name())[0]) a11<X>(X)"),
+            ("_Z3a02I1XEDTpp_cl2grfp_EET_", "decltype(++(gr(fp))) a02<X>(X)"),
+            # The other prefix operators, and `delete`, bracket neither.
+            ("_Z3a03I1XEDTdepp_fp_ET_", "decltype(*++fp) a03<X>(X)"),
+            ("_Z3a05I1XEDTngppfp_ET_", "decltype(-fp++) a05<X>(X)"),
+            ("_Z3a07I1XEDTngdtixfp_Li0E1mET_", "decltype(-fp[0].m) a07<X>(X)"),
+            ("_Z3a09I1XEDTaddtfp_1mET_", "decltype(&fp.m) a09<X>(X)"),
+            ("_Z3p23I1XEDTngdttlT_fp_E1mES1_", "decltype(-X{fp}.m) p23<X>(X)"),
+            ("_Z3a18IP1XEDTdldefp_EPT_", "decltype(delete *fp) a18<X*>(X**)"),
+            # Another prefix operator they do.
+            ("_Z3a06I1XEDTngngfp_ET_", "decltype(-(-fp)) a06<X>(X)"),
+            # Nothing is bracketed between `?` and `:`, and only a comma after it.
+            ("_Z3a12I1XEDTqufp_cmcldtfp_1fELi0ELi1EET_", "decltype(fp ? fp.f(), 0 : 1) a12<X>(X)"),
+            ("_Z3a13I1XEDTqufp_aSfp0_Li1EaSfp0_Li2EET_i", "decltype(fp ? fp0 = 1 : fp0 = 2) a13<X>(X, int)"),
+            ("_Z3a14I1XEDTqufp_Li1EtwLi2EET_", "decltype(fp ? 1 : throw 2) a14<X>(X)"),
+            (
+                "_Z3a25I1XEDTaSquoofp0_fp1_fp0_fp1_Li3EET_ii",
+                "decltype((fp0 || fp1 ? fp0 : fp1) = 3) a25<X>(X, int, int)",
+            ),
+            ("_Z3p01I1XEDTltLi0Essfp_Li0EET_", "decltype(0 < fp <=> 0) p01<X>(X)"),
+            # A comma expression is bracketed in a list, and nothing else is.
+            ("_Z3a20I1XEDTnwcmfp_cvPvLi0E_iEET_", "decltype(new((fp, (void*)(0))) int) a20<X>(X)"),
+            ("_Z3a40I1XS0_EDTcmtwfp_Li0EET_", "decltype(throw fp, 0) a40<X, X>(X)"),
+            # A `::` name needs no brackets, whatever its arguments hold.
+            ("_Z3e03I1XEDTnggs2vaIXgtstT_Li1EEEES1_", "decltype(-::va<(sizeof (X) > 1)>) e03<X>(X)"),
+            # A `>` wrapped for its template argument list has a bracket open inside it, and
+            # so has a requirement.
+            (
+                "_Z3p02I1XE1IIXaagtrsstT_Li2ELi1EgtstS2_Li1EEES2_",
+                "I<(sizeof (X) >> 2 > 1) && (sizeof (X) > 1)> p02<X>(X)",
+            ),
+            ("_Z3p04I1XE1IIXplrqXgtstT_Li1EELi1EEES2_", "I<requires { sizeof (X) > 1; } + 1> p04<X>(X)"),
+        ],
+    )
+    def test_the_llvm_spelling(self, mangled, expected):
+        assert demangle.demangle_strict(mangled) == expected
+
+    def test_the_gnu_style_always_brackets_a_global_name(self):
+        assert demangle.demangle_strict("_Z1fIiEvDTmlgs1fIXsr1nE1xEEfp_E", style="gnu") == (
+            "void f<int>(decltype ((::f<n::x>)*{parm#1}))"
+        )
+
+
 class TestAFoldsPackIsExpanded:
     """llvm-cxxfilt prints a fold's pack through `ParameterPackExpansion` inside
     brackets of its own: the pattern once per member when it names a pack, and the

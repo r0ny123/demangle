@@ -96,3 +96,7 @@ _ZNK3RefI1BEcvPS0_IS0_Li0EEEv	Ref<B>::operator B*<B, 0>() const
 _ZNK3StrcvRKSsIvEEv	Str::operator std::string const&<void>() const
 _Z2r1IiEPFvvET_Q1CIS2_E	void (*r1<int>(int))() requires C<int>
 _Z2r2IiERA3_iT_Q1CIS2_E	int (&r2<int>(int)) [3] requires C<int>
+_Z3a01I1XEDTcmixclfp_ELi0Edeclfp_Li1ELi2EEET_	decltype((fp())[0], *fp(1, 2)) a01<X>(X)
+_Z3a25I1XEDTaSquoofp0_fp1_fp0_fp1_Li3EET_ii	decltype((fp0 || fp1 ? fp0 : fp1) = 3) a25<X>(X, int, int)
+_Z3a20I1XEDTnwcmfp_cvPvLi0E_iEET_	decltype(new((fp, (void*)(0))) int) a20<X>(X)
+_Z1gIiEvDTmlgs1fIXplLi1ELi2EEEfp_E	void g<int>(decltype(::f<1 + 2> * fp))

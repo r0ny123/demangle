@@ -38,8 +38,8 @@ from .tables import (
     CV_COMBINATIONS,
     DESTRUCTOR_KINDS,
     EXTENDED_BUILTIN_TYPES,
+    INCREMENT_PRECEDENCE,
     INFIX_OPERATORS,
-    LOOSEST_PRECEDENCE,
     OPERATORS,
     POSTFIX_OPERATORS,
     POSTFIX_PRECEDENCE,
@@ -96,20 +96,20 @@ _IMPORT_THUNK_OPENINGS = (_IMPORT_THUNK + "_Z", _IMPORT_THUNK + "__Z")
 #: named that too. An underscore with no number after it does not match.
 _BLOCK_INVOKE = re.compile(r"(.*)_block_invoke(?:_[0-9]+|[0-9]*)(?:\..*)?\Z", re.DOTALL)
 
-#: An operand binding no tighter than this needs brackets in a comma-separated list.
-_COMMA_BINDING = PRECEDENCE["cm"]
+#: An operand binding looser than this needs brackets in a comma-separated list.
+_ASSIGNMENT_BINDING = PRECEDENCE["aS"]
 
 #: Precedence known from an expression's first two letters, for operators whose operands
 #: are read unbracketed; anything absent decides for itself. See `_operand`.
 _NOMINAL_PRECEDENCE = {
     **{code: PRECEDENCE.get(code, 1) for code in INFIX_OPERATORS},
-    **dict.fromkeys(PREFIX_OPERATORS, UNARY_PRECEDENCE),
+    **dict.fromkeys(PREFIX_OPERATORS.keys() - POSTFIX_OPERATORS.keys(), UNARY_PRECEDENCE),
     "qu": PRECEDENCE["qu"],
     "nw": UNARY_PRECEDENCE,
     "na": UNARY_PRECEDENCE,
     "dl": UNARY_PRECEDENCE,
     "da": UNARY_PRECEDENCE,
-    "tw": UNARY_PRECEDENCE,
+    "tw": _ASSIGNMENT_BINDING,
 }
 
 #: `Ts`, `Tu` and `Te` name a dependent type with the keyword the writer used.
@@ -4458,7 +4458,7 @@ class ItaniumParser:
             if marker == "X":
                 # A compound requirement is braced when it says anything more than that
                 # the expression is valid.
-                expression = self.expression()
+                expression = self._bracketed_expression()
                 no_throw = reader.eat("N")
                 constraint = self._type_constraint() if reader.eat("R") else None
                 braced = no_throw or constraint is not None
@@ -4586,9 +4586,11 @@ class ItaniumParser:
         """One member of a comma-separated list, bracketed if it is a comma expression.
 
         `f((a, b))` passes one argument and `f(a, b)` passes two; without the brackets
-        the two spell alike.
+        the two spell alike, as they do to c++filt.
         """
-        return self._operand(_COMMA_BINDING + 1)
+        if self.options.gnu_expression_spelling:
+            return self.expression()
+        return self._operand(_ASSIGNMENT_BINDING)
 
     def _operand(self, binding, subexpression=False):
         """One operand, bracketed only when it binds more loosely than its operator.
@@ -4821,7 +4823,7 @@ class ItaniumParser:
             # `sizeof`, `alignof` and `noexcept` are unary to llvm-cxxfilt's printer and
             # bracketed as the operand of anything as tight: `!(sizeof (int))` and
             # `(sizeof (int)).m`, where `typeid` is postfix and stands bare in both.
-            self._precedence = PRIMARY_PRECEDENCE if pair in ("ti", "te") else UNARY_PRECEDENCE
+            self._precedence = POSTFIX_PRECEDENCE if pair in ("ti", "te") else UNARY_PRECEDENCE
             return builder.expression(form, parts)
 
         if pair == "tr":
@@ -4837,7 +4839,7 @@ class ItaniumParser:
                 operand = self._operand(PRIMARY_PRECEDENCE, subexpression=True)
             else:
                 operand = self.expression()
-            self._precedence = LOOSEST_PRECEDENCE
+            self._precedence = _ASSIGNMENT_BINDING
             return builder.expression("throw", ["throw ", operand])
 
         if pair == "cl":
@@ -4853,10 +4855,7 @@ class ItaniumParser:
                     arguments.append(self._element())
             finally:
                 self._bare_angle = outer_bare
-            # A call closes with a bracket, so llvm-cxxfilt never brackets one again --
-            # `*std::begin(x)`, not `*(std::begin(x))`. GNU does when it is an operand,
-            # because a call is not a name.
-            self._precedence = PRIMARY_PRECEDENCE
+            self._precedence = POSTFIX_PRECEDENCE
             return builder.expression("call", [target, "(", *self._commas(arguments), ")"])
 
         if pair == "cv":
@@ -4908,8 +4907,9 @@ class ItaniumParser:
             reader.pos += 2
             binding = PRECEDENCE["qu"]
             condition = self._operand(binding + 1, subexpression=True)
-            when_true = self._operand(binding, subexpression=True)
-            when_false = self._operand(binding, subexpression=True)
+            # Nothing needs brackets between a `?` and its `:`, and an assignment none after.
+            when_true = self._operand(PRECEDENCE["cm"], subexpression=True)
+            when_false = self._operand(_ASSIGNMENT_BINDING, subexpression=True)
             self._precedence = binding
             # c++filt writes the `?` hard against its operands and the `:` spaced off
             # them -- `{parm#1}?std::x : std::y` -- which is the same asymmetry its
@@ -4926,13 +4926,10 @@ class ItaniumParser:
             # Ordinarily an <unresolved-name>, and the fast path for it is inside
             # `expression`; but the grammar Clang emits allows any expression on the
             # right, and `ptT_Li4E` -- `4u->4` -- is one of those.
-            if self.options.gnu_expression_spelling:
-                # The member is a `d_print_subexpr` position as well, and a name with
-                # template arguments is a template to it, not a name: `(f<int>)` in
-                # `({parm#1}.(f<int>))`, where a bare `f` stands as it is.
-                name = self._operand(POSTFIX_PRECEDENCE, subexpression=True)
-            else:
-                name = self.expression()
+            # The member is a `d_print_subexpr` position as well, and a name with
+            # template arguments is a template to it, not a name: `(f<int>)` in
+            # `({parm#1}.(f<int>))`, where a bare `f` stands as it is.
+            name = self._operand(PRIMARY_PRECEDENCE, subexpression=True)
             self._precedence = POSTFIX_PRECEDENCE
             return builder.expression("member", [owner, joiner, name])
 
@@ -4955,7 +4952,7 @@ class ItaniumParser:
                 reader.pos += 2
                 self._precedence = UNARY_PRECEDENCE
                 return builder.expression("global_scope", ["::", self.expression()])
-            return builder.raw(self.unresolved_name())
+            return self._named_operand(self.unresolved_name(), False)
 
         if pair == "sp":
             # A pack expansion inside an expression, under the same rule as `Dp`.
@@ -4982,7 +4979,7 @@ class ItaniumParser:
                 while not reader.eat("_"):
                     if reader.eof:
                         raise TruncatedError(self._mangled, reader.pos, "unterminated new expression")
-                    arguments.append(self.expression())
+                    arguments.append(self._element())
                 kind = self._deduced_type()
                 keyword = "new" if pair == "nw" else "new[]"
                 gap = " " if self.options.gnu_expression_spelling else ""
@@ -5000,7 +4997,7 @@ class ItaniumParser:
             keyword = "delete" if pair == "dl" else "delete[]"
             # `delete (4)` and `delete {parm#1}`: the operand is a `d_print_subexpr`
             # position, bracketed by kind, where llvm-cxxfilt writes `delete 4`.
-            operand = self._operand(PRIMARY_PRECEDENCE, subexpression=True)
+            operand = self._operand(UNARY_PRECEDENCE, subexpression=True)
             # Unary to llvm-cxxfilt's printer, `(delete fp).m`, as `new` is.
             self._precedence = UNARY_PRECEDENCE
             return builder.expression("delete", [keyword, " ", operand])
@@ -5009,7 +5006,7 @@ class ItaniumParser:
             reader.pos += 2
             casts = {"dc": "dynamic_cast", "sc": "static_cast", "cc": "const_cast", "rc": "reinterpret_cast"}
             kind, inner = self.type_(), self._bracketed_expression()
-            self._precedence = PRIMARY_PRECEDENCE
+            self._precedence = POSTFIX_PRECEDENCE
             return builder.expression("named_cast", [casts[pair], "<", kind, ">(", inner, ")"])
 
         if pair in POSTFIX_OPERATORS:
@@ -5017,7 +5014,7 @@ class ItaniumParser:
             reader.pos += 2
             if reader.eat("_"):
                 operand = self._operand(PRIMARY_PRECEDENCE, subexpression=True)
-                self._precedence = UNARY_PRECEDENCE
+                self._precedence = INCREMENT_PRECEDENCE
                 return builder.expression("unary", [POSTFIX_OPERATORS[pair], operand])
             operand = self._operand(POSTFIX_PRECEDENCE, subexpression=True)
             self._precedence = POSTFIX_PRECEDENCE
@@ -5027,7 +5024,7 @@ class ItaniumParser:
             # `aw <expression>`, co_await: a keyword, so a space before the operand, which is
             # bracketed like any unary operand (GNU's `co_await (1)`).
             reader.pos += 2
-            operand = self._operand(PRIMARY_PRECEDENCE, subexpression=True)
+            operand = self._operand(INCREMENT_PRECEDENCE, subexpression=True)
             self._precedence = UNARY_PRECEDENCE
             return builder.expression("unary", ["co_await ", operand])
 
@@ -5037,10 +5034,9 @@ class ItaniumParser:
             if self.options.gnu_entity_operand_spelling and (reader.startswith("L_Z") or reader.startswith("LZ")):
                 operand = builder.raw(self._entity_operand(operator))
             else:
-                # A prefix operator brackets anything that is not already primary,
-                # including another prefix operator: the references print `!(!true)`,
-                # not `!!true`.
-                operand = self._operand(PRIMARY_PRECEDENCE, subexpression=True)
+                # A prefix operator brackets another one: the references print
+                # `!(!true)`, not `!!true`.
+                operand = self._operand(INCREMENT_PRECEDENCE, subexpression=True)
             self._precedence = UNARY_PRECEDENCE
             return builder.expression("unary", [operator, operand])
 
@@ -5099,8 +5095,18 @@ class ItaniumParser:
             # The side that does *not* absorb an equal-precedence neighbour needs the
             # brackets: for a left-grouping operator that is the right operand.
             right_associative = pair in RIGHT_ASSOCIATIVE
-            left = self._operand(binding + 1 if right_associative else binding, subexpression=True)
-            right = self._operand(binding if right_associative else binding + 1, subexpression=True)
+            # `BinaryExpr::printLeft`'s `ParenAll`: in an argument list with no bracket
+            # open, a comparison or shift is wrapped, and so becomes primary.
+            wrapped = self._bare_angle and pair in ("gt", "rs")
+            if wrapped:
+                self._bare_angle = False
+            try:
+                # llvm-cxxfilt brackets an `||` too on the left of an assignment.
+                left = self._operand(PRECEDENCE["aa"] if right_associative else binding, subexpression=True)
+                right = self._operand(binding if right_associative else binding + 1, subexpression=True)
+            finally:
+                if wrapped:
+                    self._bare_angle = True
             spelling = INFIX_OPERATORS[pair]
             if pair == "cm":
                 # Bracketed only where it sits in a comma-separated list -- a call's
@@ -5116,10 +5122,7 @@ class ItaniumParser:
                 # of parens, wherever it stands: `decltype (({parm#1}>{parm#1}))`.
                 return builder.expression("binary", ["(", left, spelling, right, ")"])
             gap = "" if pair in TIGHT_INFIX or self.options.gnu_expression_spelling else " "
-            if self._bare_angle and pair in ("gt", "rs"):
-                # `BinaryExpr::printLeft`'s `ParenAll`: in an argument list with no
-                # bracket open, the comparison or shift is wrapped, and so becomes
-                # primary.
+            if wrapped:
                 self._precedence = PRIMARY_PRECEDENCE
                 return builder.expression("binary", ["(", left, gap, spelling, gap, right, ")"])
             return builder.expression("binary", [left, gap, spelling, gap, right])
@@ -5226,7 +5229,7 @@ class ItaniumParser:
                         raise TruncatedError(self._mangled, reader.pos, "unterminated vendor expression")
                     if reader.eat("X"):
                         # Spelled as a call's argument, unbracketed: `__uuidof(a >> b)`.
-                        arguments.append(self.expression())
+                        arguments.append(self._element())
                         reader.expect("E")
                         continue
                     argument, _ = self.template_arg()

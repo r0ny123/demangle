@@ -196,6 +196,21 @@ def test_a_comma_expression_has_no_space_after_the_comma_under_gnu(mangled, llvm
     assert demangle.demangle_strict(mangled, style="gnu") == gnu
 
 
+@pytest.mark.parametrize(
+    ("mangled", "llvm", "gnu"),
+    [
+        ("_Z3a23I1XEDTcl2g2cmfp_Li1ELi2EEET_", "g2((fp, 1), 2)", "g2({parm#1},(1), 2)"),
+        ("_Z3a24I1XEDTtlT_cmfp_Li1EEES1_", "X{(fp, 1)}", "X{{parm#1},(1)}"),
+        ("_Z3a20I1XEDTnwcmfp_cvPvLi0E_iEET_", "new((fp, (void*)(0))) int", "new ({parm#1},((void*)(0))) int"),
+    ],
+)
+def test_a_comma_expression_in_a_list_is_bracketed_by_llvm_alone(mangled, llvm, gnu):
+    """`g2((t, 1), 2)`, `T{(t, 1)}` and `new ((t, (void *)0)) int`, compiled by Clang 18."""
+    name = mangled[3:6] + "<X>(X)"
+    assert demangle.demangle_strict(mangled, style="llvm") == f"decltype({llvm}) {name}"
+    assert demangle.demangle_strict(mangled, style="gnu") == f"decltype ({gnu}) {name}"
+
+
 def test_a_comma_separated_list_keeps_its_space_under_gnu():
     """The separator in a call's arguments is a list's, not the comma *operator*."""
     assert demangle.demangle_strict("_Z1fIiEvT_S0_", style="gnu") == "void f<int>(int, int)"

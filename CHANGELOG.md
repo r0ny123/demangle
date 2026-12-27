@@ -122,6 +122,10 @@ the reference demanglers, and a **Performance** section.
   `void (*f<int>(int) requires C<int>)()`. The clause is in a `Function`'s new `constraint`
   now rather than its `suffix`, so `signature()` no longer calls a function `&&`-qualified
   for a clause with an `&&` in it.
+- **Operands are bracketed as `llvm-cxxfilt` does.** `*fp[0]` and `-fp.m` printed as
+  `*(fp[0])` and `-(fp.m)`, `(fp())[0]` as `fp()[0]`, and an assignment to a conditional
+  lost the brackets it can't do without: `(a ? b : c) = 3` is not `a ? b : c = 3`. The
+  gnu style brackets `::f<N>` and leaves a comma in a list alone, as `c++filt` does.
 
 ## [0.9.9] - 2026-12-17
 
