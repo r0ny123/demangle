@@ -1024,6 +1024,37 @@ class TestAnInheritingConstructorsBaseType:
     def test_both_numberings_read(self, mangled, expected):
         assert demangle.demangle_strict(mangled, language="itanium") == expected
 
+    @pytest.mark.parametrize(
+        ("mangled", "expected"),
+        [
+            # clang's, where the constructor and its arguments are one name and take no
+            # entry, and g++'s, where the constructor is a template and takes one.
+            ("_ZN2NDCI2N1n2NBIiEEIc4LateEET_T0_PS3_PS4_", "ND::ND<char, Late>(char, Late, char*, Late*)"),
+            ("_ZN2NDCI1N1n2NBIiEEIc4LateEET_T0_PS5_PS6_", "ND::ND<char, Late>(char, Late, char*, Late*)"),
+            (
+                "_ZN2NDCI2N1n2NBIiEEIcEET_4LateS3_PS2_PNS1_IS2_EE",
+                "ND::ND<char>(char, Late, Late, char*, n::NB<char>*)",
+            ),
+            # Over a base that is no template, whose own the arguments look to be.
+            ("_ZN1DCI21BIcEET_4LateS1_PS0_", "D::D(char, Late, Late, char*)"),
+            ("_ZN1DCI11BIicEEPS0_PT_PT0_S6_S4_", "D::D(B*, int*, char*, char*, int*)"),
+            ("_ZN1DCI21BIiTkN2ns4LikeIT_EEcEEPS2_PT0_S5_S3_i", "D::D(int*, char*, char*, int*, int)"),
+            ("_ZN1TCI2St6threadIR2FnJR4LatePS2_PS0_EvEEOT_DpOT0_", "T::T(Fn&, Late&, Late*&&, Fn*&&)"),
+            ("_ZN1TCI2St6threadIR2FnJR4LatePS4_PS2_EvEEOT_DpOT0_", "T::T(Fn&, Late&, Late*&&, Fn*&&)"),
+            ("_ZN1B1DCI21BIcEET_4LateS2_PS1_", "B::D::D(char, Late, Late, char*)"),
+            ("_ZN1B1DCI2S_IcEET_4LateS3_PS2_", "B::D::D(char, Late, Late, char*)"),
+            ("_ZN1CIiE1DCI2S0_IcEET_4LateS4_PS3_", "C<int>::D::D(char, Late, Late, char*)"),
+            # A reference among the arguments counts from there too.
+            ("_ZN1DCI23AnyI4LateS2_EET_T0_PS3_PS4_i", "D::D(Late, Late, Late*, Late*, int)"),
+            (
+                "_ZN1DCI23AnyIZ1gI4LateEvT_EUlS1_E_EES2_S1_PS2_",
+                "D::D(void g<Late>(Late)::'lambda'(Late), Late, void g<Late>(Late)::'lambda'(Late)*)",
+            ),
+        ],
+    )
+    def test_a_constructor_template_reads_under_both(self, mangled, expected):
+        assert demangle.demangle_strict(mangled, language="itanium") == expected
+
     def test_forcing_gplusplus_rule_reads_the_clang_name_as_the_wrong_type(self):
         """What the option is for, and why the default is the other way round."""
         forced = demangle.style("llvm", itanium={"inherited_constructor_substitution": True})

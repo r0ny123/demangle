@@ -104,6 +104,11 @@ the reference demanglers, and a **Performance** section.
 - **A class named in front of a nested one depends on the template it comes back in.** After
   `std::vector<V>::iterator...` over a pack, `std::vector<V>&...` printed as
   `std::vector<int, char, std::allocator<int, char>>&...`.
+- **A constructor template inherited from a base has the right parameter types.** Clang
+  gives neither the base nor the constructor a place in the substitution table, and we
+  gave it to the constructor, so later parameters printed as the wrong type or the name
+  was refused. If the base is no template, `std::thread` say, we also took the
+  constructor's arguments for the base's.
 
 ## [0.9.9] - 2026-12-17
 
