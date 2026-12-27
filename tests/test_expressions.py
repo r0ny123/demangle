@@ -831,6 +831,29 @@ class TestAModifierOverAnEmptyPack:
     def test_a_modifier_over_a_pack_with_members_reads_as_before(self):
         assert demangle.demangle("_Z1fIJiEPT_E") == "f<int, int*>"
 
+    @pytest.mark.parametrize("pattern", ["PT_", "RT_", "OT_", "KT_", "A3_T_", "M1AT_", "MT_i"])
+    def test_an_expansion_in_an_expression_spells_nothing_either(self, pattern):
+        """As in `template<class... T> auto f() -> decltype(g((T*)0 ...))`, called as `f<>()`."""
+        assert demangle.demangle_strict(f"_Z1fIJEEDTcl1gspcv{pattern}Li0EEEv") == "decltype(g()) f<>()"
+
+    @pytest.mark.parametrize(
+        ("pattern", "gnu"),
+        [
+            ("PT_", "*"),
+            ("OT_", "&&"),
+            ("RKT_", " const&"),
+            ("A3_T_", " [3]"),
+            ("RA3_T_", " (&) [3]"),
+            ("M1AT_", " A::*"),
+            ("PFT_iE", " (*)(int)"),
+        ],
+    )
+    def test_a_fold_over_one_leaves_cxxfilt_the_modifier_alone(self, pattern, gnu):
+        mangled = f"_Z1fIJEEv3NumIXfraa1CI{pattern}EEE"
+        assert demangle.demangle_strict(mangled) == "void f<>(Num<(() && ...)>)"
+        assert demangle.demangle_strict(mangled, style="gnu") == f"void f<>(Num<((C<{gnu}>)&&...)>)"
+        assert demangle.parse(mangled, style="gnu").spell(style="gnu") == f"void f<>(Num<((C<{gnu}>)&&...)>)"
+
 
 class TestAPixelVectorOfDimensionZero:
     """`Dv0_p` is AltiVec `__vector pixel` of length 0. llvm-cxxfilt refuses a

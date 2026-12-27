@@ -565,8 +565,8 @@ class ItaniumParser:
         #: pack (CONFORMANCE.md note 17); llvm-cxxfilt records the first member there,
         #: c++filt the last. Read by tools/enumerate.py. See `_note_pack_binding`.
         self._pack_named_through_a_back_reference = False
-        #: How many `Dp` patterns are being read for their arity: a modifier over an
-        #: empty pack is the pattern's business there, not a refusal's.
+        #: How many patterns of an expansion (`Dp`, `sp` or a fold) are being read: a
+        #: modifier over an empty pack is the pattern's business there, not a refusal's.
         self._reading_pattern = 0
         #: Whether a pack with members stood as a type outside any expansion (no
         #: compiler writes it); llvm-cxxfilt reads the first member, c++filt refuses.
@@ -2606,12 +2606,11 @@ class ItaniumParser:
         # The modifier walks every member, and `&` on a `&` or a repeated `const` leaves
         # nothing in the spelling to show for it.
         self._spend_rework(len(members))
-        if (
-            not members
-            and not self._reading_pattern
-            and (not self._expansion_handles or id(inner) not in self._expansion_handles)
-        ):
-            raise ParseError(self._mangled, self.reader.pos, "a type built over an empty parameter pack")
+        if not members and (not self._expansion_handles or id(inner) not in self._expansion_handles):
+            if not self._reading_pattern:
+                raise ParseError(self._mangled, self.reader.pos, "a type built over an empty parameter pack")
+            # c++filt writes the modifier alone in a fold, `same<*, int*>`.
+            return self.builder.raw("")
         return inner
 
     def _pack_aware(self, handle):
@@ -4605,12 +4604,14 @@ class ItaniumParser:
         self._saw_pack = False
         self._saw_empty_pack = False
         self._pack_arity = None
+        self._reading_pattern += 1
         try:
             expanded = self.expression()
             over_pack = self._saw_pack
             over_empty = self._saw_empty_pack
             arity = self._pack_arity
         finally:
+            self._reading_pattern -= 1
             # As for `Dp`: the expansion consumes its pack.
             self._saw_pack = outer_pack
             self._saw_empty_pack = outer_empty
@@ -4634,7 +4635,11 @@ class ItaniumParser:
             # c++filt prints a fold's pack operand through `d_print_subexpr`, with no
             # ellipsis and no per-member reading (`sizeof (int, char)` for `st T_`);
             # llvm-cxxfilt writes `(int...)`.
-            expanded = self.expression()
+            self._reading_pattern += 1
+            try:
+                expanded = self.expression()
+            finally:
+                self._reading_pattern -= 1
             if builder.members(expanded) is not None or self._precedence < SIMPLE_PRECEDENCE:
                 return builder.expression("paren", ["(", expanded, ")"])
             return expanded
