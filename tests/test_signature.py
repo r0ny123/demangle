@@ -126,6 +126,16 @@ class TestItanium:
         assert parts.qualifiers == ("const", "&&")
 
     @pytest.mark.parametrize(
+        ("mangled", "qualifiers"),
+        [
+            ("_Z1fIiEvT_Qaa1CIS0_E1DIS0_E", ()),  # requires C<int> && D<int>
+            ("_ZNK1A1fIiEEvT_Q1DIVKS1_E", ("const",)),  # const requires D<int const volatile>
+        ],
+    )
+    def test_a_requires_clause_has_no_qualifiers(self, mangled, qualifiers):
+        assert signature(mangled).qualifiers == qualifiers
+
+    @pytest.mark.parametrize(
         ("mangled", "special", "base"),
         [
             ("_ZTVN3FooE", "vtable for", "Foo"),

@@ -99,6 +99,7 @@ class Builder(Protocol):
         parameters: Sequence[Handle],
         suffix: str = "",
         name: Handle | None = None,
+        constraint: str = "",
     ) -> Handle:
         """A function type or a whole function declaration.
 
@@ -107,6 +108,8 @@ class Builder(Protocol):
         Itanium ABI. `suffix` carries what trails the parameter list and binds to the
         function rather than the return type: cv-qualifiers, a ref-qualifier,
         `noexcept`. `name` is the declarator, absent for a bare function *type*.
+        `constraint` is the requires-clause that closes a declaration, after all of its
+        return type.
         """
 
     def pack(self, inner: Handle) -> Handle:

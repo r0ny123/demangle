@@ -829,17 +829,23 @@ class VendorQualify(Node):
 class Function(Node):
     """A function type, or a whole function declaration when `name` is present."""
 
-    __slots__ = ("name", "parameters", "returns", "suffix")
+    __slots__ = ("constraint", "name", "parameters", "returns", "suffix")
     kind = "function"
-    __match_args__ = ("returns", "parameters", "suffix", "name")
+    __match_args__ = ("returns", "parameters", "suffix", "name", "constraint")
 
     def __init__(
-        self, returns: Node | None, parameters: Iterable[Node], suffix: str = "", name: Node | None = None
+        self,
+        returns: Node | None,
+        parameters: Iterable[Node],
+        suffix: str = "",
+        name: Node | None = None,
+        constraint: str = "",
     ) -> None:
         self.returns = returns
         self.parameters = tuple(parameters)
         self.suffix = suffix
         self.name = name
+        self.constraint = constraint
 
     def children(self):
         head = (self.returns,) if self.returns is not None else ()
@@ -852,6 +858,7 @@ class Function(Node):
             [parameter.build(builder) for parameter in self.parameters],
             self.suffix,
             self.name.build(builder) if self.name is not None else None,
+            self.constraint,
         )
 
 
@@ -1108,10 +1115,10 @@ class AstBuilder(Builder):
             node._arity = arity
         return node
 
-    def function(self, returns, parameters, suffix="", name=None):
+    def function(self, returns, parameters, suffix="", name=None, constraint=""):
         width = (returns.size + 1 if returns is not None else 0) + (name.size if name is not None else 0)
-        width += _sizes(parameters) + 2 * len(parameters) + len(suffix) + 2
-        node = Function(returns, parameters, suffix, name)
+        width += _sizes(parameters) + 2 * len(parameters) + len(suffix) + len(constraint) + 2
+        node = Function(returns, parameters, suffix, name, constraint)
         node.size = width
         return node
 

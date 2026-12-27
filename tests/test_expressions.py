@@ -2086,6 +2086,20 @@ class TestARequiresClauseFollowsAFunctionTypeReturn:
     def test_the_clause_stands_after_the_inner_list(self, mangled, expected):
         assert demangle.demangle_strict(mangled, language="itanium") == expected
 
+    @pytest.mark.parametrize(
+        ("mangled", "expected"),
+        [
+            # template<class T> auto r1(T) -> void (*)() requires C<T>, from Clang
+            ("_Z2r1IiEPFvvET_Q1CIS2_E", "void (*r1<int>(int))() requires C<int>"),
+            ("_Z2r2IiERA3_iT_Q1CIS2_E", "int (&r2<int>(int)) [3] requires C<int>"),
+            ("_Z2r3IiEM1SKFicET_Q1CIS3_E", "int (S::*r3<int>(int))(char) const requires C<int>"),
+            # The const is the function's own.
+            ("_ZNK1MIiE2m1IcEEPFvvET_Q1CITL0__E", "void (*M<int>::m1<char>(char) const)() requires C<TL0_>"),
+        ],
+    )
+    def test_and_after_the_rest_of_a_type_that_goes_round_the_name(self, mangled, expected):
+        assert demangle.demangle_strict(mangled, language="itanium") == expected
+
 
 class TestTheOldFormOfSrThatGccStillWrites:
     """`sr <type> <unqualified-name>`, the production the ABI had before the

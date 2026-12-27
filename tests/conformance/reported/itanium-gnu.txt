@@ -41,3 +41,5 @@ _ZN1ZcvT_IJDpT0_EEI3TupJicEEEv	Z::operator Tup<int, char><Tup, int, char>()
 _ZN3VecIiEcvRS_IcEEv	Vec<int>::operator Vec<char>&()
 _ZZN1AcvPT_IiEEvENKUlS1_T0_E_clIcdEEDaS1_S3_	auto A::operator int*<int>()::{lambda(auto:1*, auto:2)#1}::operator()<char, double>(char*, double) const
 _ZZ2f1I3VeciEDaT_IT0_ES2_ENKUlTtTyETyS3_PS2_E_cvPFDaS3_S4_EI1QcEEv	f1<Vec, int>(Vec<int>, int)::{lambda<template<typename> class $TT0, typename $T1>($TT0<$T1>, $T1*)#1}::operator auto (*)(Q<char>, char*)<Q, char>() const
+_Z2r5IiEPFvPFvvEET_Qaa1CIS4_E1DIS4_E	void (*r5<int>(int))(void (*)()) requires (C<int>)&&(D<int>)
+_ZZ3lamIiEDaT_ENKUlS0_E_clIiEEPFvvES0_Q1CIDtfp_EE	void (*lam<int>(int)::{lambda(auto:1)#1}::operator()<int>(int) const)() requires C<decltype ({parm#1})>

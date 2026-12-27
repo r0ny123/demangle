@@ -442,11 +442,11 @@ class SpellingBuilder(Builder):
             right = right.lstrip(" ")
         return _ArraySpelling(inner.left, _respace_bound(inner.left, bound + right))
 
-    def function(self, returns, parameters, suffix="", name=None):
+    def function(self, returns, parameters, suffix="", name=None, constraint=""):
         rendered = ", ".join([parameter.left + parameter.right for parameter in parameters])
         params = "(" + rendered + ")"
         if returns is None:
-            result = _FunctionSpelling("", params + suffix)
+            result = _FunctionSpelling("", params + suffix + constraint)
         else:
             # No space after a return type that wraps around the name (a pointer to a
             # function or array: `int (*f())()`), told apart by having a right half.
@@ -454,13 +454,13 @@ class SpellingBuilder(Builder):
             wraps = bool(returns.right)
             joiner = "" if wraps and left.endswith(("*", "&", "(", " ")) else " "
             # A function-type return's `()` is in the right half, so this function's
-            # suffix goes after it: `f name()() requires C`; an array return or a grouped
+            # suffix goes after it: `f name()() const`; an array return or a grouped
             # declarator keeps it before: `int () const []`, `int (*f() const)()`.
             function_return = wraps and returns.right.lstrip().startswith("(")
             if function_return:
-                result = _FunctionSpelling(left + joiner, params + returns.right + suffix)
+                result = _FunctionSpelling(left + joiner, params + returns.right + suffix + constraint)
             else:
-                result = _FunctionSpelling(left + joiner, params + suffix + returns.right)
+                result = _FunctionSpelling(left + joiner, params + suffix + returns.right + constraint)
         if name is None:
             return result
         return Spelling(result.spell(str(name)))
