@@ -184,6 +184,9 @@ the reference demanglers, and a **Performance** section.
   and like both references we gave it to the next one: the fortified `snprintf` in Android
   crash logs had an `unsigned long pass_object_size1`. With no parameter after it, as in
   `strlen`, the name was refused.
+- **A lambda in no scope is a type.** `template<class T, auto Tag = []{}> struct Id`
+  outside a namespace has a closure with nothing around it, `UlvE_`, and every name with an
+  `Id<int>` in it was refused.
 
 ## [0.9.9] - 2026-12-17
 
