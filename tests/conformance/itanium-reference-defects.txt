@@ -1,7 +1,7 @@
 # Conformance corpus: names a reference demangler reads wrongly.
 #
 # Every other corpus here records what a reference demangler printed. These cannot, so
-# the expected column is derived from the *declaration* instead. Fifty of the 62
+# the expected column is derived from the *declaration* instead. Fifty-three of the 65
 # entries have a source in tools/corpus_sources/reference_defects/: it is compiled with
 # the compiler named on the entry, the symbol is read out of the object file with `nm`,
 # and the spelling is what that source says the symbol's type is. Two more come from the
@@ -35,7 +35,7 @@
 #
 # style: llvm
 #
-# pairs: 62
+# pairs: 65
 #
 # tools/corpus_sources/reference_defects/insort.cpp, g++ 13.3.0.
 # `insort(I, I, C)`, so the first two parameters are `I` -- the first template argument,
@@ -336,3 +336,11 @@ _Z2c2M1AU7stdcallKFiiEPS_S1_	c2(int (int) const stdcall A::*, A*, int (int) cons
 _Z2c1PU9swiftcallFvP1AES0_S2_	c1(void (A*) swiftcall*, A*, void (A*) swiftcall*)
 _Z2c2M1AU9swiftcallKFiiEPS_S1_	c2(int (int) const swiftcall A::*, A*, int (int) const swiftcall A::*)
 _Z2c3PU9swiftcallFvP1AU13swift_contextP7ContextES2_S4_S0_	c3(void (A*, Context* swift_context) swiftcall*, Context*, void (A*, Context* swift_context) swiftcall*, A*)
+#
+# tools/corpus_sources/reference_defects/object_size.cpp, clang++ 18.1.3.
+# Whose word it is. Clang writes `U17pass_object_size1` after the type of the parameter that
+# has it, and no type of its own follows. llvm-cxxfilt 18 and 21 and GNU c++filt 2.42 and
+# 2.46 read it as a qualifier of the next parameter, and refuse `s2`, where none is left.
+_Z2s1PcU17pass_object_size1mPKcz	s1(char* pass_object_size1, unsigned long, char const*, ...)
+_Z2s2PKcU17pass_object_size0	s2(char const* pass_object_size0)
+_Z2s3IiEvPT_U17pass_object_size0PKS0_U17pass_object_size0S1_	void s3<int>(int* pass_object_size0, int const* pass_object_size0, int*)

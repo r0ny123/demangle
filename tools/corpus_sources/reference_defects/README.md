@@ -36,6 +36,7 @@ This directory is deliberately *not* swept by `tools/generate_corpus.py`, which 
 | `objc_protocol_builtin.mm` | clang++ 18.1.3, `-target arm64-apple-macos13 -fobjc-arc` | a count defect: under protocols and `__kindof` clang writes `id` and `Class` as builtins, which enter no substitution, but both references enter one for them; llvm-cxxfilt 18 and 21 and GNU c++filt 2.42 all misread every later back-reference |
 | `arc_blocks.mm` | clang++ 18.1.3, `-target arm64-apple-macos13 -fobjc-arc` | a count defect: clang enters a block and then the block ARC has qualified, and llvm-cxxfilt 18 and 21 only the second; GNU c++filt 2.42 correct |
 | `calling_convention.cpp` | g++ 13.3.0 with `-m32` for `stdcall`, clang++ 18.1.3 for `swiftcall` | a count defect: a function type and its calling convention are one entry, and two to llvm-cxxfilt 18 and 21 and GNU c++filt 2.42 and 2.46, which also enter the `swift_context` of a parameter |
+| `object_size.cpp` | clang++ 18.1.3 | both references give a parameter's `pass_object_size` to the next one, or refuse the name if there is none |
 
 Rebuild a symbol with, for example:
 

@@ -283,6 +283,8 @@ _PARAMETER_QUALIFIERS = (
     "U19swift_async_context",
     "U21swift_indirect_result",
 )
+#: What Clang writes after a parameter of a function, about that one and not the next.
+_OBJECT_SIZES = ("U17pass_object_size", "U25pass_dynamic_object_size")
 
 _OBJC_PROTOCOL = "objcproto"
 _OBJC_OBJECT_QUALIFIERS = (_OBJC_PROTOCOL, "__kindof")
@@ -1004,7 +1006,7 @@ class ItaniumParser:
                     returns = None
                     self._drop_return = False
 
-            parameters = []
+            parameters: list[Any] = []
             read = 0
             # Noted before reading: a `T_` bound to `void` also spells `void`, and does
             # not mean an empty list.
@@ -1012,6 +1014,7 @@ class ItaniumParser:
             keep_empty = self.options.gnu_empty_pack_spelling
             text = reader.text
             size = self._size
+            parameter = None
             while True:
                 pos = reader.pos
                 if pos >= reader.length:
@@ -1021,6 +1024,11 @@ class ItaniumParser:
                     break
                 if not read:
                     wrote_void = char == "v"
+                if char == "U" and read and size(parameter) and text.startswith(_OBJECT_SIZES, pos):
+                    reader.pos = pos + 1
+                    last = self._over_a_pack(parameters[-1])
+                    parameters[-1] = builder.vendor_qualify(last, self.source_name())
+                    continue
                 parameter = self.type_()
                 read += 1
                 if char == "S" and self._constraint_at >= 0:

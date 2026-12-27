@@ -180,6 +180,10 @@ the reference demanglers, and a **Performance** section.
   `std::allocator<std::allocator>`, or the name was refused. `__stdcall` and Swift's
   `swiftcall` are part of the function type, and we entered two, so the second of two equal
   callbacks lost its `*`. Both references still get the conventions wrong.
+- **`pass_object_size` goes with its own parameter.** Clang writes it after the parameter,
+  and like both references we gave it to the next one: the fortified `snprintf` in Android
+  crash logs had an `unsigned long pass_object_size1`. With no parameter after it, as in
+  `strlen`, the name was refused.
 
 ## [0.9.9] - 2026-12-17
 
