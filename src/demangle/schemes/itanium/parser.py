@@ -4169,9 +4169,9 @@ class ItaniumParser:
         <unresolved-type> ::= <template-param> [<template-args>] | <decltype> | <substitution>
         ```
 
-        Both compilers write it as they do any <type>, so a parameter with arguments takes two
+        Both compilers write it as they do any `<type>`, so a parameter with arguments takes two
         entries, one with them and one without; `llvm-cxxfilt` makes only the latter. g++ also
-        puts arguments after a <substitution>: `Is<T>::value && !Is<A<T>>::value` is
+        puts arguments after a `<substitution>`: `Is<T>::value && !Is<A<T>>::value` is
         `aasr2IsIT_E5valuentsrS1_I1AIS2_EE5value`.
         """
         reader = self.reader
