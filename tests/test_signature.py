@@ -112,6 +112,25 @@ class TestItanium:
         parts = signature("_Znwm")
         assert (parts.namespace, parts.base_name) == ("", "operator new")
 
+    @pytest.mark.parametrize(
+        ("mangled", "namespace", "base"),
+        [
+            ("_ZZ1fvEN1A1gEv", "f()::A", "g"),
+            ("_ZZ1fvENKUlvE_clEv", "f()::'lambda'()", "operator()"),
+            ("_ZZ1fvEZ1gvE1x", "f()::g()", "x"),
+        ],
+    )
+    def test_a_member_of_a_local_class_is_split_from_it(self, mangled, namespace, base):
+        parts = signature(mangled)
+        assert (parts.namespace, parts.base_name) == (namespace, base)
+
+    def test_the_constructor_of_a_nameless_class(self):
+        """llvm-cxxfilt leaves its name out, `A::'unnamed'::()`; c++filt borrows the `A`."""
+        parts = signature("_ZN1AUt_C1Ev")
+        assert (parts.namespace, parts.base_name, parts.is_ctor_or_dtor) == ("A", "'unnamed'", True)
+        parts = signature("_ZN1AUt_C1Ev", style="gnu")
+        assert (parts.namespace, parts.base_name, parts.is_ctor_or_dtor) == ("A::{unnamed type#1}", "A", True)
+
     def test_a_template_specialisation_carries_its_return_type(self):
         parts = signature("_ZSt4sortIPiEvT_S1_")
         assert parts.return_type == "void"
@@ -173,6 +192,8 @@ class TestItanium:
             "_ZN3FooB5cxx11C1Ev",  # Foo[abi:cxx11]::Foo()
             "_ZN3FooC1B5cxx11Ev",  # Foo::Foo[abi:cxx11]()
             "_ZNW4llvm6ModuleC1Ev",  # Module@llvm::Module()
+            "_ZZ1fvEN3FooC1Ev",  # f()::Foo::Foo()
+            "_ZN3FooIXadL_ZNK1AlsERKS0_EEE3BarC1Ev",  # Foo<&A::operator<<(A const&) const>::Bar::Bar()
         ],
     )
     def test_constructors_and_destructors(self, mangled):
@@ -181,6 +202,16 @@ class TestItanium:
     @pytest.mark.parametrize("mangled", ["_ZN3Foo3barEv", "_ZN3Foo4FoooEv", "_ZN3Foo3FooE", "_ZTVN3Foo3FooE"])
     def test_what_is_not_a_constructor(self, mangled):
         assert not signature(mangled).is_ctor_or_dtor
+
+    @pytest.mark.parametrize(
+        ("mangled", "structor"),
+        [
+            ("_ZZ1fvENUt_C1Ev", True),  # f()::{unnamed type#1}::f()
+            ("_ZZN1AclEvENKUlvE_clEv", False),  # A::operator()()::{lambda()#1}::operator()() const
+        ],
+    )
+    def test_a_gnu_constructor_is_called_after_the_function_its_class_is_in(self, mangled, structor):
+        assert signature(mangled, style="gnu").is_ctor_or_dtor is structor
 
 
 class TestMsvc:
@@ -204,6 +235,18 @@ class TestMsvc:
         parts = signature("?x@@3P6AHH@ZA")
         assert (parts.is_data, parts.is_function) == (True, False)
         assert parts.parameters is None
+
+    @pytest.mark.parametrize(
+        ("mangled", "base"),
+        [
+            ("??2A@@SAPEAX_K@Z", "operator new"),
+            ("??BA@@QEAA?AVstring@std@@XZ", "operator class std::string"),
+            ("??__K_ull@A@@YA_K_K@Z", 'operator ""_ull'),
+        ],
+    )
+    def test_the_space_in_an_operators_name_is_not_a_phrases(self, mangled, base):
+        parts = signature(mangled)
+        assert (parts.namespace, parts.base_name) == ("A", base)
 
     @pytest.mark.parametrize("mangled", ["??0?$A@H@@QEAA@XZ", "??$?0H@A@@QEAA@H@Z"])
     def test_a_constructor_carries_the_arguments_of_a_template(self, mangled):
@@ -461,6 +504,11 @@ class TestTheSchemesThatCarryASignature:
         assert parts.base_name == "writeln"
         assert parts.parameters == ("immutable(char)[]",)
 
+    def test_a_d_function_inside_a_const_method(self):
+        parts = signature("_D4test1S1fMxFZ1gMFZv")
+        assert (parts.namespace, parts.base_name) == ("test.S.f() const", "g")
+        assert parts.parameters == ()
+
     def test_delphi_carries_parameter_types(self):
         parts = signature("@f$qM8TMyClassi")
         assert parts.language == "delphi"
@@ -551,6 +599,11 @@ class TestDelphi:
     def test_a_thunk_is_labelled_and_named_by_its_operands(self):
         parts = signature("@$vc1$B0$1$0$")
         assert (parts.special, parts.qualified_name) == ("__thunk__", "[B,0,1,0]")
+
+    def test_a_table_is_named_after_its_class(self):
+        parts = signature("@Forms@TForm@")
+        assert (parts.demangled, parts.qualified_name) == ("Forms::TForm::", "Forms::TForm")
+        assert (parts.namespace, parts.base_name) == ("Forms", "TForm")
 
     def test_a_virtual_definition_flag_is_labelled(self):
         parts = signature("@f@#$cf$@bar")
@@ -654,8 +707,14 @@ class TestTheSchemesThatCarryOnlyAPath:
         ("mangled", "language", "namespace", "base"),
         [
             ("_RNvC6_123foo3bar", "rust", "123foo", "bar"),
+            ("_RINvNtC3std3mem8align_ofdE", "rust", "std::mem", "align_of::<f64>"),
+            ("_RINvYFhEhNtC3foo5Trait1mlE", "rust", "<fn(u8) -> u8 as foo::Trait>", "m::<i32>"),
+            ("_RINCNvC3foo3bar0lE", "rust", "foo::bar", "{closure#0}::<i32>"),
+            ("_RINvNtC3std3mem8align_ofdE.280", "rust", "std::mem", "align_of::<f64>.280"),
             ("archive/zip.init.0.func1", "go", "archive/zip", "init.0.func1"),
+            ("type:.namedata.Foo.", "go", "type:.namedata", "Foo."),
             ("-[NSString length]", "objc", "NSString", "length"),
+            ("pkg__Oadd", "ada", "pkg", '"+"'),
         ],
     )
     def test_a_path_is_split_at_its_own_boundaries(self, mangled, language, namespace, base):
@@ -811,9 +870,14 @@ class TestSplitLast:
             ("std::map<int, std::string>::at", ("std::map<int, std::string>", "at")),
             ("A::operator->", ("A", "operator->")),
             ("A::operator>", ("A", "operator>")),
+            ("A::operator new", ("A", "operator new")),
+            ("A::operator, ", ("A", "operator, ")),
+            ("operator a::b", ("", "operator a::b")),
             ("plain", ("", "plain")),
             ("a::b::c", ("a::b", "c")),
             ("f<a::b>", ("", "f<a::b>")),
+            ("a::b::", ("a", "b::")),
+            ("::a", ("", "::a")),
         ],
     )
     def test_brackets_are_counted_not_split_on(self, text, expected):
