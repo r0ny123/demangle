@@ -16,7 +16,7 @@ profiles and only the first is what a naive benchmark reports:
 
 `--calls` is a second instrument for the same corpora, and it exists because the clock
 here cannot resolve everything worth doing. This machine's spread between runs of the
-same code is 15-25% (see `PIVOT` below), so a change that removes a tenth of the work is
+same code is 15-25% (see `PIVOTS` below), so a change that removes a tenth of the work is
 invisible to `--check`. The number of Python-level calls a corpus costs is exactly
 reproducible on a given interpreter, and fewer calls for the same output is strictly
 less work, so it reports what the clock cannot. It is a report and not a gate: the count
@@ -44,13 +44,12 @@ import demangle  # noqa: E402
 BASELINE = Path(__file__).parent / "baseline.json"
 CONFORMANCE = ROOT / "tests" / "conformance"
 
-#: Tolerance on a machine-independent ratio (each phase relative to `PIVOT`, the pivot
-#: relative to `calibrate`), so it means a real 25% slowdown in the demangler.
+#: Tolerance on a ratio between two phases (see `PIVOTS`; `warm` has no entry there and is
+#: judged relative to `calibrate`), so it means a real 25% slowdown in the demangler.
 TOLERANCE = 1.25
 
-#: The phase every other phase is measured against. The calibration loop's own spread
-#: (28% over six idle runs) makes calibration-normalised figures noisier than raw
-#: seconds:
+#: The phase each phase is measured against. The calibration loop's own spread (28% over
+#: six idle runs) makes calibration-normalised figures noisier than raw seconds:
 #:
 #:     phase        /calibration   /warm    raw seconds
 #:     cold             26.6%       7.1%       23.1%
@@ -58,8 +57,19 @@ TOLERANCE = 1.25
 #:     structured       42.5%      24.2%       23.5%
 #:
 #: `warm` is the same kind of work in the same process, so boost, allocator and heap state
-#: move both numbers together. `warm` itself is still judged against calibration.
-PIVOT = "warm"
+#: move both numbers together.
+#:
+#: What parsing costs next to a cache hit depends on the machine, though: for the same code
+#: `structured` is 114 times `warm` on some CI runners and 175 times on others, but 1.24 to
+#: 1.31 times `cold` on all of them (medians over 102 runs in December 2026).
+PIVOTS = {
+    "cold": "warm",
+    "negative": "warm",
+    "structured": "cold",
+    "swift": "cold",
+    "swift_parse": "cold",
+    "signature": "cold",
+}
 
 CALIBRATION_ROUNDS = 200_000
 SPECIALIZED_SAMPLE_SIZE = 256
@@ -76,9 +86,9 @@ def calibrate():
 
     So every figure is divided by this, and the result is recorded as `normalised`: the
     *ratio* between the demangler and the interpreter it is running on, which is a
-    property of the code rather than of the hardware. The gate reads it for `PIVOT`
-    only; every other phase is judged relative to the pivot, for the reason given at
-    `PIVOT` and measured below.
+    property of the code rather than of the hardware. The gate reads it for `warm`
+    only; every other phase is judged relative to another one, for the reason given at
+    `PIVOTS` and measured below.
 
     The workload is deliberately the same *kind* of work the demangler does -- string
     slicing, dictionary lookup, list building, attribute access -- so it tracks the same
@@ -285,14 +295,11 @@ def run():
     for data in results.values():
         data["normalised"] = round(data["seconds"] / data["names"] / reference * 1e6, 3)
 
-    # What the gate reads; see `PIVOT`.
-    pivot = results.get(PIVOT)
-    if pivot:
-        per_name = pivot["seconds"] / pivot["names"]
-        for name, data in results.items():
-            if name == PIVOT:
-                continue
-            data["relative_to_pivot"] = round(data["seconds"] / data["names"] / per_name, 4)
+    # What the gate reads; see `PIVOTS`.
+    per_name = {name: data["seconds"] / data["names"] for name, data in results.items()}
+    for name, pivot in PIVOTS.items():
+        if name in per_name and pivot in per_name:
+            results[name]["relative_to_pivot"] = round(per_name[name] / per_name[pivot], 4)
 
     results["calibration"] = {"seconds": round(reference, 6), "rounds": CALIBRATION_ROUNDS}
     return results
@@ -300,14 +307,13 @@ def run():
 
 def report(results):
     print(
-        f"{'benchmark':12} {'names':>8} {'sec':>9} {'names/sec':>12} "
-        f"{'us each':>10} {'relative':>10} {'vs ' + PIVOT:>10}"
+        f"{'benchmark':12} {'names':>8} {'sec':>9} {'names/sec':>12} {'us each':>10} {'relative':>10} {'vs pivot':>10}"
     )
     for name, data in results.items():
         if name == "calibration":
             continue
         pivoted = data.get("relative_to_pivot")
-        shown = f"{pivoted:>10.3f}" if pivoted is not None else f"{'--':>10}"
+        shown = f"{pivoted:>10.3f} {PIVOTS[name]}" if pivoted is not None else f"{'--':>10}"
         print(
             f"{name:12} {data['names']:>8} {data['seconds']:>9.4f} "
             f"{data['per_second']:>12,} {data['microseconds_each']:>10.2f} "
@@ -405,10 +411,10 @@ def main():
         def figure(data, name):
             """The number this phase is judged on, and the one it is judged against.
 
-            `relative_to_pivot` where there is one -- every phase but the pivot itself.
-            `normalised` otherwise, which is what the pivot and any older baseline use.
+            `relative_to_pivot` where there is one -- every phase but `warm`.
+            `normalised` otherwise, which is what `warm` and any older baseline use.
             """
-            if name != PIVOT and "relative_to_pivot" in data.get(name, {}):
+            if "relative_to_pivot" in data.get(name, {}):
                 return "relative_to_pivot"
             return "normalised"
 
