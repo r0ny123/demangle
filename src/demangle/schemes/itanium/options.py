@@ -252,7 +252,8 @@ class ItaniumOptions:
     Neither reader can be right for both compilers: a back-reference written after the
     scope counts one entry more under g++ than under Clang. False (the default) reads
     as the ABI and llvm-cxxfilt do, and takes `S2_` in the g++ name above to be the
-    `decltype` itself. True reads as c++filt does.
+    `decltype` itself. True reads as c++filt does. Either way, a name whose
+    back-references don't fit is read again by the other rule.
     """
 
     gnu_empty_pack_spelling: bool = False

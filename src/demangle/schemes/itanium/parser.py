@@ -455,6 +455,7 @@ class ItaniumParser:
         "_ambiguous_clause",
         "_ambiguous_conversion",
         "_ambiguous_discriminator",
+        "_ambiguous_scope",
         "_ambiguous_subscript",
         "_ambiguous_unresolved_name",
         "_argument_constraint",
@@ -536,6 +537,7 @@ class ItaniumParser:
         "_saw_pack",
         "_scope_entries",
         "_scope_has_pack",
+        "_scopes_substitute",
         "_simple_name",
         "_size",
         "_specialised_handles",
@@ -744,6 +746,8 @@ class ItaniumParser:
         self._ambiguous_unresolved_name = False
         self._old_unresolved_names = False
         self._ambiguous_discriminator = False
+        self._scopes_substitute = options.gnu_unresolved_scope_substitution
+        self._ambiguous_scope = False
         self._ambiguous_subscript = False
         self._subscripts_run_on = False
         self._old_discriminators = False
@@ -4324,7 +4328,8 @@ class ItaniumParser:
             return text
 
         levels = []
-        if reader.peek() == "N" and (self.options.gnu_unresolved_scope_substitution or self._scope_is_a_type()):
+        self._ambiguous_scope |= reader.peek() == "N"
+        if reader.peek() == "N" and (self._scopes_substitute or self._scope_is_a_type()):
             # `sr N <prefix>+ E <name>`: the old form's nested-name shape, which g++ 13
             # writes for a non-dependent class scope with a dependent member
             # (`srN1A1B1CIT_EE1w`), recorded as one type. GNU c++filt reads every `srN`
@@ -5593,6 +5598,9 @@ def _read(mangled, builder, limits, options, read, lambdas_stand_alone=None, inh
                 rules.append({"_inherited_base_substitutes": True})
             if parser._vendor_types:
                 rules.append({"_vendor_types": None})
+            if parser._ambiguous_scope:
+                # See `ItaniumOptions.gnu_unresolved_scope_substitution`.
+                rules.append({"_scopes_substitute": not parser._scopes_substitute})
         if parser._ambiguous_discriminator:
             rules.append({"_old_discriminators": True})
         if parser._ambiguous_unresolved_name:
