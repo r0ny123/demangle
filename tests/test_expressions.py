@@ -579,6 +579,66 @@ class TestAVendorExtendedTypeTakesOneTypeArgument:
         assert demangle.demangle(mangled, style="gnu") == expected
 
 
+class TestFormsOneCompilerWrites:
+    """Compiled forms that only c++filt reads, `__real__` and `__imag__`, or no reference."""
+
+    @pytest.mark.parametrize(
+        ("mangled", "llvm", "gnu"),
+        [
+            # clang++ 18 to 22: C++23's `t[u, u]` and `t[]`, with nothing after the last index
+            (
+                "_Z2s1I1AiEDTixfp_fp0_fp0_ET_T0_",
+                "decltype(fp[fp0, fp0]) s1<A, int>(A, int)",
+                "decltype ({parm#1}[{parm#2}, {parm#2}]) s1<A, int>(A, int)",
+            ),
+            ("_Z2s2I1AEDTixfp_ET_", "decltype(fp[]) s2<A>(A)", "decltype ({parm#1}[]) s2<A>(A)"),
+            (
+                "_Z2sdI1AiEiT_T0_3BoxIDTixfL0p_fL0p0_fL0p0_EEPS5_PS1_PS2_",
+                "int sd<A, int>(A, int, Box<decltype(fp[fp0, fp0])>, Box<decltype(fp[fp0, fp0])>*, A*, int*)",
+                "int sd<A, int>(A, int, Box<decltype ({parm#1}[{parm#2}, {parm#2}])>, "
+                "Box<decltype ({parm#1}[{parm#2}, {parm#2}])>*, A*, int*)",
+            ),
+            # clang++ 18 to 22: a lambda, named as in a function that no other file sees
+            (
+                "_ZN1S1fILb1EEEv1XILNS_3$_0EEEP1AS5_P1BS7_",
+                "void S::f<true>(X<S::$_0{}>, A*, A*, B*, B*)",
+                "void S::f<true>(X<S::$_0{}>, A*, A*, B*, B*)",
+            ),
+            (
+                "_Z2fhIiE3BoxIDTclL3$_5Efp_EEET_P1A",
+                "Box<decltype($_5{}(fp))> fh<int>(int, A*)",
+                "Box<decltype (($_5{})({parm#1}))> fh<int>(int, A*)",
+            ),
+            # clang++ 18 to 22: `address_space(N)`, where the parameter is no template argument
+            # and so no candidate. Both references take it for one, and `N + 1` for three.
+            (
+                "_Z2s1I1ALi2EEvPU2ASIT0_ET_S3_RS1_S4_",
+                "void s1<A, 2>(A AS<2>*, A AS<2>*, A&, A&)",
+                "void s1<A, 2>(A AS<2>*, A AS<2>*, A&, A&)",
+            ),
+            (
+                "_Z2s2I1ALi2EEvPU2ASIplT0_Li1EET_S3_RS1_S4_",
+                "void s2<A, 2>(A AS<2 + 1>*, A AS<2 + 1>*, A&, A&)",
+                "void s2<A, 2>(A AS<(2)+(1)>*, A AS<(2)+(1)>*, A&, A&)",
+            ),
+            # g++ 13 and 14
+            (
+                "_Z2rsIiEDTplv18__real__fp_Li1EET_",
+                "decltype(__real__ fp + 1) rs<int>(int)",
+                "decltype ((operator __real__{parm#1})+(1)) rs<int>(int)",
+            ),
+            (
+                "_Z2rrIiEDTngv18__real__ngfp_ET_",
+                "decltype(-(__real__ (-fp))) rr<int>(int)",
+                "decltype (-(operator __real__(-{parm#1}))) rr<int>(int)",
+            ),
+        ],
+    )
+    def test_it_reads_as_the_source_has_it(self, mangled, llvm, gnu):
+        assert demangle.demangle(mangled) == llvm
+        assert demangle.demangle(mangled, style="gnu") == gnu
+
+
 class TestAFloatingPointLiteral:
     """`L <d|e|f> <hex> E`: the value's bytes in hex, most significant first.
 

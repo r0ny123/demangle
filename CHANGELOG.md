@@ -195,6 +195,10 @@ the reference demanglers, and a **Performance** section.
   `std::to_chars_result`.
 - **Clang's matrix types are read.** `__attribute__((matrix_type(4, 4)))` is the one vendor
   type whose argument list holds more than a type, so a function taking one was refused.
+- **Four forms that one compiler writes are read.** g++'s `__real__` and `__imag__`, which
+  only c++filt reads, and three of Clang's that no reference reads right: a C++23 subscript
+  with no index or several, `decltype(t[i, j])`, a lambda in a function's signature, `$_0`,
+  and an address space that depends on a template parameter.
 
 ## [0.9.9] - 2026-12-17
 
