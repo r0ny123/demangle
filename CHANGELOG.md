@@ -133,6 +133,12 @@ the reference demanglers, and a **Performance** section.
 - **Two MSVC names that clang-cl writes are read.** The thunk of an `operator int()` that
   overrides two bases, `??BC@@W3AEHXZ`, and a pointer to a member that is a `const` or
   `volatile` pointer itself, `int *const A::*`.
+- **The text filter finds a symbol whatever a listing writes next to it.** A label's
+  `_ZN3fooEv:`, a relocation's `_ZN3fooEv-0x4`, gcc's `.-_ZN3fooEv`, LLVM IR's
+  `@_ZN3fooEv` and a log's `foo.cpp:12:_ZN3fooEv` came through unread, and the offset in
+  `_Z1fv.cold+0x10` was read as part of the suffix. The `demangle` command, which had a
+  loop of its own and left every symbol with an offset alone, does what `demangle_text`
+  does. Scanning a long word that isn't ASCII no longer takes 100 bytes a character.
 
 ## [0.9.9] - 2026-12-17
 

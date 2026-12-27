@@ -78,13 +78,14 @@ class TestTheStreamFilter:
             with pytest.raises(ValueError):
                 demangle.demangle_stream(io.StringIO("hello world\n"), io.StringIO(), **arguments)
 
-    def test_the_command_and_the_library_scan_alike(self):
-        """One tokenizer. Two would drift, and the drift would be silent."""
+    def test_the_command_and_the_library_scan_alike(self, monkeypatch, capsys):
+        """One scan. Two would drift, and the drift would be silent."""
         from demangle import cli
-        from demangle import filter as filter_module
 
-        assert cli._TOKEN is filter_module.TOKEN
-        assert cli._TOKEN_MUST_HOLD is filter_module.TOKEN_MUST_HOLD
+        text = "_Z1fv: call 1050 <_ZN3foo3barEv+0x10> # _Z1gv-0x4 @Override -[Foo bar:]\n"
+        monkeypatch.setattr("sys.stdin", io.StringIO(text))
+        cli.main([])
+        assert capsys.readouterr().out == demangle.demangle_text(text)
 
 
 class TestFindingWhereASymbolWas:
@@ -212,6 +213,10 @@ class TestTheCharactersAMangledNameMayHold:
             ("  4011b6:\tjmp    4011a0 <_ZN3foo3barEv+0x10>", "  4011b6:\tjmp    4011a0 <foo::bar()+0x10>"),
             ("#3  in _ZN3foo3barEv+16 ()", "#3  in foo::bar()+16 ()"),
             ("  _RNvCs1234_3foo3bar+0x1c/0x40", "  foo::bar+0x1c/0x40"),
+            ("jmp 9 <_Z1fv.cold+0x10>", "jmp 9 <f() (.cold)+0x10>"),
+            ("Java_java_lang_Class_getName+0x1c/0x40", "java.lang.Class.getName+0x1c/0x40"),
+            ("_TF4main3fooFT_T_+16", "main.foo() -> ()+16"),
+            ("<.objc_sel_name_at:put:+0x10>", "<Objective-C selector at:put:+0x10>"),
         ],
     )
     def test_a_code_offset_after_a_symbol_is_kept_off_it(self, line, expected):
@@ -228,10 +233,38 @@ class TestTheCharactersAMangledNameMayHold:
         assert out.getvalue() == payload + "\n"
         assert list(demangle.find_symbols(payload)) == []
 
-    def test_chained_code_offsets_are_not_stripped_repeatedly(self):
-        text = "_ZN3foo3barEv+0x10+0x20"
-        assert demangle.demangle_text(text) == text
-        assert list(demangle.find_symbols(text)) == []
+    @pytest.mark.parametrize(
+        ("line", "expected"),
+        [
+            ("_ZN3fooEv:", "foo():"),
+            ("_Z1fv.cold:", "f() (.cold):"),
+            ("_Z3fooi.isra.0-_Z1fv", "foo(int) (.isra.0)-f()"),
+            (".size _ZN3fooEv, .-_ZN3fooEv", ".size foo(), .-foo()"),
+            ("lea rax, _ZTV1A[rip+16]", "lea rax, vtable for A[rip+16]"),
+            ("movl $_ZTI1A, %esi", "movl $typeinfo for A, %esi"),
+            ("add x0, x0, :lo12:_ZN3fooEv", "add x0, x0, :lo12:foo()"),
+            ("e: R_X86_64_PLT32 _ZN3fooEv@PLT-0x4", "e: R_X86_64_PLT32 foo()@PLT-0x4"),
+            ("invoke void @_ZN3fooEv()", "invoke void @foo()()"),
+            ("foo.cpp:12:_ZN3fooEv", "foo.cpp:12:foo()"),
+            ("[_ZN3fooEv+0x10+0x20]", "[foo()+0x10+0x20]"),
+            ("what is _ZN3fooEv?", "what is foo()?"),
+            ("?f@@YAXH@Z:", "void __cdecl f(int):"),
+            ("a.c:12:.?AVfoo@@", "a.c:12:class foo `RTTI Type Descriptor Name'"),
+            (".-_RNvC6foobar3foo", ".-foobar::foo"),
+            ("[__imp__RNvC6foobar3foo]", "[import thunk for foobar::foo]"),
+            ("@$s4main3fooyyF-4", "@main.foo() -> ()-4"),
+            ("_D3foo3barFZv/_D3foo3barFZv", "foo.bar()/foo.bar()"),
+            ("foo__bar_u1:", "bar.foo:"),
+            ("_OBJC_CLASS_$_Foo:", "Objective-C class Foo:"),
+            ("SYSTEM_$$_ASSERT$BOOLEAN-0x4", "SYSTEM.ASSERT(BOOLEAN)-0x4"),
+        ],
+    )
+    def test_so_is_everything_else_a_listing_writes_next_to_one(self, line, expected):
+        assert demangle.demangle_text(line) == expected
+
+    @pytest.mark.parametrize("name", [".objc_sel_name_at:put:", "-[_ZN3fooEv _ZN3fooEv:]"])
+    def test_an_objective_c_colon_belongs_to_the_name(self, name):
+        assert demangle.demangle_text(name) == demangle.demangle(name)
 
     def test_a_marker_name_with_a_code_offset_is_still_left_alone(self):
         text = "@Override+0x10"

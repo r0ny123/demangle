@@ -733,6 +733,20 @@ class TestBoundsAreEnforcedWhileWorking:
             tracemalloc.stop()
         assert peak < 64 << 20, f"peaked at {peak >> 20} MB"
 
+    @pytest.mark.skipif(sys.implementation.name != "cpython", reason="tracemalloc is CPython's")
+    def test_a_long_word_that_is_not_ascii_is_scanned_in_little_memory(self):
+        """The scan kept a place to return to at each character."""
+        import tracemalloc
+
+        text = "é_" * 500_000
+        tracemalloc.start()
+        try:
+            assert demangle.demangle_text(text) == text
+            peak = tracemalloc.get_traced_memory()[1]
+        finally:
+            tracemalloc.stop()
+        assert peak < 16 << 20, f"peaked at {peak >> 20} MB"
+
 
 class TestNothingEverAnswersWithNothing:
     """`demangle()` returns the spelling or the name. The empty string is neither.

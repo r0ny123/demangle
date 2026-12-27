@@ -30,18 +30,43 @@ from .core.style import DEFAULT_STYLE, Style, get_style
 
 __all__ = ["Found", "demangle_stream", "demangle_text", "find_symbols"]
 
-#: A candidate symbol in mixed text, deliberately wider than any one scheme: a false
-#: candidate costs a failed prefix test, a missed one loses a symbol silently. `%` and `#`
-#: are Delphi's (without them `@%TAutoDriver$...%@$bnot$xqv` split into a misleading
-#: `@$bnot$xqv`). `<` and `>` are excluded so objdump's `call 1050 <_ZN3foo3barEv>`
-#: still yields the symbol. An Objective-C method, the one name with a space, gets its
-#: own alternative, anchored on `+[`/`-[` and the first `]`.
-# Keep non-ASCII bytes and characters with their word: otherwise `_Z3foo` in an
+#: What no name holds, bar the space in an Objective-C method: white space, controls and most
+#: of ASCII's punctuation. `<` and `>` are there so objdump's `call 1050 <_ZN3foo3barEv>`
+#: still yields the symbol.
+# Non-ASCII bytes and characters stay with their word: otherwise `_Z3foo` in an
 # unreadable `_Z3foo\udcff` would be expanded on its own, corrupting the symbol.
 # Non-ASCII punctuation is kept conservatively too, since guessing a boundary can
 # change a name that the whole-name API correctly refuses.
-TOKEN = re.compile(r"[+-]\[[^\[\]\r\n]*\]|(?:[A-Za-z0-9_$@?.\-+\[\]/:%#]|[^\x00-\x7f\s])+")
-_ASCII_TOKEN = re.compile(r"[+-]\[[^\[\]\r\n]*\]|[A-Za-z0-9_$@?.\-+\[\]/:%#]+")
+_OUTSIDE = r"\s\x00-\x1f\x7f!\"&'()*,;<=>\\^`{|}~"
+
+#: What a name in Go, Objective-C or Delphi may hold (without `%` and `#`,
+#: `@%TAutoDriver$...%@$bnot$xqv` split into a misleading `@$bnot$xqv`), and what stands
+#: next to a name in any other scheme.
+_JOINER = r"\-+\[\]/:%#"
+
+#: A candidate symbol in mixed text, deliberately wider than any one scheme: a false
+#: candidate costs a failed prefix test, a missed one loses a symbol silently. Two kinds
+#: get their own alternative: an Objective-C method, the one name with a space, anchored
+#: on `+[`/`-[` and the first `]`, and GNUstep's `.objc_sel_name_at:put:`, the one that
+#: ends in a colon of its own.
+TOKEN = re.compile(rf"[+-]\[[^\[\]\r\n]*\]|\.objc_sel[^{_OUTSIDE}+\-]+|[^{_OUTSIDE}]+")
+_OBJC = ("-[", "+[", ".objc_sel")
+
+#: A name that shows by its first characters that it holds no `_JOINER`, after one:
+#: Itanium's, Rust's, Swift's and D's, which LLVM writes after an `@` and an assembler
+#: after a `$` or a dot, and MSVC's. Not after `::`, where it is part of a name already
+#: read: g++ calls a coroutine's frame `coro(int)::_Z4coroi.Frame`.
+_NAME = re.compile(
+    rf"[{_JOINER}](?<!::)[@$.]?("
+    rf"(?:(?:__imp_)?(?:_{{1,4}}Z|_{{1,2}}R[0-9]*[CIMNXY])|_?\$[sSe]|_{{1,2}}T0|_{{1,2}}D[0-9])"
+    rf"[^{_OUTSIDE}{_JOINER}?]*"
+    rf"|(?<![@$.])\.?\?[^{_OUTSIDE}{_JOINER}]*)"
+)
+
+#: What a listing writes after a name: a label's colon, a relocation's `-0x4`, a
+#: backtrace's `+16`, a kernel's `+0x1c/0x40`.
+_NUMBER = r"(?:0x[0-9A-Fa-f]+|[0-9]+)"
+_TAIL = re.compile(rf"(?:[+\-:]{_NUMBER}(?:/{_NUMBER})?:?|:)\Z")
 
 #: A word is offered only if it holds one of these: `I like Pi` must not become
 #: `I like int*` (`demumble`'s warning).
@@ -54,12 +79,6 @@ TOKEN_MUST_HOLD = re.compile(r"[_$?@\[]")
 #: caller nothing, so the filter declines it (`demangle()` still reads them). The
 #: identifier may carry dots (`@GLIBCXX_3.4`, `@Swift.MainActor`).
 _MARKER_AND_NAME = re.compile(r"[@.]+([A-Za-z_][A-Za-z0-9_]*(?:\.[A-Za-z0-9_]+)*)\Z")
-
-
-#: A code offset after a symbol: objdump's `<_ZN3foo3barEv+0x10>`, a backtrace's
-#: `_ZN3foo3barEv+16`, a kernel's `f+0x1c/0x40`. `+` stays in the token for the names
-#: that hold one, so the offset is only taken off a word that does not read whole.
-_OFFSET = re.compile(r"\+(?:0x[0-9A-Fa-f]+|[0-9]+)(?:/(?:0x[0-9A-Fa-f]+|[0-9]+))?\Z")
 
 
 def _says_only_what_the_word_says(word, spelled):
@@ -121,35 +140,29 @@ def _find_symbols(
     style: str | Style | None,
     limits: Limits,
 ) -> Iterator[Found]:
-    token = _ASCII_TOKEN if text.isascii() else TOKEN
-    for match in token.finditer(text):
-        found = _read(match.group(), language, style, limits)
-        if found is not None:
-            name, spelled = found
-            yield Found(match.start(), match.start() + len(name), name, spelled)
-
-
-def _read(word, language, style, limits):
-    """The symbol `word` starts with and its spelling, or `None` if it holds none.
-
-    The symbol is the whole word, or the word less a trailing code offset.
-    """
-    if word.isalnum() or not TOKEN_MUST_HOLD.search(word):
-        return None
-    spelled = _demangle(word, language=language, style=style, limits=limits)
-    if spelled == word:
-        offset = _OFFSET.search(word) if "+" in word else None
-        if offset is None:
-            return None
-        word = word[: offset.start()]
-        if word.isalnum() or not TOKEN_MUST_HOLD.search(word):
-            return None
+    for start, word in _candidates(text):
         spelled = _demangle(word, language=language, style=style, limits=limits)
-        if spelled == word:
-            return None
-    if _says_only_what_the_word_says(word, spelled):
-        return None
-    return word, spelled
+        if spelled != word and not _says_only_what_the_word_says(word, spelled):
+            yield Found(start, start + len(word), word, spelled)
+
+
+def _candidates(text):
+    """Each word of `text` that may be a symbol, and where it starts."""
+    if not TOKEN_MUST_HOLD.search(text):
+        return
+    for match in TOKEN.finditer(text):
+        word = match.group()
+        if word.isalnum() or not TOKEN_MUST_HOLD.search(word):
+            continue
+        start = match.start()
+        if word.isidentifier() or word.startswith(_OBJC):
+            yield start, word
+            continue
+        name = None
+        for name in _NAME.finditer("/" + word):
+            yield start + name.start(1) - 1, name[1]
+        if name is None:
+            yield start, _TAIL.sub("", word)
 
 
 def demangle_text(
@@ -181,19 +194,12 @@ def _demangle_text(
     limits: Limits,
 ) -> str:
     """`demangle_text` with its arguments already validated, for the callers that loop."""
-    if not TOKEN_MUST_HOLD.search(text):
-        return text
-
-    def replace(match):
-        word = match.group()
-        found = _read(word, language, style, limits)
-        if found is None:
-            return word
-        name, spelled = found
-        return spelled + word[len(name) :]
-
-    token = _ASCII_TOKEN if text.isascii() else TOKEN
-    return token.sub(replace, text)
+    pieces = []
+    end = 0
+    for found in _find_symbols(text, language=language, style=style, limits=limits):
+        pieces += text[end : found.start], found.demangled
+        end = found.end
+    return "".join(pieces) + text[end:] if pieces else text
 
 
 class _Writer(Protocol):
