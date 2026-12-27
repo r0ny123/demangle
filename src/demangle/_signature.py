@@ -349,7 +349,12 @@ def _parts_of(reading, tree):
 
     if kind == "function" and getattr(tree, "name", None) is not None:
         _name_from(reading, found, tree.name)
-        found["parameters"] = tuple(reading.spell(parameter) for parameter in tree.parameters)
+        # What a pack expands to is one node, and each of its members a parameter.
+        found["parameters"] = tuple(
+            reading.spell(member)
+            for parameter in tree.parameters
+            for member in (parameter.members if parameter.kind == "parameter_pack" else (parameter,))
+        )
         found["return_type"] = reading.spell(tree.returns) if tree.returns is not None else None
         found["qualifiers"] = _trailing(getattr(tree, "suffix", ""))
         found["is_function"] = True
