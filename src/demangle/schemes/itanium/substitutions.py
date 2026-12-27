@@ -48,7 +48,8 @@ class SubstitutionMisuse(ParseError):
 
     A closure prefix, or a template name with no arguments after it, used as a type.
     Neither is a type -- the one is a variable's name and the other a template's -- so
-    the name was numbered by a rule this reading did not apply, or it is not a name.
+    the name was numbered by a rule this reading did not apply, or it is not a name. So
+    it is where a specialisation is given more arguments.
     `parse` retries the one rule known to move a closure prefix's neighbours before
     giving up; see `ItaniumOptions.closure_prefix_substitution`.
     """

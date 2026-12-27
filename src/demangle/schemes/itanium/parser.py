@@ -125,6 +125,11 @@ _OPERATOR_FUNCTION = re.compile(r"operator(?![A-Za-z0-9_])")
 _PARAMETER = re.compile(r"T(?:L[0-9]+_)?[0-9]*_|S[0-9A-Z]*_")
 _PARAMETER_LIST = re.compile(rf"I(?:J?(?:Dp|X(?:sp)?)?(?:{_PARAMETER.pattern})E{{0,2}})+E")
 _OUTER_PARAMETER = re.compile(r"TL([0-9]+)_")
+#: What has neither members nor template arguments: a built-in type, a pointer, a reference
+#: or a qualified type.
+_MEMBERLESS = re.compile(
+    rf"(?:[*&]| const| volatile)\Z|\A(?:{'|'.join(map(re.escape, BUILTIN_TYPES.values()))}|auto)\Z"
+)
 
 #: The ABI says lowercase hexadecimal, and LLVM's demangler refuses anything else (18.1
 #: misread `Lf3F800000E` as a wrong value); so do we.
@@ -457,6 +462,7 @@ class ItaniumParser:
         "_explicit_object",
         "_in_clause",
         "_in_constraint",
+        "_in_signature",
         "_in_special_name",
         "_inherited_base_seen",
         "_inherited_base_substitutes",
@@ -470,6 +476,7 @@ class ItaniumParser:
         "_mangled",
         "_max_depth",
         "_max_output",
+        "_misfits",
         "_module_names",
         "_modules",
         "_naming",
@@ -479,6 +486,7 @@ class ItaniumParser:
         "_old_discriminators",
         "_old_unresolved_names",
         "_pack_arity",
+        "_pack_end",
         "_pack_ids",
         "_pack_index",
         "_pack_named_through_a_back_reference",
@@ -499,6 +507,7 @@ class ItaniumParser:
         "_rework",
         "_saw_empty_pack",
         "_saw_pack",
+        "_scope_entries",
         "_scope_has_pack",
         "_simple_name",
         "_size",
@@ -553,6 +562,12 @@ class ItaniumParser:
         self._concepts_substitute = True
         self._concept_entries: set[int] | None = None
         self._constraint_at = -1
+        #: After one, the scopes entered and how many back-references made little sense. See
+        #: `_count_misfit`.
+        self._scope_entries: set[int] | None = None
+        self._misfits = 0
+        self._in_signature = False
+        self._pack_end = -1
         #: The lowest table index a `<template-template-param>` took, and whether an `S<n>_`
         #: resolved at or after it. `T_ I ... E` records the parameter and its specialisation
         #: (5.1.10; g++ and clang agree, `T_IT0_Li3EES5_`); llvm-cxxfilt 18 records only the
@@ -939,6 +954,8 @@ class ItaniumParser:
         self._explicit_object = False
         was_naming = self._naming
         self._naming = False
+        was_in_signature = self._in_signature
+        self._in_signature = True
         # Taken now: the signature can name functions with clauses of their own.
         own_clause = self._argument_constraint
         self._argument_constraint = None
@@ -991,6 +1008,9 @@ class ItaniumParser:
                     wrote_void = char == "v"
                 parameter = self.type_()
                 read += 1
+                if char == "S" and self._constraint_at >= 0:
+                    # `T const&` twice is `RKT_S2_`, and a parameter's own `const` isn't written.
+                    self._misfits += builder.spell(parameter).endswith((" const", " volatile"))
                 if not size(parameter):
                     # An expansion over an empty pack is not the explicit object
                     # parameter. c++filt still prints it as an empty entry, `f(, int)`,
@@ -1012,6 +1032,7 @@ class ItaniumParser:
                 raise self._refusal(reader.pos, "a function signature has no parameter types")
         finally:
             self._naming = was_naming
+            self._in_signature = was_in_signature
 
         if read == 1 and wrote_void:
             # `f(void)` is `f()` only when the one signature type was written `v`, as
@@ -1504,6 +1525,8 @@ class ItaniumParser:
                         self._closure_prefix_entries = self._note_entry(self._closure_prefix_entries)
                     elif following == "I":
                         self._template_name_entries = self._note_entry(self._template_name_entries)
+                    elif self._constraint_at >= 0:
+                        self._scope_entries = self._note_entry(self._scope_entries)
                     continue
                 depth = self._depth = self._depth + 1
                 if depth > max_depth:
@@ -1610,6 +1633,8 @@ class ItaniumParser:
                 self._prefix_ended_on = "a substitution"
                 self._prefix_bare = None
                 self._prefix_has_args = bool(self._specialised_handles and id(component) in self._specialised_handles)
+                if self._constraint_at >= 0:
+                    self._count_misfit(component, scope=True)
                 parts.append(component)
                 return False, module
 
@@ -1621,7 +1646,7 @@ class ItaniumParser:
                 if self._prefix_has_args:
                     # A specialisation takes no further arguments: llvm-cxxfilt refuses
                     # `_Z1fN1AIiEIcEE`.
-                    raise ParseError(self._mangled, reader.pos, "template arguments on a specialisation")
+                    raise SubstitutionMisuse(self._mangled, reader.pos, "template arguments on a specialisation")
                 pending = self._conversion_pending()
                 # Captured before the arguments are read: an argument may be a nested
                 # name of its own, and reading it moves `_prefix_bare` on.
@@ -3015,6 +3040,8 @@ class ItaniumParser:
                 raise SubstitutionMisuse(
                     self._mangled, reader.pos, f"substitution {spell_substitution(index)} names nothing a type can be"
                 )
+            if self._constraint_at >= 0:
+                self._count_misfit(component)
             named = self._module_names.get(id(component)) if self._module_names else None
             if named is not None:
                 # `S1_ 1A` is `A@FOO.BAR`: the pair is a <type> candidate; the module
@@ -3693,18 +3720,43 @@ class ItaniumParser:
 
         Clang writes it as it does any template, `N2ns4LikeIiEE`, and enters it in the
         table. g++ 14 writes the arguments after the name, `N2ns4LikeEIiE`, and doesn't. A
-        concept with no scope to close is `4LikeIiE` to both, and is read as Clang's until
-        the name shows it isn't; `parse` then starts over.
+        concept with no scope to close is `4LikeIiE` to both, and is read as Clang's unless
+        it has a pack, `St9invocableIJiEE`, which Clang writes out as `St9invocableIiE`, or
+        the rest of the name then can't be read or makes less sense than as g++'s. See
+        `_count_misfit`.
         """
         reader = self.reader
         self._constraint_at = reader.pos
         concept, _, _, specialised = self.name()
         if specialised or reader.peek() != "I":
+            if self._concepts_substitute and self._pack_end == reader.pos - 1:
+                raise SubstitutionMisuse(self._mangled, reader.pos, "a pack in a concept's arguments")
             return concept
         if self._concept_entries:
             raise SubstitutionMisuse(self._mangled, reader.pos, "a concept written both ways")
         self._concepts_substitute = False
         return self.builder.template(concept, self.template_arguments(), not self._trailing_empty_pack)
+
+    def _count_misfit(self, component, scope=False):
+        """Count the back-reference just read if it is unlikely to mean `component` there.
+
+        That's one with arguments for a namespace, for `Vec<int>` or for an `int`, an `int` or
+        a bare template as a scope, and a bare template as an argument anywhere but in the
+        entity's own list. `_read` prefers the reading with the fewest.
+        """
+        index = self._last_entry_index
+        if index is None:
+            return
+        arguments = self.reader.peek() == "I"
+        if (arguments or scope) and self._size(component) < 1000 and _MEMBERLESS.search(self.builder.spell(component)):
+            self._misfits += 1
+        elif not arguments:
+            elsewhere = scope or self._in_signature or self._in_constraint
+            self._misfits += elsewhere and self._names_a_template(index, 0)
+        elif (self._scope_entries is not None and index in self._scope_entries) or (
+            self._specialised_handles is not None and id(component) in self._specialised_handles
+        ):
+            self._misfits += 1
 
     def template_arguments(self, install_scope=False):
         """A template argument list.
@@ -3914,6 +3966,7 @@ class ItaniumParser:
                 self._drop_trailing_empties(members)
             self._trailing_empty_pack = trailing_empty_pack
             self._scope_has_pack = True
+            self._pack_end = reader.pos
             if char == "I":
                 self._legacy_pack_used = True
             handle = builder.parameter_pack(members)
@@ -5400,8 +5453,14 @@ def parse(mangled, builder, limits=DEFAULT_LIMITS, options=DEFAULT_OPTIONS):
 def _read(mangled, builder, limits, options, read, lambdas_stand_alone=None, inherited_list_is_own=False, after=None):
     """`read(parser)` over `mangled`, and again under each rule `parse` retries."""
     parser = ItaniumParser(mangled, builder, limits, options, lambdas_stand_alone, inherited_list_is_own, after)
+    best = None
     try:
-        return read(parser)
+        result = read(parser)
+        if not (parser._misfits and parser._concept_entries):
+            return result
+        # Another compiler's numbering may fit better.
+        best = parser._misfits, result
+        raise SubstitutionMisuse(mangled, len(mangled), "back-references that make little sense")
     except ParseError as error:
         # Numbering rules a second reading may apply, in order: each is one a compiler
         # is known to apply, tried only where the caller left it open and the name can
@@ -5421,9 +5480,12 @@ def _read(mangled, builder, limits, options, read, lambdas_stand_alone=None, inh
                 rules.append({**rules[0], **rules[1]})
             if parser._concept_entries:
                 # g++ 14's, which leaves a concept out, with its `sr` as well as without.
-                # See `_type_constraint`.
-                rules.append({"_concepts_substitute": False, "_old_unresolved_names": True})
-                rules.append({"_concepts_substitute": False})
+                # See `_type_constraint`. Before the others: Apple's `auto` can make a type
+                # of the same back-reference.
+                rules[:0] = [
+                    {"_concepts_substitute": False, "_old_unresolved_names": True},
+                    {"_concepts_substitute": False},
+                ]
             if parser._ambiguous_clause:
                 # See `_is_own_class`.
                 rules.append({"_clause_counts_twice": True})
@@ -5448,9 +5510,16 @@ def _read(mangled, builder, limits, options, read, lambdas_stand_alone=None, inh
                 )
                 for attribute, value in overrides.items():
                     setattr(last, attribute, value)
-                return read(last)
+                result = read(last)
             except (ParseError, LimitExceeded):
                 missed |= last._lambda_parameter_missed
+                continue
+            if best is None or last._misfits < best[0]:
+                best = last._misfits, result
+            if not last._misfits:
+                break
+        if best is not None:
+            return best[1]
         if missed and lambdas_stand_alone is None:
             # With the numbering rules to try again, which GCC 12's names need.
             lambdas_stand_alone = not parser._lambdas_stand_alone

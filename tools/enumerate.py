@@ -263,6 +263,9 @@ ACCEPTED = {
         # Or `llvm-cxxfilt` leaving a parameter that a `Tk` constraint mentioned first as its
         # name. See `_llvm_names_a_constraints_parameter`.
         or _llvm_names_a_constraints_parameter(name, ours, first)
+        # Or a constraint numbered as g++ 14 does, which no reference knows. See
+        # `_numbers_a_constraint_as_gcc`.
+        or _numbers_a_constraint_as_gcc(name, ours)
         # Or both references resolving a table `<template-param>` where the entry was made
         # rather than where it is read (itanium-reference-defects.txt: `insort`,
         # `prepare_execution`); their styles differ, so they need not agree.
@@ -917,6 +920,21 @@ def _llvm_names_a_constraints_parameter(name, ours, first):
         return False
     pieces = re.split(r"\bT(?:L\d+_)?\d*\b", first)
     return len(pieces) > 1 and re.fullmatch(".+?".join(map(re.escape, pieces)), ours) is not None
+
+
+def _numbers_a_constraint_as_gcc(name, ours):
+    """Whether `ours` is `name` by g++ 14's numbering of a constraint and not by Clang's.
+
+    See `ItaniumParser._type_constraint`.
+    """
+
+    def reading(concepts_substitute):
+        parser = ItaniumParser(name, SPELLING_BUILDER)
+        parser._concepts_substitute = concepts_substitute
+        with contextlib.suppress(DemanglingError):
+            return SPELLING_BUILDER.spell(parser.parse())
+
+    return reading(False) == ours != reading(True)
 
 
 def _lambda_parameter_lists(text):
