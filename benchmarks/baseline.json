@@ -29,7 +29,7 @@
     "microseconds_each": 55.3,
     "parsed": 636,
     "normalised": 1598.062,
-    "relative_to_pivot": 148.0849
+    "relative_to_pivot": 1.2021
   },
   "calibration": {
     "seconds": 0.034605,
@@ -42,7 +42,7 @@
     "microseconds_each": 70.55,
     "succeeded": 256,
     "normalised": 2303.46,
-    "relative_to_pivot": 336.776,
+    "relative_to_pivot": 2.7984,
     "recorded_on": "GitHub Actions ubuntu-24.04, CPython 3.13.16; run 38108232827"
   },
   "swift_parse": {
@@ -52,7 +52,7 @@
     "microseconds_each": 83.02,
     "succeeded": 256,
     "normalised": 2710.43,
-    "relative_to_pivot": 396.277,
+    "relative_to_pivot": 3.2928,
     "recorded_on": "GitHub Actions ubuntu-24.04, CPython 3.13.16; run 38108232827"
   },
   "signature": {
@@ -62,7 +62,7 @@
     "microseconds_each": 75.25,
     "succeeded": 1280,
     "normalised": 2456.81,
-    "relative_to_pivot": 359.197,
+    "relative_to_pivot": 2.9847,
     "recorded_on": "GitHub Actions ubuntu-24.04, CPython 3.13.16; run 38108232827"
   }
 }

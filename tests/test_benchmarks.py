@@ -45,3 +45,27 @@ def test_gate_rejects_phases_that_did_not_complete_their_work(tmp_path, monkeypa
 
     assert bench.main() == 1
     assert f"{phase} benchmark succeeded" in capsys.readouterr().out
+
+
+@pytest.mark.parametrize(("slowdown", "status"), [(1, 0), (1.25, 1)])
+def test_gate_tells_slower_trees_from_another_runner(monkeypatch, slowdown, status):
+    """The speeds of CI run 52126325256, which failed because its runner was quick at cache hits."""
+    speeds = {
+        "cold": 44_186,
+        "warm": 5_815_347,
+        "negative": 2_609_578,
+        "structured": 31_373 / slowdown,
+        "swift": 24_362,
+        "swift_parse": 16_751,
+        "signature": 16_913,
+    }
+    baseline = json.loads(bench.BASELINE.read_text())
+    names = {phase: baseline[phase]["names"] for phase in speeds}
+    succeeded = {phase: [names[phase]] for phase in ("swift", "swift_parse", "signature")}
+    cases = [(phase, phase, names[phase]) for phase in speeds]
+    monkeypatch.setattr(bench, "benchmarks", lambda: ([names["structured"]], succeeded, cases))
+    monkeypatch.setattr(bench, "calibrate", lambda: 0.02536)
+    monkeypatch.setattr(bench, "time_it", lambda phase: names[phase] / speeds[phase])
+    monkeypatch.setattr(sys, "argv", ["bench.py", "--check"])
+
+    assert bench.main() == status
