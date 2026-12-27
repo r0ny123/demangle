@@ -270,7 +270,22 @@ _PLAIN_CALLEE = re.compile(r"(?:[A-Za-z_]\w*(?:::[A-Za-z_]\w*)*|\{parm#\d+\})\Z"
 #: `ItaniumParser._scope_is_a_type`.
 _UNRESOLVED_HEAD = re.compile(r"decltype\(|T(?:L\d+_)?\d*\Z")
 
+#: Clang's blocks and atomics: types of their own, though written as a vendor qualifier.
+_VENDOR_TYPES = ("U13block_pointer", "U7_Atomic")
+#: What Clang writes before a parameter of a function type, or its result, about that and
+#: not about its type.
+_PARAMETER_QUALIFIERS = (
+    "U8noescape",
+    "U11ns_consumed",
+    "U13swift_context",
+    "U18swift_error_result",
+    "U19ns_returns_retained",
+    "U19swift_async_context",
+    "U21swift_indirect_result",
+)
+
 _OBJC_PROTOCOL = "objcproto"
+_OBJC_OBJECT_QUALIFIERS = (_OBJC_PROTOCOL, "__kindof")
 _OBJC_OBJECT = "objc_object"
 #: `id` and `Class` as clang spells the builtins, which enter no substitution.
 _OBJC_BUILTINS = ("11objc_object", "10objc_class")
@@ -3127,6 +3142,8 @@ class ItaniumParser:
 
         if char == "U":
             # <type> ::= U <source-name> [<template-args>] <type>  -- vendor qualifier
+            if reader.text.startswith(_PARAMETER_QUALIFIERS, reader.pos):
+                return self.qualified_type()
             return subs.remember(self.qualified_type(), "type")
 
         if char == "u":
@@ -3375,10 +3392,15 @@ class ItaniumParser:
         back-reference in the name: with two, the `S0_` in `_Z1fPU3AS1KiS0_` names
         `int const AS1` where it should name `int const AS1*`, and the second parameter
         loses its pointer.
+
+        A calling convention is part of the function type after it, so `U7stdcallFviE` is
+        one as well. A block isn't part of what qualifies it: `U8__strongU13block_pointerFviE`
+        enters the function type, the block and the `__strong` block.
         """
         reader = self.reader
         builder = self.builder
         if reader.peek() == "U":
+            on_a_type = reader.text.startswith(_VENDOR_TYPES + _PARAMETER_QUALIFIERS, reader.pos)
             reader.pos += 1
             qualifier = self.source_name()
             if reader.peek() == "I":
@@ -3386,14 +3408,14 @@ class ItaniumParser:
                 qualifier += self._angled(", ".join([builder.spell(argument) for argument in arguments]))
             mark = self.subs.mark()
             start = reader.pos
-            inner = self._level_down(self.qualified_type)
+            on_a_type = on_a_type or reader.text.startswith(_VENDOR_TYPES, start)
+            inner = self.type_() if on_a_type else self._level_down(self.qualified_type)
+            if qualifier.startswith(_OBJC_OBJECT_QUALIFIERS) and self._mangled[start : reader.pos] in _OBJC_BUILTINS:
+                # Under these, clang writes `id` and `Class` as the builtin types they
+                # are, and a builtin is no candidate: only the qualified type enters.
+                # `_Z1pPU11objcproto1P11objc_objectS0_` is `p(id<P>, id<P>)`.
+                self.subs.drop_last(mark)
             if qualifier.startswith(_OBJC_PROTOCOL):
-                if self._mangled[start : reader.pos] in _OBJC_BUILTINS:
-                    # Under protocols, clang writes `id` and `Class` as the builtin
-                    # types they are, and a builtin is no candidate: only the qualified
-                    # type enters. `_Z1pPU11objcproto1P11objc_objectS0_` is
-                    # `p(id<P>, id<P>)`.
-                    self.subs.drop_last(mark)
                 # `U <n>objcproto<protocol> <type>`: llvm-cxxfilt writes `NSArray<A>`,
                 # c++filt `NSArray objcproto1A` (see `gnu_objc_protocol_spelling`); a
                 # qualified `objc_object` becomes `id<A>` in the `P` branch. The
@@ -3425,7 +3447,10 @@ class ItaniumParser:
             return builder.vendor_qualify(self._over_a_pack(inner), qualifier)
         if self._at_function_type():
             # A cv-qualified function type is its own production either way round.
-            return self.type_()
+            mark = self.subs.mark()
+            function = self.type_()
+            self.subs.drop_last(mark)
+            return function
         qualifiers = self.cv_qualifiers()
         inner = self.type_()
         if qualifiers:

@@ -253,13 +253,13 @@ def _one_line_per_name(tool, lines, count):
     sys.exit(f"{tool} returned {len(lines)} lines for {count} names; cannot pair them")
 
 
-def cross(names, tools, style, language, show):
+def cross(names, settled, tools, style, language, show):
     """Run several reference versions over `names` and report where they disagree.
 
     Prints reference-versus-reference disagreement first, because that is the finding:
     it says the question is open, and that whichever side we are on proves nothing. A
     name where every reference agrees and we do not is our defect, and is reported
-    separately.
+    separately, unless `settled` has it: the defects corpora go by the declaration.
 
     A tool may be written `tool:style` -- `c++filt:gnu` -- and is then compared against
     our output in that style, and only against other tools sharing it. Without that, GNU
@@ -301,7 +301,7 @@ def cross(names, tools, style, language, show):
         if not differs:
             continue
         if len(differs) == len(order):
-            if name in REFERENCE_LOSES_INFORMATION or name in KNOWN_DIVERGENCES:
+            if name in settled or name in REFERENCE_LOSES_INFORMATION or name in KNOWN_DIVERGENCES:
                 documented += 1
             else:
                 alone.append(index)
@@ -374,7 +374,9 @@ def main():
             if path.name not in NOT_REPLAYED or path.parent.name == "reported"
         )
         names = [mangled for path in paths for mangled, _ in load_corpus(path)]
-        return cross(names, arguments.cross, arguments.style, arguments.language, arguments.show)
+        defects = [path for path in paths if path.name.endswith("-reference-defects.txt")]
+        settled = {mangled for path in defects for mangled, _ in load_corpus(path)}
+        return cross(names, settled, arguments.cross, arguments.style, arguments.language, arguments.show)
 
     paths = arguments.corpus
     if not paths:

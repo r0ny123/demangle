@@ -228,10 +228,7 @@ class SubstitutionTable:
         """Forget the entry a production just recorded, if it recorded one.
 
         `mark` is `mark()` taken before the production ran, so nothing is dropped where
-        nothing was added. The one caller is an inheriting constructor's base class type
-        under the numbering clang uses, which reads that type without entering it while
-        still entering the components inside it. See
-        `ItaniumOptions.inherited_constructor_substitution`.
+        nothing was added. What it entered on the way, the components inside it, stays.
         """
         if len(self._entries) > mark:
             del self._entries[-1]
