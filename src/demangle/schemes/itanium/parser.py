@@ -121,6 +121,11 @@ _FLOAT_WIDTHS = {"float": (8,), "double": (16,), "long double": (16, 20, 24, 32)
 #: An operator function's name: `operator+`, `operator int`, `operator""_km`, `operator()`.
 _OPERATOR_FUNCTION = re.compile(r"operator(?![A-Za-z0-9_])")
 
+#: A template parameter or a back-reference, and a list of nothing else: `IT_XT0_EJDpT1_EE`.
+_PARAMETER = re.compile(r"T(?:L[0-9]+_)?[0-9]*_|S[0-9A-Z]*_")
+_PARAMETER_LIST = re.compile(rf"I(?:J?(?:Dp|X(?:sp)?)?(?:{_PARAMETER.pattern})E{{0,2}})+E")
+_OUTER_PARAMETER = re.compile(r"TL([0-9]+)_")
+
 #: The ABI says lowercase hexadecimal, and LLVM's demangler refuses anything else (18.1
 #: misread `Lf3F800000E` as a wrong value); so do we.
 _HEX = re.compile(r"[0-9a-f]+")
@@ -416,6 +421,7 @@ class ItaniumParser:
     __slots__ = (
         "_abbrev",
         "_abbrev_expanded",
+        "_ambiguous_clause",
         "_ambiguous_conversion",
         "_ambiguous_discriminator",
         "_ambiguous_unresolved_name",
@@ -428,6 +434,8 @@ class ItaniumParser:
         "_bare_template_allowed",
         "_before_own_list",
         "_built",
+        "_class_templates",
+        "_clause_counts_twice",
         "_closure_level",
         "_closure_prefix_entries",
         "_closure_prefix_seen",
@@ -746,6 +754,12 @@ class ItaniumParser:
         self._in_constraint = False
         # True while reading a requires-clause, where parameters are spelled by name.
         self._in_clause = False
+        # For `_is_own_class`. The class templates the entity is in, outermost first, by the
+        # entry of each: its scope, where in that it stands, and its name without arguments.
+        # And whether a clause after the signature is clang's.
+        self._class_templates: dict[int, tuple[list[Any], int, Any]] | None = None
+        self._clause_counts_twice = False
+        self._ambiguous_clause = False
         # Set when a <template-param> resolved to an empty pack: the only way to tell that a
         # `Dp` pattern expands to nothing.
         self._saw_empty_pack = False
@@ -1011,7 +1025,12 @@ class ItaniumParser:
         pos = reader.pos
         if pos < reader.length and reader.text[pos] == "Q":
             reader.pos = pos + 1
+            classes = self._class_templates
+            if classes is not None and not self._clause_counts_twice and not self._concept_entries:
+                self._ambiguous_clause = True
+                self._class_templates = None
             constraint = " requires " + builder.spell(self.constraint_expression())
+            self._class_templates = classes
         if self._argument_constraint is not None:
             # c++filt then writes the argument list's clause:
             # `requires D<int> requires C<int>` for `IiQ1CIT_EE ... Q1DIT_E`. Only for
@@ -1607,6 +1626,7 @@ class ItaniumParser:
                 # name of its own, and reading it moves `_prefix_bare` on.
                 bare = parts[-1]
                 bare_is_conversion = self._prefix_bare_has_no_base_name
+                named = self._last_entry_index if self._prefix_bare is None else self.subs.mark() - 1
                 arguments = self.template_arguments(install_scope=True)
                 angle_space = not self._trailing_empty_pack
                 if pending is not None:
@@ -1618,6 +1638,8 @@ class ItaniumParser:
                 self._prefix_has_args = True
                 self._record_specialised(parts[-1])
                 self._record_specialised(combined)
+                if self._in_constraint and self._is_own_class(named, [*parts[:-1], bare], pos):
+                    self.subs.remember(combined, "type")
                 # Only an interior <template-prefix> <template-args> is a separate
                 # candidate. Before the closing `E` the enclosing <type> records it, and
                 # recording twice shifts every index.
@@ -1625,11 +1647,16 @@ class ItaniumParser:
                     self.subs.remember(self._spend_prefix(combined), "prefix")
                     if self._parameter_uses != uses:
                         self._defer_prefix(opening, combined)
+                    if self._naming and named is not None:
+                        classes = self._class_templates = self._class_templates or {}
+                        classes[named] = parts, len(parts) - 1, bare
                 return True, module
 
             if char == "T":
                 self._only_a_base_production(parts, "a template parameter")
                 self._prefix_bare = None
+                # An `I` that follows would take it for the entry of this parameter.
+                self._last_entry_index = None
                 component, reference = self.template_param_binding()
                 parts.append(self._spend_built(component))
                 self.subs.remember(reference if reference is not None else component, "template-template-param")
@@ -1751,6 +1778,8 @@ class ItaniumParser:
         outer_naming = self._naming
         outer_scope = self.targs.snapshot()
         self._naming = True
+        outer_classes = self._class_templates
+        self._class_templates = None
         outer_drop_return = self._drop_return
         outer_no_return_type = self._no_return_type
         outer_explicit_object = self._explicit_object
@@ -1794,6 +1823,7 @@ class ItaniumParser:
             finally:
                 self._naming = outer_naming
                 self.targs.restore(outer_scope)
+                self._class_templates = outer_classes
             return combined
 
         reader.expect("E")
@@ -1802,6 +1832,7 @@ class ItaniumParser:
             self.discriminator()
             self._naming = outer_naming
             self.targs.restore(outer_scope)
+            self._class_templates = outer_classes
             return builder.qualified([outer, builder.raw("string literal")])
 
         try:
@@ -1827,6 +1858,7 @@ class ItaniumParser:
         finally:
             self._naming = outer_naming
             self.targs.restore(outer_scope)
+            self._class_templates = outer_classes
         return combined
 
     def _at_bare_discriminator(self):
@@ -2823,6 +2855,52 @@ class ItaniumParser:
             return self.reader.text[start + 1] in "ab"
         return self._template_name_entries is not None and index in self._template_name_entries
 
+    def _is_own_class(self, index, template, start):
+        """Whether a constraint has just named a class template the entity is in.
+
+        `template` is its name, `index` the entry of that, and its arguments start at `start`.
+        A class goes by its own parameters there, `S_IT_E` in
+        `_ZN1AIiE1fITk4SameIS_IT_EEcEEvS3_PS3_PiS6_`, and clang enters it twice, as `A<T>` and
+        as what `A` alone means inside it: `S6_` is `char*`. g++ 14 enters it once. A lambda's
+        constraint is known for g++'s by `_concepts_substitute`, and a clause after the
+        signature is taken for g++'s until a back-reference doesn't fit; `parse` then retries.
+        """
+        classes = self._class_templates
+        text, end = self.reader.text, self.reader.pos
+        if classes is None or not self._concepts_substitute or not _PARAMETER_LIST.fullmatch(text, start, end):
+            return False
+        names = [self._written_parameter(written) for written in _PARAMETER.findall(text, start, end)]
+        first = names[0]
+        if names[1:] != [f"{first}{position}" for position in range(len(names) - 1)]:
+            return False
+        if first == "T":
+            return index in classes
+        outer = _OUTER_PARAMETER.fullmatch(first)
+        level = int(outer[1]) + 1 if outer else 0
+        if not 0 < level < len(classes):
+            return False
+        builder = self.builder
+        enclosing = list(classes.values())[: level + 1]
+        parts, last, _ = enclosing[-1]
+        scope = parts[: last + 1]
+        for _, position, bare in enclosing:
+            scope[position] = bare
+        own = builder.spell(builder.qualified(scope))
+        self._spend_rework(len(own))
+        return builder.spell(builder.qualified(template)) == own
+
+    def _written_parameter(self, written):
+        """`T0` for `T0_`, for a back-reference to it, and for one to `DpT0_`."""
+        name = written[:-1]
+        if name[0] != "S":
+            return name
+        entry = self.subs._entries[int(name[1:], 36) + 1 if len(name) > 1 else 0]
+        if type(entry) is ParameterReference:
+            return entry.name
+        if type(entry) is DeferredProduction:
+            return self.reader.text[entry.start : entry.end - 1].removeprefix("Dp")
+        return self.builder.spell(entry).removesuffix("...")
+
     def _owns_arguments(self, template):
         """Whether the list at the cursor is that of the parameter or back-reference before it.
 
@@ -2936,8 +3014,12 @@ class ItaniumParser:
                 and not self._before_own_list
                 and (self._try_template_args or self._owns_arguments(self._names_a_template(index, start)))
             ):
+                opening = reader.pos
                 arguments = self.template_arguments()
-                return subs.remember(builder.template(component, arguments, not self._trailing_empty_pack), "type")
+                result = subs.remember(builder.template(component, arguments, not self._trailing_empty_pack), "type")
+                if self._in_constraint and self._is_own_class(index, [component], opening):
+                    subs.remember(result, "type")
+                return result
             return component
 
         if char == "R":
@@ -3873,6 +3955,7 @@ class ItaniumParser:
             local = reader.peek() == "Z"
             was_naming = self._naming
             outer_scope = self.targs.snapshot()
+            outer_classes = self._class_templates
             # `_drop_return` is about the enclosing function, not this embedded encoding
             # (`f<h()>()::{lambda()#1}`).
             outer_drop_return = self._drop_return
@@ -3880,6 +3963,7 @@ class ItaniumParser:
             outer_explicit_object = self._explicit_object
             outer_special = self._in_special_name
             self._naming = True
+            self._class_templates = None
             self._drop_return = False
             self._no_return_type = False
             self._explicit_object = False
@@ -3890,6 +3974,7 @@ class ItaniumParser:
                 # The table is shared, but the embedded entity's own `T_` scope must not
                 # outlive it.
                 self._naming = was_naming
+                self._class_templates = outer_classes
                 self._in_special_name = outer_special
                 self.targs.restore(outer_scope)
                 self._drop_return = outer_drop_return
@@ -4481,7 +4566,12 @@ class ItaniumParser:
             elif marker == "T":
                 parts += [" typename ", self.type_()]
             elif marker == "Q":
+                classes = self._class_templates
+                if not self._in_constraint:
+                    # The `T_` in a signature's `S_IT_E` is the member's, not the class's.
+                    self._class_templates = None
                 parts += [" requires ", self.constraint_expression(self._in_clause)]
+                self._class_templates = classes
             else:
                 raise ParseError(self._mangled, reader.pos, f"unknown requirement {marker!r}")
             parts.append(";")
@@ -5276,10 +5366,10 @@ def parse(mangled, builder, limits=DEFAULT_LIMITS, options=DEFAULT_OPTIONS):
 
     Read again under the other numbering rule where a back-reference ran past the
     substitution table or named something no type can be: see
-    `ItaniumOptions.undeduced_auto_substitution` and `closure_prefix_substitution`, and
-    `_type_constraint`. A caller who chose a rule is not second-guessed. The last rules
-    tried are g++ 6's for a `discriminator` and `_owns_arguments`'s for the type of a
-    conversion operator.
+    `ItaniumOptions.undeduced_auto_substitution` and `closure_prefix_substitution`,
+    `_type_constraint` and `_is_own_class`. A caller who chose a rule is not
+    second-guessed. The last rules tried are g++ 6's for a `discriminator` and
+    `_owns_arguments`'s for the type of a conversion operator.
     """
     return _read(mangled, builder, limits, options, ItaniumParser.parse)
 
@@ -5311,6 +5401,9 @@ def _read(mangled, builder, limits, options, read, lambdas_stand_alone=None, inh
                 # See `_type_constraint`.
                 rules.append({"_concepts_substitute": False, "_old_unresolved_names": True})
                 rules.append({"_concepts_substitute": False})
+            if parser._ambiguous_clause:
+                # See `_is_own_class`.
+                rules.append({"_clause_counts_twice": True})
             if options.inherited_constructor_substitution is None and parser._inherited_base_seen:
                 # g++'s rule for an inheriting constructor's base type, which clang's
                 # first reading omits; a g++ name then runs past the table. Not combined
