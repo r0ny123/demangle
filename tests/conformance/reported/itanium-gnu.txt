@@ -55,3 +55,7 @@ _Z2a2IJEENSt9enable_ifIXfRaa4sameIRKT_iELb1EEvE4typeEv	std::enable_if<((same< co
 _Z2d3IJEEv2TuIJDpT_EEP3NumIXfRplsr2TrIRS1_E1nLi0EEES0_IJDpS6_EE	void d3<>(Tu<>, Num<(Tr<&>::n+...+(0))>*, Tu<>)
 _Z2c2IJEEv2TuIJDpT_EEQfraa2C2IRS1_PKS1_E	void c2<>(Tu<>) requires ((C2<&,  const*>)&&...)
 _Z2b4IJEEDTfRcmscPT_LDnELi0EEv	decltype (((static_cast<*>(decltype(nullptr))),...,(0))) b4<>()
+_ZN1PC2IiQ1CIT_EEES1_	P::P<int>(int) requires C<int>
+_ZN1PC2IiQ1CIT_EEES1_PS1_Q1DIS1_iE	P::P<int>(int, int*) requires D<int, int> requires C<int>
+_Z2k1IiQ1CIT_EEDTcmclL_Z2giiELi1EEfp_ES0_	decltype ((gi(1)),{parm#1}) k1<int>(int) requires C<int>
+_ZN1SIlE1fIJicEEEvvQ1CIPT_E	void S<long>::f<int, char>() requires C<int*>

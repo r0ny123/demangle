@@ -162,6 +162,10 @@ the reference demanglers, and a **Performance** section.
   parameter had the wrong type or the name was refused.
 - **A variadic template called with an empty pack is read.** A signature that forwards the
   pack, as `decltype(g(static_cast<T&&>(t)...))` does, or folds over `T*` was refused.
+- **The gnu style prints the constraints it left out.** That of a constructor template, and
+  of a function whose signature calls another one, as in `decltype(g(1), t)`. A constraint
+  on the class's own parameter refused a member template called with an empty pack, and
+  `sizeof...` of a pack the name doesn't identify was 0.
 
 ## [0.9.9] - 2026-12-17
 
