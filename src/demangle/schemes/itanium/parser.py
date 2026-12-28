@@ -3386,7 +3386,7 @@ class ItaniumParser:
         if reader.eat("p"):
             # Both references refuse `_Z1hDv0_p`, a zero-length AltiVec pixel vector.
             # `Dv0_i` is still read, as c++filt prints `__vector(0)`.
-            if size.isdigit() and int(size) == 0:
+            if size.isdigit() and not size.strip("0"):
                 raise ParseError(self._mangled, reader.pos, "a pixel vector of dimension 0")
             spelled = "pixel"
         else:
@@ -3396,7 +3396,7 @@ class ItaniumParser:
         if self.options.gnu_vector_spelling:
             # c++filt's `d_vector_type` prints the dimension's value: `Dv07_b` is
             # `__vector(7)`.
-            return self.builder.raw(f"{spelled} __vector({int(size) if size.isdigit() else size})")
+            return self.builder.raw(f"{spelled} __vector({size.lstrip('0') or '0' if size.isdigit() else size})")
         return self.builder.raw(f"{spelled} vector[{size}]")
 
     def class_enum_type(self):
@@ -3477,6 +3477,8 @@ class ItaniumParser:
                 digits = 0
                 while digits < len(protocol) and protocol[digits] in DIGITS:
                     digits += 1
+                    if digits > MAX_NUMBER_DIGITS:
+                        raise ParseError(self._mangled, reader.pos, "number too long")
                 length = int(protocol[:digits]) if digits else 0
                 if not length or digits + length > len(protocol):
                     raise ParseError(self._mangled, reader.pos, "an Objective-C protocol that is not a source name")
