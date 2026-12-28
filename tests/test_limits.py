@@ -133,6 +133,9 @@ HOSTILE_NAMES = [
         "rust back references under binders",
         "_RINvC1a1fMINvC1a1g" + "b" * 50000 + "Eb" + "FG_B7_" * 230 + "Eu" * 230 + "E",
     ),
+    # A `dyn` bound names its trait by back-reference, here to an impl path whose long
+    # prefix is skipped and spelled as `<()>`.
+    ("rust dyn trait back references", "_RIC1fMIC1aT" + "u" * 8000 + "EEu" + "DB3_EL_" * 3000 + "E"),
     # Every `__` may be the signature separator, and detection sees a name of any length.
     ("jni separator candidates", "Java_a_0dc00" + "__I" * 400000),
     # Each D qualifier wrapped the whole spelling so far in a new string.

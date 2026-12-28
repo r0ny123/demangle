@@ -1640,8 +1640,10 @@ class Printer:
         self.check_recursion_limit()
         try:
             if self.eat("B"):
-                prin = self.backref_printer()
+                offset = self.parser.backref()
+                prin = self.backref_printer(offset)
                 result = prin.print_path_maybe_open_generics()
+                self.sink.reread(prin.parser.next_val - offset)
                 if prin._peak_depth > self._peak_depth:
                     self._peak_depth = prin._peak_depth
                 return result
