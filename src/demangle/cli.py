@@ -908,8 +908,10 @@ def _chunks(stream, lines):
 _BOUND_FLAGS = {"input length": "--max-input", "output length": "--max-output", "recursion depth": "--max-depth"}
 
 
-#: C0, DEL and C1, what a terminal acts on instead of showing, as escapes.
+#: C0, DEL and C1, what a terminal acts on instead of showing, and the bidirectional
+#: controls, which reorder the rest of the line, as escapes.
 _VISIBLE = {code: f"\\x{code:02x}" for code in (*range(0x20), *range(0x7F, 0xA0))}
+_VISIBLE.update((code, f"\\u{code:04x}") for code in (*range(0x202A, 0x202F), *range(0x2066, 0x206A)))
 
 
 def _complaint(name, exc):

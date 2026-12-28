@@ -21,6 +21,9 @@ the reference demanglers, and a **Performance** section.
   Objective-C protocol's length, a vector dimension written as an expression, and a
   block's length or number went to `int()`, whose own `ValueError` escaped
   `itanium.parse()` and `parse_objc_symbol()`. `demangle()` already refused them.
+- **The command line escapes bidirectional controls in the names it complains about.** It
+  escaped C0, DEL and C1 there, but wrote U+202A to U+202E and U+2066 to U+2069 as they
+  came, which reorder the rest of the line on a terminal.
 
 ## [0.9.10] - 2026-12-28
 

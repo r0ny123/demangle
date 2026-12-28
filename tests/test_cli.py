@@ -86,6 +86,14 @@ class TestOptions:
         assert err.startswith("_Z1f\\x1b]0;title\\x07: ")
         assert "\n_Zx\\x9b2J: " in err
 
+    def test_a_strict_complaint_writes_bidirectional_controls_as_escapes(self, capsys):
+        """An override reorders the rest of the line on a terminal."""
+        status, _, err = run(capsys, ["--strict", "_Z1f\u202ex", "_Z1f\u2066x"])
+        assert status == 1
+        assert "\u202e" not in err and "\u2066" not in err
+        assert err.startswith("_Z1f\\u202ex: ")
+        assert "\n_Z1f\\u2066x: " in err
+
     def test_detect_strict_names_the_scheme_that_reads_the_name(self, capsys):
         status, out, err = run(capsys, ["--detect", "--strict", "_Z1fv", "_ZN3Foo"])
         assert (status, out) == (1, "itanium\n")
