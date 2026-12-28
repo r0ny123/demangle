@@ -5,6 +5,7 @@ only through whole-name demangling, where a bug would show up as a puzzling spel
 several layers away.
 """
 
+import contextlib
 import importlib
 import os
 import pathlib
@@ -1305,6 +1306,8 @@ class TestToDictSerialization:
         ("jni", "parse_jni_symbol", "Java_C_m__Q"),
         ("nim", "parse_nim_symbol", "!"),
         ("objc", "parse_objc_symbol", "!"),
+        ("objc", "parse_objc_symbol", "__" + "1" * 5000 + "foo_block_invoke"),
+        ("objc", "parse_objc_symbol", "__foo_block_invoke_" + "1" * 5000),
         ("pascal", "parse_pascal_symbol", "!"),
     ],
 )
@@ -1313,3 +1316,21 @@ def test_a_schemes_own_reader_raises_only_demangling_errors(scheme, reader, mang
     module = importlib.import_module(f"demangle.schemes.{scheme}")
     with pytest.raises(DemanglingError):
         getattr(module, reader)(mangled)
+
+
+@pytest.mark.parametrize(
+    "mangled",
+    [
+        "_Z1pPU5009objcproto" + "1" * 5000 + "11objc_object",
+        "_Z1fDv_Li" + "1" * 5000 + "E_p",
+        "_Z1fDv_Li" + "0" * 5000 + "E_p",
+    ],
+)
+@pytest.mark.parametrize("gnu", [False, True])
+def test_the_itanium_parser_raises_only_demangling_errors_on_long_numbers(mangled, gnu):
+    """`int()` refuses a run of more than 4300 digits with a `ValueError` of its own."""
+    from demangle.core.ast import builder_for
+    from demangle.schemes.itanium import DEFAULT_OPTIONS, GNU_OPTIONS, parse
+
+    with contextlib.suppress(DemanglingError):
+        parse(mangled, builder_for("gnu" if gnu else "llvm"), options=GNU_OPTIONS if gnu else DEFAULT_OPTIONS)

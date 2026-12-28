@@ -17,6 +17,10 @@ the reference demanglers, and a **Performance** section.
 - **A g++ 2.x count of many digits is read in linear time.** Its value was built a digit
   at a time, so a 64 KB run of digits took most of a second under `language="gnuv2"`.
   Past ten digits a count is larger than any name, and is no longer worked out.
+- **The Itanium and Objective-C parsers refuse a run of thousands of digits.** An
+  Objective-C protocol's length, a vector dimension written as an expression, and a
+  block's length or number went to `int()`, whose own `ValueError` escaped
+  `itanium.parse()` and `parse_objc_symbol()`. `demangle()` already refused them.
 
 ## [0.9.10] - 2026-12-28
 

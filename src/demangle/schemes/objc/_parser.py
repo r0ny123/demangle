@@ -29,6 +29,7 @@ import re
 from ...core.cache import Handoff
 from ...core.errors import LimitExceeded, ReadError
 from ...core.limits import DEFAULT_LIMITS
+from ...core.reader import MAX_NUMBER_DIGITS
 
 __all__ = [
     "DemangleFailure",
@@ -337,8 +338,8 @@ def _block(name):
         digits += 1
     if digits:
         # The count must match exactly, or a C function called `12foo` reads as a method.
-        length = int(outer[:digits])
-        if length != len(outer) - digits:
+        significant = outer[:digits].lstrip("0")
+        if len(significant) > MAX_NUMBER_DIGITS or int(significant or "0") != len(outer) - digits:
             return None
         # Each level is two frames, so a parent nested past this would exhaust the stack.
         if outer.count("_block_invoke") >= DEFAULT_LIMITS.max_depth:
@@ -350,6 +351,8 @@ def _block(name):
             return None
         parent_text = outer
 
+    if index and len(index.lstrip("0")) > MAX_NUMBER_DIGITS:
+        return None
     number = int(index) if index else 1
     return ObjcSymbol(
         name,
