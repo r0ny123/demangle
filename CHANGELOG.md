@@ -8,6 +8,13 @@ the reference demanglers, and a **Performance** section.
 
 ## [Unreleased]
 
+### Fixed
+
+- **A Rust `dyn` trait named by a back-reference counts toward the reread budget.** It
+  was the one back-reference that didn't, so a name pointing many `dyn` bounds at one
+  impl path, whose long prefix prints as `<()>`, read that path again each time: 29 KB
+  took five seconds.
+
 ## [0.9.10] - 2026-12-28
 
 ### Fixed
