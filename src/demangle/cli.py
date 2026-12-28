@@ -800,9 +800,9 @@ def _run(names, arguments):
     return status
 
 
-#: How many `--json-lines` records a run remembers, so that a name a listing repeats --
-#: every call to one function in a disassembly -- is read once. Records average a few
-#: hundred characters and run to tens of thousands, so tens of megabytes at most.
+#: How many answers a run remembers, so that a name a listing repeats -- every call to one
+#: function in a disassembly -- is read once. A `--json-lines` record averages a few
+#: hundred characters and runs to tens of thousands, so tens of megabytes at most.
 _REMEMBERED = 1 << 14
 
 # Input limits bound parsing, not the original names carried into JSON records.
@@ -815,26 +815,40 @@ def _answerer(arguments, limits):
 
     The record is the scheme that read the name and its fields, as JSON.
     """
-    if not arguments.json_lines:
-        if not (
-            arguments.strip_underscore
-            or arguments.detect
-            or arguments.types
-            or arguments.json
-            or arguments.tree
-            or _selects_a_part(arguments)
-        ):
-            read = demangle_strict if arguments.strict else demangle
-            return functools.partial(read, language=arguments.language, style=arguments.style, limits=limits)
-        return functools.partial(_expand, arguments=arguments, limits=limits)
+    if arguments.json_lines:
 
+        def record(name):
+            fields = _record(name, arguments, limits)
+            return fields["language"], json.dumps(fields)
+
+        return _remembering(record, lambda answer: len(answer[1]))
+    if not (
+        arguments.strip_underscore
+        or arguments.detect
+        or arguments.types
+        or arguments.json
+        or arguments.tree
+        or _selects_a_part(arguments)
+    ):
+        read = demangle_strict if arguments.strict else demangle
+        answer = functools.partial(read, language=arguments.language, style=arguments.style, limits=limits)
+        # The library remembers what it read under a style it is given by name.
+        return answer if isinstance(arguments.style, str) else _remembering(answer, len)
+    return _remembering(functools.partial(_expand, arguments=arguments, limits=limits), len)
+
+
+def _remembering(read, size):
+    """`read`, answering a name this run has already asked about from memory.
+
+    `size` measures an answer, which counts toward `_REMEMBERED_BYTES` with its name.
+    """
     cache = BoundedCache(
         max_size=_REMEMBERED,
         max_weight=_REMEMBERED_BYTES,
-        weigh=lambda name, value: (len(name) << (0 if name.isascii() else 2)) + len(value[1]),
+        weigh=lambda name, value: (len(name) << (0 if name.isascii() else 2)) + size(value),
     )
 
-    def record(name):
+    def answer(name):
         # The current generation is a plain dict; bypass promotion bookkeeping on
         # repeated disassembly call sites, retaining the bounded cache on a miss.
         cached = cache._young.get(name, MISSING)
@@ -842,16 +856,14 @@ def _answerer(arguments, limits):
             cached = cache.get_old(name)
         if cached is not MISSING:
             return cached
-        fields = _record(name, arguments, limits)
-        text = json.dumps(fields)
-        weight = (len(name) << (0 if name.isascii() else 2)) + len(text)
-        result = fields["language"], text
+        result = read(name)
+        weight = (len(name) << (0 if name.isascii() else 2)) + size(result)
         # Limit each entry as well, bounding the generation's one-entry overshoot.
         if weight <= _REMEMBERED_BYTES // 16:
             cache.put(name, result)
         return result
 
-    return record
+    return answer
 
 
 #: The most one read takes from standard input. Output is flushed once the read's lines
