@@ -25,6 +25,13 @@ the reference demanglers, and a **Performance** section.
   escaped C0, DEL and C1 there, but wrote U+202A to U+202E and U+2066 to U+2069 as they
   came, which reorder the rest of the line on a terminal.
 
+### Performance
+
+- **The command line reads a repeated name once in every mode.** Only a plain run and
+  `--json-lines` did. Under `--simplified`, `--keep-hash`, a suppression flag, `--tree`,
+  `--json`, `--types` or a part of the name, 40,000 lines of a few names took five to
+  eight times as long as a plain run.
+
 ## [0.9.10] - 2026-12-28
 
 ### Fixed

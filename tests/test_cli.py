@@ -1288,6 +1288,34 @@ def test_oversized_json_records_are_not_retained(monkeypatch):
     assert calls.count("_Z1fv") == 1
 
 
+@pytest.mark.parametrize(
+    "options", [["--simplified"], ["--keep-hash"], ["--tree"], ["--json"], ["--types", "-l", "itanium"]]
+)
+def test_every_mode_reads_a_repeated_name_once(monkeypatch, options):
+    """A listing repeats a name for every call to it. A plain run has the library's cache,
+    which keys only a style given by name and only `demangle()`."""
+    import demangle.cli as cli
+    from demangle.core.limits import DEFAULT_LIMITS
+
+    calls = []
+
+    def counted(read):
+        def wrapper(name, *args, **kwargs):
+            calls.append(name)
+            return read(name, *args, **kwargs)
+
+        return wrapper
+
+    monkeypatch.setattr(cli, "demangle", counted(cli.demangle))
+    monkeypatch.setattr(cli, "_expand", counted(cli._expand))
+    arguments = build_parser().parse_args(options)
+    arguments.style = cli._style_from(arguments)
+    answer = cli._answerer(arguments, DEFAULT_LIMITS)
+    name = "_ZN3foo3barEi" if "--types" not in options else "PKc"
+    assert answer(name) == answer(name)
+    assert calls == [name]
+
+
 @pytest.mark.parametrize("options", [["--strict"], ["--tree"], ["--json"], ["--detect", "--strict"]])
 def test_empty_names_do_not_bypass_required_parsing(capsys, options):
     status, out, err = run(capsys, [*options, ""])
