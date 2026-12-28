@@ -8,6 +8,8 @@ the reference demanglers, and a **Performance** section.
 
 ## [Unreleased]
 
+## [0.9.10] - 2026-12-28
+
 ### Fixed
 
 - **Swift reads the `_AnyReference` layout constraint.** Upstream added it as `O` after
@@ -139,6 +141,15 @@ the reference demanglers, and a **Performance** section.
   `_Z1fv.cold+0x10` was read as part of the suffix. The `demangle` command, which had a
   loop of its own and left every symbol with an offset alone, does what `demangle_text`
   does. Scanning a long word that isn't ASCII no longer takes 100 bytes a character.
+- **A chain of code offsets no longer overflows the stack.** The filter called itself again
+  for each `+offset` it took off a word, so `_Z` followed by a thousand `+0` raised
+  `RecursionError` from `demangle_text`, `demangle_stream` and `find_symbols`, which
+  promise not to raise over the text. It takes off one offset, as objdump writes.
+- **The playground and the docs work better with a keyboard and a screen reader.** The
+  symbol box shows a focus outline again, the signature panel is a description list, the
+  syntax tree card has a heading, the header links are a navigation landmark, and the idle
+  status pill meets AA contrast in dark mode. Two docs tables have header text, and the
+  scheme reference no longer skips heading levels.
 - **The tree of a Free Pascal symbol spells what `demangle()` does, whatever the unit is
   called.** `VMT_$for_$$_T` parsed to `virtual method table for.T`: the text in front of
   the unit was found by looking for the unit's name. A variable called `$plus` came back
@@ -201,6 +212,21 @@ the reference demanglers, and a **Performance** section.
   and an address space that depends on a template parameter.
 - **Both styles read a scope that g++ counts and Clang doesn't.** After `T::traits::value`
   the llvm style refused some g++ names that the gnu style reads, and the other way round.
+
+### Performance
+
+- **Legacy Rust names are read in one walk.** They were walked once to check the
+  components and again to spell them. That is 17% fewer instructions over the legacy
+  names of the Rust corpora.
+- **`to_dict()` walks a tree once.** It found the shared nodes first and wrote them out
+  after. The JSON is the same byte for byte, for 38% fewer instructions over 6,000
+  Itanium, Rust and Swift trees.
+- **`demangle_labels` reads each name once.** It read a name with `demangle()` and again
+  with `signature()` for the short spelling, which already holds the full one; a table
+  costs about 19% fewer instructions, and a name listed twice is read once. The new
+  `Options.include_short` turns the short spelling off. The IDA, Binary Ninja and Ghidra
+  scripts do so when they don't show it, which costs 66% fewer instructions in IDA's
+  default comment mode.
 
 ## [0.9.9] - 2026-12-17
 
@@ -4886,7 +4912,8 @@ substitution table contents, pinned by name.
   faster by doing less work.
 - API reference published from docstrings at <https://r0ny123.github.io/demangle/>.
 
-[Unreleased]: https://github.com/r0ny123/demangle/compare/v0.9.9...HEAD
+[Unreleased]: https://github.com/r0ny123/demangle/compare/v0.9.10...HEAD
+[0.9.10]: https://github.com/r0ny123/demangle/compare/v0.9.9...v0.9.10
 [0.9.9]: https://github.com/r0ny123/demangle/compare/v0.9.8...v0.9.9
 [0.9.8]: https://github.com/r0ny123/demangle/compare/v0.9.7...v0.9.8
 [0.9.7]: https://github.com/r0ny123/demangle/compare/v0.9.6...v0.9.7
