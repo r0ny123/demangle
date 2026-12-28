@@ -197,6 +197,9 @@ MAX_ARGUMENTS = 1 << 14
 #: Real names copy a few hundred.
 MAX_REPEATED = 1 << 18
 
+#: What `get_count` reads a count of more than ten digits as.
+_BEYOND_ANY_NAME = 1 << 40
+
 
 class DemangleFailure(ReadError):
     """The name is not one of these five manglings."""
@@ -557,13 +560,14 @@ def get_count(cur):
     cur.advance()
     if _isdigit(cur.at()):
         scan = cur.i
-        value = count
         while _isdigit(cur.s[scan] if scan < len(cur.s) else ""):
-            value = value * 10 + (ord(cur.s[scan]) - 48)
             scan += 1
         if scan < len(cur.s) and cur.s[scan] == "_":
+            # Past ten digits the count is larger than any name, so its value does not
+            # matter, and building it costs time quadratic in the length of the run.
+            significant = cur.s[cur.i - 1 : scan].lstrip("0")
+            count = int(significant or "0") if len(significant) <= 10 else _BEYOND_ANY_NAME
             cur.i = scan + 1
-            count = value
     return True, count
 
 

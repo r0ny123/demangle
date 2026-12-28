@@ -405,6 +405,15 @@ def test_codewarrior_reads_a_long_list_without_copying_it_over_and_over():
         assert time.perf_counter() - started < 2.0
 
 
+def test_gnuv2_reads_a_long_count_in_linear_time():
+    """A multi-digit count ends in `_`, and its value was built up a digit at a time over
+    the whole run, quadratic in its length."""
+    started = time.perf_counter()
+    with pytest.raises(demangle.DemanglingError):
+        demangle.demangle_strict("foo__FiN" + "1" * 200000, language="gnuv2", limits=demangle.RELAXED_LIMITS)
+    assert time.perf_counter() - started < 2.0
+
+
 def test_d_keeps_the_callers_bounds():
     """`_Dmain` returned before either length was looked at, and only the substitution
     bound was handed to the parser."""

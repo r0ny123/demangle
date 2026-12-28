@@ -14,6 +14,9 @@ the reference demanglers, and a **Performance** section.
   was the one back-reference that didn't, so a name pointing many `dyn` bounds at one
   impl path, whose long prefix prints as `<()>`, read that path again each time: 29 KB
   took five seconds.
+- **A g++ 2.x count of many digits is read in linear time.** Its value was built a digit
+  at a time, so a 64 KB run of digits took most of a second under `language="gnuv2"`.
+  Past ten digits a count is larger than any name, and is no longer worked out.
 
 ## [0.9.10] - 2026-12-28
 
